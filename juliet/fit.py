@@ -3233,6 +3233,7 @@ class model(object):
                                         ginstrument] = nt
                                     self.instrument_indexes[
                                         ginstrument] = dummy_indexes
+                                    self.times[ginstrument] = t
                                 # As for RVs, the global model at the input times:
                                 self.model['global'] = np.ones(nt)
                                 original_inames = copy.deepcopy(self.inames)
@@ -3252,6 +3253,7 @@ class model(object):
                                     self.lm_arguments[instrument] = LMregressors
                                 self.model[instrument]['ones'] = np.ones(nt)
                                 self.ndatapoints_per_instrument[instrument] = nt
+                                self.times[instrument] = t
                                 # Generate lightcurve model:
 
                                 self.generate_lc_model(
