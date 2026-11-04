@@ -8,13 +8,13 @@ These are checked by `tests/unit/test_gp_dense.py`, whose closed forms are in `t
 |---|---|---|
 | `SEKernel` | `(f σ)² exp(−α τ²/2)` | The paper writes `exp(−α τ²)`. |
 | `M32Kernel` | `(f σ)² (1 + r) exp(−r)`, with `r = sqrt(3 α) τ` | |
-| `ExpSineSquaredSEKernel` | `(f σ)² exp(−α τ²/2) exp(−ln(Γ) sin²(π τ/P))` | **`Γ` enters as `ln(Γ)`.** juliet passes `log(Γ)` to george's `gamma`, which isn't a logarithm. `Γ < 1` gives a negative coefficient. |
+| `ExpSineSquaredSEKernel` | `(f σ)² exp(−α τ²/2) exp(−Γ sin²(π τ/P))` | The `exp(−α τ²/2)` factor, as for `SEKernel`. From 2.2.6 to 2.2.10, `Γ` entered as `ln(Γ)`. george's `gamma` is the one kernel parameter that isn't a logarithm in its parameter vector. |
 | `CeleriteQPKernel` | `B/(2+C) exp(−τ/L) (cos(2πτ/P) + 1 + C)` | |
 | `CeleriteExpKernel` | `σ exp(−T τ)` | **`GP_sigma` acts as a variance and isn't converted from ppm. `GP_timescale` acts as a rate**, not a time scale. |
 | `CeleriteMaternKernel` | `σ² exp(−w τ) (cos(ε τ) + (w/ε) sin(ε τ))`, with `w = sqrt(3)/ρ`, `ε` = `matern_eps` | **`GP_sigma` isn't converted from ppm.** `ε` multiplies `τ`, and the paper has a slightly different expression. |
 | `CeleriteMaternExpKernel` | `σ exp(−T τ) × [the Matern above with σ = 1]` | Same as the two above: **variance, no ppm conversion, and a rate.** |
 | `CeleriteSHOKernel` | Standard celerite SHO | |
-| `CeleriteDoubleSHOKernel` | Sum of two SHOs, with `ω₂ = 8π Q₁ / (P sqrt(4 Q₁² − 1))` | **Uses `Q₁` in `ω₂`.** The code's comment says this follows celerite2's `RotationTerm`, which uses `Q₂` there. |
+| `CeleriteDoubleSHOKernel` | Sum of two SHOs, the same as celerite2's `RotationTerm`, with `ω₂ = 8π Q₂ / (P sqrt(4 Q₂² − 1))` | Not in the kernel list of the paper. Before 2.2.11, `ω₂` used `Q₁`. |
 | `CeleriteMaternSHOKernel` | Matern plus SHO | **`GP_sigma` isn't converted from ppm.** |
 
 ## Noise terms
@@ -25,5 +25,4 @@ These are checked by `tests/unit/test_gp_dense.py`, whose closed forms are in `t
 
 ## See also
 
-Each of these has a strict `xfail` in `tests/contract/test_known_bugs.py`, so a fix will be noticed:
-`test_exp_sine_squared_gamma_is_the_documented_coefficient` and `test_double_sho_matches_celerite2_rotation_term`.
+`tests/contract/test_known_bugs.py` keeps `test_exp_sine_squared_gamma_is_the_documented_coefficient` and `test_double_sho_matches_celerite2_rotation_term`, so that neither fix is undone.
