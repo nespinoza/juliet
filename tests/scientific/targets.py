@@ -2,31 +2,16 @@
 The K2-140 and K2-32 analyses of Espinoza et al. (2019, arXiv:1812.08549), from the paper's PDF: Tables 8 and 10.
 
 Each row is parameter: (median, upper error, lower error) in juliet's units, which differ from the tables' in places:
-the RVs in tutorial1/ are in km/s, and M is relative flux rather than ppm.
+the RVs of K2-140 are in km/s, and M is relative flux rather than ppm.
 
 Left out on purpose:
 - Derived parameters, and the GP hyperparameters of K2-32. Those are passed to celerite in units that are still being
   checked against what Table 10 says (section 6 of claude_refactoring.md).
-- Table 9's priors for K2-32, as its P and t0 rows are a copy of K2-140's. The prior files in tutorial2/ are used instead.
+- Table 9's priors for K2-32, as its P and t0 rows are a copy of K2-140's. The prior file in validation/data/k2-32/ is used instead.
 """
-from pathlib import Path
+from scientific.datasets import r1, r2
 
-ROOT = Path(__file__).parents[2]
-
-# The Kepler long-cadence exposure time. The paper says that K2 integrations were accounted for, without giving these
-# two numbers, so this is an assumption of this test:
-K2_LONG_CADENCE = {'lc_instrument_supersamp': ['K2'], 'lc_n_supersamp': [20], 'lc_exptime_supersamp': [0.020434]}
-
-PROBLEMS = {
-    'k2-140': dict(priors=str(ROOT / 'tutorial1/priors/K2-140_priors_fullcircular.dat'),
-                   lcfilename=str(ROOT / 'tutorial1/data/K2-140_lc.dat'),
-                   rvfilename=str(ROOT / 'tutorial1/data/K2-140_rvs.dat'),
-                   ld_laws='K2-quadratic,LCOGT-linear', **K2_LONG_CADENCE),
-    'k2-32': dict(priors=str(ROOT / 'tutorial2/priors/K2-32_priors.dat'),
-                  lcfilename=str(ROOT / 'tutorial2/data/K2-32_lc.dat'),
-                  rvfilename=str(ROOT / 'tutorial2/data/K2-32_rvs.dat'),
-                  GPlceparamfile=str(ROOT / 'tutorial2/data/K2-32_lceparams.dat'), **K2_LONG_CADENCE),
-}
+PROBLEMS = {'k2-140': r1(), 'k2-32': r2()}
 
 PAPER = {
     # Table 8. RVs in km/s.

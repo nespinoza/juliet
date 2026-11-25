@@ -417,6 +417,11 @@ Common rules for all steps:
   3. Add a loader, `tests/scientific/datasets.py`, that returns the `juliet.load` arguments for R1 to R9 exactly as the tutorials write them.
   4. Add scripts that generate each synthetic dataset in section 5.2 from fixed seeds, and store the true parameter values beside them.
 - **Done when:** every dataset in section 5 loads offline with one call.
+- **Status:** written on 2026-11-25 (branch `p0/validation-data`). `validation/data` holds 17 real dataset variants (R1 to R9, with letters for the tutorials' variants: R4a to R4d are the 1, 2 and 3 planet and trend fits, R6a to R6c the TESS, TESS plus ground, and per-instrument laws fits, R8a and R8b the global and per-instrument GPs, R9a to R9c the linear model and the two TTV fits) and 7 synthetic ones (S1a to S6). `tests/scientific/datasets.py` returns `(load arguments, fit arguments)` for each; `tests/scientific/test_datasets.py` checks they load offline, that the copies equal the files the docs link to, that the TESS text matches `sources.json`, and that juliet's model at the true values equals the generator's. The tutorial replay now reads the stored light curves and runs in a new CI job, `tutorials`. Findings:
+  - The two-planet TTV dataset disagrees with juliet's model at the true values: issue #135, already a strict xfail in `test_known_bugs.py`, now also on realistic data (S1a, S1b).
+  - RV jitters can't be shared between instruments (`sigma_w_A_B`): only photometric models parse shared jitters. The docs promise sharing for limb darkening and dilution only, so this is a missing feature, not a 2.2.11 bug. S5 uses one jitter value as two parameters. Worth adding in 3.0, beside astrometry.
+  - `RandomState.multivariate_normal` differs between LAPACK builds, so the GP draw uses a Cholesky factor instead.
+  - The light-travel delay, the eclipse, the phase curve, the global-GP transit and the RV trend with a linear model agree with the generator to 1e-9 or better. The generator re-implements the formulas juliet uses (written separately, not calling juliet), so this freezes them against a refactor; it is not an independent check of the physics.
 
 #### Step 0.5: capture the scientific references
 

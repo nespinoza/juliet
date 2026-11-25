@@ -18,6 +18,7 @@ The old scripts that did real fits at import time are now in `examples/validatio
 | `contract/test_tutorial_replay.py` | Every Python block of the documentation, run in order with 50 live points. | `--run-tutorials` |
 | `sampler/` | Each installed sampler recovers injected values. | `--run-sampler` |
 | `scientific/` | K2-140 and K2-32, against the paper's tables and a stored run. | `--run-scientific` |
+| `scientific/test_datasets.py` | The validation datasets load offline, match their sources, and (synthetic ones) juliet's model at the true values equals the generator's. | Every run |
 
 ## What to do when a test fails
 
@@ -95,9 +96,18 @@ Most contract tests need a finished fit but not a sampler. `contract/helpers.py`
 
 ## Tutorials
 
-`pytest --run-tutorials` runs the code blocks of `docs/user/quicktest.rst` and `docs/tutorials/*.rst`, about ten minutes. Fits are forced to dynesty with 50 live points, so this checks that the documented calls work, not their numbers. The three TESS light curves come from `tests/data/tess` (stored in step 0.4 of the refactoring plan) or from the folder in `JULIET_TEST_TESS_DATA`, and the tests skip without them. Blocks that fail today are listed with reasons in `FAILING`, in `contract/test_tutorial_replay.py`. To see what one page does:
+`pytest --run-tutorials` runs the code blocks of `docs/user/quicktest.rst` and `docs/tutorials/*.rst`, about ten minutes. Fits are forced to dynesty with 50 live points, so this checks that the documented calls work, not their numbers. The TESS light curves the pages download from MAST are read from their text copies in `validation/data` instead, so nothing uses the network. A CI job runs these on every pull request. Blocks that fail today are listed with reasons in `FAILING`, in `contract/test_tutorial_replay.py`. To see what one page does:
 
     python tests/contract/tutorial_replay.py docs/tutorials/rvfits.rst
+
+## Validation data
+
+`validation/data` holds every dataset of the scientific validation: the paper's K2 systems, the tutorials' data, the TESS light curves the tutorials download (as text, made by `validation/make_tess_data.py`), and synthetic datasets with known truth (made by `validation/make_synthetic_data.py`). `scientific/datasets.py` gives the `juliet.load` arguments for each, by the IDs of section 5 of the refactoring plan:
+
+    from scientific.datasets import DATASETS, arguments
+    load_kwargs, fit_kwargs = arguments('R8a')     # TOI-141 RVs with a global GP
+
+To change a synthetic dataset, edit the script, rerun it and commit the files; `test_datasets.py` fails if the stored files and the script disagree.
 
 ## Samplers
 
