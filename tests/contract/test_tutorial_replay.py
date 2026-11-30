@@ -2,8 +2,8 @@
 The documentation as a test: every Python block of the tutorials is run in order, as a reader would.
 
 Fits use dynesty with 50 live points, so this checks that the calls work and return what the text says, not the
-numbers. It needs --run-tutorials (about ten minutes) and the three TESS light curves of the tutorials, which step 0.4
-of the refactoring plan stores in tests/data/tess. Until then, set JULIET_TEST_TESS_DATA to a folder that has them.
+numbers. It needs --run-tutorials (about ten minutes). The TESS light curves the tutorials download from MAST are read
+from their text copies in validation/data instead (see validation/make_tess_data.py), so nothing uses the network.
 
 Blocks that fail today are listed in FAILING with their reasons. The list is strict in both directions: a block that
 starts to fail, or one that is fixed, fails the test until the list is updated.
@@ -88,7 +88,7 @@ def test_tutorial_runs(page, tmp_path):
     try:
         failures = replay(page_path(page), folder, skip=SNIPPETS.get(page, {}))
     except MissingData as missing:
-        pytest.skip('{}. See the top of this file.'.format(missing))
+        pytest.fail('{}: add it to validation/make_tess_data.py.'.format(missing))
     expected = FAILING.get(page, {})
     unexpected = {line: error for line, error in failures.items() if line not in expected}
     fixed = sorted(set(expected) - set(failures))

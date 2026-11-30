@@ -77,3 +77,15 @@ jobs:
           python-version: '3.12'
       - run: pip install -r tests/requirements-pinned.txt pytest
       - run: pytest tests/sampler --run-sampler
+
+  tutorials:
+    # The documentation's code, run as a reader would with small fits (about ten minutes). The TESS light curves come
+    # from validation/data, so this needs no network beyond pip.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r tests/requirements-pinned.txt pytest corner==2.3.0
+      - run: pytest tests/contract/test_tutorial_replay.py --run-tutorials

@@ -21,13 +21,29 @@ os.environ.setdefault('MPLBACKEND', 'Agg')
 
 REPOSITORY = Path(__file__).parents[2]
 TUTORIALS = REPOSITORY / 'docs' / 'tutorials'
-# Light curves that the tutorials download from MAST. Step 0.4 of the refactoring plan stores them here:
-TESS_DATA = Path(os.environ.get('JULIET_TEST_TESS_DATA', REPOSITORY / 'tests' / 'data' / 'tess'))
+# The light curves that the tutorials download from MAST, stored as text by validation/make_tess_data.py:
+VALIDATION_DATA = REPOSITORY / 'validation' / 'data'
 LIVE_POINTS = 50
 
 
 class MissingData(Exception):
     pass
+
+
+def stored_light_curves():
+    """{name of the MAST file: path of its text version}."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('make_tess_data', REPOSITORY / 'validation' / 'make_tess_data.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return {name: VALIDATION_DATA / target for name, target in module.LIGHT_CURVES.items()}
+
+
+def read_tess(path):
+    """The arrays juliet.get_TESS_data returns from the MAST file: float64 times, float32 fluxes and errors."""
+    import numpy as np
+    columns = np.loadtxt(path, usecols=(0, 1, 2), dtype=str, unpack=True)
+    return columns[0].astype(np.float64), columns[1].astype(np.float32), columns[2].astype(np.float32)
 
 
 def code_blocks(path):
@@ -70,10 +86,10 @@ def small_and_offline():
         return original_fit(self, **kwargs)
 
     def get_TESS_data(filename, *args, **kwargs):
-        local = TESS_DATA / os.path.basename(filename)
-        if not local.exists():
-            raise MissingData('{} is not in {}'.format(local.name, TESS_DATA))
-        return original_tess(str(local), *args, **kwargs)
+        stored = stored_light_curves().get(os.path.basename(filename))
+        if stored is None or args or kwargs:
+            raise MissingData('{} is not stored in {}'.format(os.path.basename(filename), VALIDATION_DATA))
+        return read_tess(stored)
 
     juliet.load.fit, juliet.get_TESS_data, juliet.utils.get_TESS_data = fit, get_TESS_data, get_TESS_data
     plt.show = lambda *args, **kwargs: None
@@ -88,7 +104,7 @@ def small_and_offline():
 def replay(path, folder, skip=(), report=None):
     """
     Runs the blocks of a page inside folder, sharing one namespace. Returns {line: 'ExceptionName: message'} for the
-    blocks that raised. Blocks in skip aren't run. Raises MissingData if a light curve isn't available.
+    blocks that raised. Blocks in skip aren't run. Raises MissingData if a page reads a light curve that isn't stored.
     """
     failures = {}
     namespace = {'__name__': '__tutorial__'}
