@@ -1,51 +1,97 @@
 """
-Full fits of the paper's systems, compared with its tables and with a stored baseline, in units of the uncertainties.
+The reference fits (validation/references, made by validation/run_reference.py) against the literature, in units of
+the uncertainties: Espinoza et al. (2019) for K2-140 and K2-32, Espinoza et al. (2020) for TOI-141 and Brahm et al.
+(2018) for HATS-46. The values and their sources are in targets.py.
 
-Hours long, so they need --run-scientific. A nested-sampling posterior isn't deterministic, so these look for drift
-that matters, not for exact numbers.
+No fitting: these read the bundles, and skip a dataset whose bundle isn't there yet. A disagreement here is a finding
+to report (step 0.5c), not a threshold to tune.
 """
 import json
 import os
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from scientific.fit_tutorial import BASELINES, run_fit
-from scientific.targets import PAPER, PROBLEMS
+from scientific.datasets import ROOT, TESS_JD
+from scientific.targets import HATS_46, HATS_46_EPHEMERIS, PAPER, TOI_141_EPHEMERIS, TOI_141_RV, TOI_141_TRANSIT
 
-pytestmark = pytest.mark.scientific
+REFERENCES = Path(os.environ.get('JULIET_REFERENCES', ROOT / 'validation' / 'references'))
+# A parameter can differ from a publication for reasons other than juliet: other data (TESS against the discovery
+# data), other models (the TOI-141 paper has a GP on the RVs), newer samplers and the assumed supersampling. A shift
+# beyond this should be looked at by a person:
+MAX_SIGMA_FROM_LITERATURE = 2.
+G = 6.67430e-11
 
-# A single parameter can differ by more than this from the paper for reasons other than juliet: newer samplers and
-# dependencies, and the assumed supersampling. A shift beyond this should be looked at by a person:
-MAX_SIGMA_FROM_PAPER = 2.
-MAX_SIGMA_FROM_BASELINE = 1.
-NTHREADS = int(os.environ.get('JULIET_SCIENTIFIC_NTHREADS', 4))
+# dataset: (parameter rows, transit ephemerides, offset added to the fitted t0 to make it BJD)
+LITERATURE = {
+    'R1': (PAPER['k2-140'], {}, 0.),
+    'R2': (PAPER['k2-32'], {}, 0.),
+    'R4b': (TOI_141_RV, {'p2': TOI_141_EPHEMERIS['p2']}, 0.),
+    'R5': (dict(TOI_141_RV, **TOI_141_TRANSIT), TOI_141_EPHEMERIS, 0.),
+    'R6a': (HATS_46, HATS_46_EPHEMERIS, TESS_JD),
+    'R6b': (HATS_46, HATS_46_EPHEMERIS, TESS_JD),
+    'R6c': (HATS_46, HATS_46_EPHEMERIS, TESS_JD),
+    'R7': (HATS_46, HATS_46_EPHEMERIS, TESS_JD),
+}
+
+
+def bundles():
+    references = sorted(path for path in REFERENCES.iterdir() if path.is_dir()) if REFERENCES.exists() else []
+    found = [pytest.param(reference, name, id='{}-{}'.format(reference.name, name))
+             for reference in references for name in sorted(LITERATURE)]
+    return found or [pytest.param(None, name, id=name) for name in sorted(LITERATURE)]
+
+
+def posterior(reference, name):
+    """{parameter: samples} from a bundle, with p, b and a/R* added for each planet with r1, r2, rho and P."""
+    if reference is None:
+        pytest.skip('No reference bundles in {} yet (validation/README.md says how to make them).'.format(REFERENCES))
+    folder = reference / name
+    summary = folder / 'summary.json'
+    if not (summary.exists() and json.loads(summary.read_text()).get('complete')):
+        pytest.skip('{} has no bundle for {}.'.format(reference.name, name))
+    with np.load(folder / 'samples.npz') as stored:
+        samples = {parameter: stored['values'][:, i] for i, parameter in enumerate(stored['names'])}
+    for planet in ('p1', 'p2', 'p3'):
+        if 'r1_' + planet in samples:
+            import juliet
+            samples['b_' + planet], samples['p_' + planet] = juliet.utils.reverse_bp(
+                samples['r1_' + planet], samples['r2_' + planet], 0., 1.)
+        if 'rho' in samples and 'P_' + planet in samples:
+            seconds = samples['P_' + planet] * 86400.
+            samples['aR_' + planet] = (samples['rho'] * G * seconds ** 2 / (3. * np.pi)) ** (1. / 3.)
+    return samples
+
+
+def interval(values):
+    low, median, high = np.percentile(values, [15.865525393145707, 50., 84.13447460685429])
+    return median, high - median, median - low
 
 
 def sigmas_apart(a, a_up, a_down, b, b_up, b_down):
     return abs(a - b) / max(0.5 * (a_up + a_down), 0.5 * (b_up + b_down))
 
 
-@pytest.fixture(scope='module', params=sorted(PROBLEMS))
-def fit(request, tmp_path_factory):
-    folder = os.environ.get('JULIET_SCIENTIFIC_FOLDER')
-    out = Path(folder) / request.param if folder else tmp_path_factory.mktemp(request.param)
-    return request.param, run_fit(request.param, out, nthreads=NTHREADS)
+@pytest.mark.parametrize('reference, name', bundles())
+def test_parameters_agree_with_the_literature(reference, name):
+    samples = posterior(reference, name)
+    rows, _, _ = LITERATURE[name]
+    apart = {parameter: sigmas_apart(*interval(samples[parameter]), *row) for parameter, row in rows.items()
+             if parameter in samples}
+    assert sorted(set(rows) - set(samples)) == [], 'Literature parameters this fit does not have'
+    assert {parameter: round(value, 2) for parameter, value in apart.items() if value > MAX_SIGMA_FROM_LITERATURE} == {}
 
 
-def test_against_paper(fit):
-    problem, summary = fit
-    apart = {name: sigmas_apart(*summary['parameters'][name], *row) for name, row in PAPER[problem].items()}
-    assert {name: value for name, value in apart.items() if value > MAX_SIGMA_FROM_PAPER} == {}
-
-
-def test_against_baseline(fit):
-    problem, summary = fit
-    path = BASELINES / (problem + '.json')
-    if not path.exists():
-        pytest.skip('No stored baseline yet. Create one with tests/scientific/fit_tutorial.py --store.')
-    with open(path) as f:
-        baseline = json.load(f)
-    apart = {name: sigmas_apart(*summary['parameters'][name], *row) for name, row in baseline['parameters'].items()}
-    assert {name: value for name, value in apart.items() if value > MAX_SIGMA_FROM_BASELINE} == {}
-    assert abs(summary['lnZ'] - baseline['lnZ']) < 3. * max(summary['lnZerr'], baseline['lnZerr'], 0.3)
+@pytest.mark.parametrize('reference, name', [case for case in bundles() if LITERATURE[case.values[1]][1]])
+def test_transit_times_agree_with_the_literature(reference, name):
+    """The fitted t0 against the published ephemeris, propagated to the nearest epoch."""
+    samples = posterior(reference, name)
+    _, ephemerides, offset = LITERATURE[name]
+    apart = {}
+    for planet, (time, error, period, period_error) in ephemerides.items():
+        t0, up, down = interval(samples['t0_' + planet] + offset)
+        epochs = np.round((t0 - time) / period)
+        predicted, predicted_error = time + epochs * period, np.hypot(error, epochs * period_error)
+        apart[planet] = sigmas_apart(t0, up, down, predicted, predicted_error, predicted_error)
+    assert {planet: round(value, 2) for planet, value in apart.items() if value > MAX_SIGMA_FROM_LITERATURE} == {}

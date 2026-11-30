@@ -158,3 +158,12 @@ def test_every_free_parameter_has_a_true_value(name):
     values = truth(SYNTHETIC_FOLDERS[name])
     free = [key for key, prior in load_kwargs['priors'].items() if prior['distribution'] != 'fixed']
     assert [key for key in free if key not in values] == []
+
+
+def test_every_dataset_has_reference_settings():
+    spec = importlib.util.spec_from_file_location('reference_settings', ROOT / 'validation' / 'settings.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert sorted(module.DATASET_IDS) == sorted(DATASETS) == sorted(module.SETTINGS)
+    assert all(row['sampler'] for row in module.SETTINGS.values())
+    assert len({row['seed'] for row in module.SETTINGS.values()}) == len(module.SETTINGS)

@@ -440,6 +440,15 @@ This step has three parts, because the fits run on the maintainer's server and n
   8. Rewrite `tests/scientific/test_tutorials.py` to read the bundles: comparisons with the paper's tables for R1 and R2, with Brahm et al. 2017 for R6, and with the TOI-141 paper for R4 and R5. Enter each literature value from the publication itself.
   9. Run `--quick --all` locally once, to prove that every dataset fits, bundles and stays inside the budget.
 - **Done when:** the quick run produces a valid bundle for every dataset and the README commands work in a fresh environment.
+- **Status:** written on 2026-11-30 (branch `p0/reference-harness`).
+  - **What it does.** The dataset catalog moved to `validation/catalog.py`, because the runner may not import `tests/`; `tests/scientific/datasets.py` re-exports it. `validation/settings.py` fixes dynesty, 500 live points (1000 for R1 and R2) and one seed per dataset. `run_reference.py --repeats n` bundles run 0 and writes `repeat-<k>.json` for the others.
+  - **The quick run.** `--quick --all --repeats 2` ran on juliet 2.2.10 (PyPI, pinned dependencies): all 48 runs finished, the longest being R2 at 17 minutes. Bundles are 0.12 to 0.78 MB, and the reference 9.6 MB. The replay test passed on all 24 bundles with `dev-2.2.11` in another environment (46 passed; R8a and S4 have no model to replay). The README commands worked in a new virtual environment.
+  - **Seeding.** dynesty runs on 2.2.10 are not seeded: juliet forwards a keyword only when it is an argument of the sampler class's own `__init__`, and `dynesty.NestedSampler` has none. `summary.json` records `seeded: false`.
+  - **What can't be bundled on 2.2.10.** Each of these is recorded in `model_errors` in `summary.json`:
+    - RV components (known: `RV_COMPONENTS`). The bundle falls back to the model without components, and computes each planet's RV signal from evaluations with the other planets' K set to zero.
+    - Any evaluation of a global GP: R8a, S4 (known: `GLOBAL_STATE`).
+    - `evaluate(t=...)` at other times than the data's, with TTVs (R9b, R9c, S1a, S1b, `fit.py:4268`) or with `light_travel_delay` (S3, `fit.py:3988`). **New findings:** both build part of the model from the dataset's times instead of `t`. They are not in the evaluate matrix yet, and are candidates for phase 1.
+  - **Removed.** The weekly `scientific` workflow, `--run-scientific`, and `tests/scientific/fit_tutorial.py`: the fits run on the server now. `test_tutorials.py` reads the bundles and compares them with the literature: the paper for R1 and R2, Espinoza et al. (2020) Table 6 for R4b and R5, and Brahm et al. (2018) Table 5 for R6a–c and R7. It also compares the transit times, propagated with the published periods.
 
 **0.5b: the reference runs (the maintainer, on the server).** **Cost:** hours.
 

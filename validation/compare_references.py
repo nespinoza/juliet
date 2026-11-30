@@ -1,0 +1,165 @@
+"""
+Compares two references dataset by dataset (section 5.3 of docs/dev/refactoring/fable_claude_refactoring.md).
+
+    python validation/compare_references.py ref-2.2.10 ref-2.2.11
+
+For every dataset bundled in both, and every free parameter: the shift of the median in units of A's 68% half-width,
+the ratio of the widths (B over A), and the difference in lnZ in units of the larger lnZ error. Each is checked
+against validation/THRESHOLDS.json when that file exists (step 0.5c sets the thresholds from the scatter between
+repeat runs; until then the table has no verdicts). Writes validation/reports/A_vs_B/README.md, a table per
+dataset, and per dataset an overlay of the two posteriors and of the two median models.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import make_bundle  # noqa: E402
+
+THRESHOLDS = HERE / 'THRESHOLDS.json'
+
+
+def load_thresholds(path=THRESHOLDS):
+    """{'default': {...}, '<dataset>': {...}} with shift_sigma, width_ratio_low, width_ratio_high and lnZ_sigma."""
+    return json.loads(Path(path).read_text()) if Path(path).exists() else None
+
+
+def thresholds_for(thresholds, dataset):
+    if thresholds is None:
+        return None
+    return dict(thresholds.get('default', {}), **thresholds.get(dataset, {}))
+
+
+def half_width(row):
+    return 0.5 * (row['upper'] + row['lower'])
+
+
+def compare(a, b, limits=None):
+    """Rows comparing two summary.json dictionaries, and whether every row is within the limits."""
+    rows, passed = [], True
+    for name, row_a in sorted(a['parameters'].items()):
+        row_b = b['parameters'].get(name)
+        if row_b is None or not row_a.get('free', True):
+            continue
+        width = half_width(row_a)
+        shift = abs(row_b['median'] - row_a['median']) / width if width > 0 else float('inf')
+        ratio = half_width(row_b) / width if width > 0 else float('inf')
+        verdict = ''
+        if limits:
+            ok = shift <= limits['shift_sigma'] and limits['width_ratio_low'] <= ratio <= limits['width_ratio_high']
+            verdict = 'ok' if ok else 'OUT'
+            passed &= ok
+        rows.append((name, row_a['median'], row_b['median'], shift, ratio, verdict))
+    lnz_error = max(a['lnZerr'], b['lnZerr'], 1e-12)
+    lnz = (b['lnZ'] - a['lnZ']) / lnz_error
+    lnz_verdict = ''
+    if limits:
+        lnz_ok = abs(lnz) <= limits['lnZ_sigma']
+        lnz_verdict = 'ok' if lnz_ok else 'OUT'
+        passed &= lnz_ok
+    return rows, (b['lnZ'] - a['lnZ'], lnz, lnz_verdict), passed
+
+
+def markdown(dataset, description, rows, lnz, limits):
+    lines = ['## {}: {}'.format(dataset, description), '']
+    if limits is None:
+        lines += ['No thresholds yet (validation/THRESHOLDS.json, step 0.5c).', '']
+    lines += ['| Parameter | Median A | Median B | Shift (σ of A) | Width B/A | |', '|---|---|---|---|---|---|']
+    for name, median_a, median_b, shift, ratio, verdict in rows:
+        lines.append('| `{}` | {:.10g} | {:.10g} | {:.2f} | {:.2f} | {} |'.format(name, median_a, median_b, shift, ratio,
+                                                                           verdict))
+    lines += ['', 'ΔlnZ (B − A) = {:.2f}, {:.2f} times the larger lnZ error. {}'.format(*lnz), '']
+    return lines
+
+
+def overlay_plots(folder, dataset, bundle_a, bundle_b, label_a, label_b):
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    with np.load(bundle_a / 'samples.npz') as a, np.load(bundle_b / 'samples.npz') as b:
+        names_b = list(b['names'])
+        names = [name for name, free in zip(a['names'], a['free']) if free and name in names_b]
+        if names:
+            columns = min(4, len(names))
+            rows = int(np.ceil(len(names) / columns))
+            figure, axes = plt.subplots(rows, columns, figsize=(3 * columns, 2.2 * rows), squeeze=False)
+            for axis, name in zip(axes.flat, names):
+                values_a = a['values'][:, list(a['names']).index(name)]
+                values_b = b['values'][:, names_b.index(name)]
+                bins = np.histogram_bin_edges(np.concatenate([values_a, values_b]), bins=30)
+                axis.hist(values_a, bins=bins, histtype='step', density=True, label=label_a)
+                axis.hist(values_b, bins=bins, histtype='step', density=True, label=label_b)
+                axis.set_title(name, fontsize=8)
+                axis.set_yticks([])
+                axis.tick_params(labelsize=6)
+            for axis in list(axes.flat)[len(names):]:
+                axis.axis('off')
+            axes.flat[0].legend(fontsize=6)
+            figure.tight_layout()
+            figure.savefig(folder / '{}_posteriors.png'.format(dataset), dpi=100)
+            plt.close(figure)
+    with np.load(bundle_a / 'model.npz') as a, np.load(bundle_b / 'model.npz') as b:
+        keys = [key[:-len('median')] for key in a.files if key.endswith('/median') and '/grid/' not in key
+                and key in b.files]
+        if keys:
+            figure, axes = plt.subplots(len(keys), 1, figsize=(9, 2.5 * len(keys)), squeeze=False)
+            for axis, key in zip(axes[:, 0], keys):
+                order = np.argsort(a[key + 't'])
+                axis.plot(a[key + 't'][order], (b[key + 'median'] - a[key + 'median'])[order], lw=0.6)
+                axis.set_ylabel('B − A', fontsize=7)
+                axis.set_title(key.rstrip('/'), fontsize=8)
+            figure.tight_layout()
+            figure.savefig(folder / '{}_models.png'.format(dataset), dpi=100)
+            plt.close(figure)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('a', help='The reference compared against, for example ref-2.2.10.')
+    parser.add_argument('b')
+    parser.add_argument('--references-dir', default=str(make_bundle.REFERENCES))
+    parser.add_argument('--out', default=str(HERE / 'reports'))
+    parser.add_argument('--thresholds', default=str(THRESHOLDS))
+    parser.add_argument('--no-plots', action='store_true')
+    args = parser.parse_args()
+
+    references = Path(args.references_dir)
+    folder = Path(args.out) / '{}_vs_{}'.format(args.a, args.b)
+    folder.mkdir(parents=True, exist_ok=True)
+    thresholds = load_thresholds(args.thresholds)
+    lines = ['# {} (A) against {} (B)'.format(args.a, args.b), '']
+    failed, missing = [], []
+    for dataset_folder in sorted((references / args.a).iterdir()):
+        dataset = dataset_folder.name
+        bundle_b = references / args.b / dataset
+        if not dataset_folder.is_dir():
+            continue
+        if not (make_bundle.bundle_is_complete(dataset_folder) and make_bundle.bundle_is_complete(bundle_b)):
+            missing.append(dataset)
+            continue
+        a = json.loads((dataset_folder / 'summary.json').read_text())
+        b = json.loads((bundle_b / 'summary.json').read_text())
+        limits = thresholds_for(thresholds, dataset)
+        rows, lnz, passed = compare(a, b, limits)
+        lines += markdown(dataset, a.get('description', ''), rows, lnz, limits)
+        if not passed:
+            failed.append(dataset)
+        if not args.no_plots:
+            overlay_plots(folder, dataset, dataset_folder, bundle_b, args.a, args.b)
+    if missing:
+        lines += ['Not in both references: ' + ', '.join(missing), '']
+    if thresholds is not None:
+        lines += ['Outside the thresholds: ' + (', '.join(failed) if failed else 'none'), '']
+    (folder / 'README.md').write_text('\n'.join(lines))
+    print('\n'.join(lines))
+    print('Written to', folder)
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == '__main__':
+    main()
