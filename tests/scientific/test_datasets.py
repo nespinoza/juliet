@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 import juliet
+from golden.tolerances import CATWOMAN_ARRAY_REL
 from scientific.datasets import DATA, DATASETS, ROOT, SYNTHETIC, SYNTHETIC_FOLDERS, arguments, truth
 
 sys.path.insert(0, str(ROOT / 'validation'))
@@ -91,6 +92,9 @@ GENERATORS = [pytest.param(name, marks=NEEDS_CATWOMAN if 'catwoman' in name else
 @pytest.mark.parametrize('folder', GENERATORS)
 def test_generator_reproduces_the_stored_files(folder):
     files, values, _ = make_synthetic_data.DATASETS[folder]()
+    # Values are written to ten decimals. catwoman's transit differs between platforms by more than that last digit
+    # (see CATWOMAN_ARRAY_REL in tests/golden/tolerances.py):
+    atol = CATWOMAN_ARRAY_REL if 'catwoman' in folder else 2e-10
     assert json.loads((SYNTHETIC / folder / 'truth.json').read_text()) == pytest.approx(values, rel=1e-12)
     for filename, text in files.items():
         stored = (SYNTHETIC / folder / filename).read_text().split('\n')
@@ -100,7 +104,7 @@ def test_generator_reproduces_the_stored_files(folder):
             old, new = old.split(), new.split()
             assert [value for value in old if not is_number(value)] == [value for value in new if not is_number(value)]
             np.testing.assert_allclose([float(v) for v in old if is_number(v)], [float(v) for v in new if is_number(v)],
-                                       rtol=0., atol=2e-10)
+                                       rtol=0., atol=atol)
 
 
 def is_number(text):
