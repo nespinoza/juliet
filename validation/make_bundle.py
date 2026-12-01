@@ -6,7 +6,7 @@ directory, without refitting, for example after a crash while bundling or after 
 
     python validation/make_bundle.py --reference ref-2.2.10 --dataset R3 --scratch /data/juliet-scratch
 
-A bundle is validation/references/<reference>/<dataset>/:
+A bundle is validation/references/<reference>/<run>/, where a run is a dataset fitted one way (validation/settings.py):
 
     summary.json    medians and 68% intervals, lnZ, settings, seed, run time, versions, input checksums
     posteriors.dat  the file juliet writes, unchanged
@@ -17,6 +17,9 @@ A bundle is validation/references/<reference>/<dataset>/:
                     at the data times (t), the residuals, and where juliet can evaluate one the model on a dense grid,
                     np.linspace(*grid/range). summary.json's model_errors says what juliet could not evaluate.
     plots/*.png     data, model and residuals per instrument; phase-folded data per planet; a corner plot
+
+The runs with other samplers (R3@ultranest and so on) have light bundles: summary.json, posteriors.dat, priors.dat and
+samples.npz only.
 
 Only juliet's public API as it exists in 2.2.10 is used, so that this runs unchanged on every later version.
 """
@@ -39,7 +42,8 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from catalog import DATASETS, arguments  # noqa: E402
+from catalog import arguments  # noqa: E402
+from settings import RUN_IDS, dataset_of  # noqa: E402
 
 REFERENCES = HERE / 'references'
 # Size budget (decision D2), in bytes:
@@ -140,10 +144,11 @@ def load_fit(name, out_folder, run_settings):
     out_folder = str(out_folder).rstrip('/') + '/'
     if not any(Path(out_folder).glob('*posteriors.pkl')):
         raise FileNotFoundError('No finished fit in ' + out_folder)
-    load_kwargs, fit_kwargs = arguments(name)
+    load_kwargs, fit_kwargs = arguments(dataset_of(name))
     with quiet():
         dataset = juliet.load(out_folder=out_folder, **load_kwargs)
-        return dataset.fit(sampler=run_settings['sampler'], n_live_points=run_settings['n_live_points'], **fit_kwargs)
+        return dataset.fit(sampler=run_settings['sampler'], n_live_points=run_settings['n_live_points'],
+                           **run_settings.get('sampler_kwargs', {}), **fit_kwargs)
 
 
 def posterior_names(posterior_samples):
@@ -171,8 +176,10 @@ def summarize(results):
     parameters = {}
     for name in posterior_names(samples):
         parameters[name] = dict(interval(np.asarray(samples[name], dtype=float)), free=name in free)
-    return {'parameters': parameters, 'lnZ': float(results.posteriors['lnZ']),
-            'lnZerr': float(results.posteriors['lnZerr']), 'nposterior': int(len(samples['loglike']))}
+    # An MCMC sampler has no evidence:
+    lnZ, lnZerr = results.posteriors.get('lnZ'), results.posteriors.get('lnZerr')
+    return {'parameters': parameters, 'lnZ': None if lnZ is None else float(lnZ),
+            'lnZerr': None if lnZerr is None else float(lnZerr), 'nposterior': int(len(samples['loglike']))}
 
 
 # ---------------------------------------------------------------- Models
@@ -439,7 +446,14 @@ def write_bundle(results, run, folder, references):
     np.savez_compressed(folder / 'samples.npz', names=np.array(names), free=np.array([n in free for n in names]),
                         values=values, loglike=np.asarray(thinned['loglike'], dtype=np.float64))
     written.append(folder / 'samples.npz')
+    errors = {}
+    if run['settings'].get('bundle', 'full') == 'full':
+        errors = write_models(results, summary, folder, indices, thinned, values, names, free, written)
+    return finish_bundle(summary, folder, references, written, errors)
 
+
+def write_models(results, summary, folder, indices, thinned, values, names, free, written):
+    """replay.npz, model.npz and the plots of a full bundle. Returns what juliet could not evaluate."""
     arrays, at_median, errors = model_arrays(results, thinned)
     replay = thinned_indices(len(indices), NREPLAY, seed=THINNING_SEED + 1)
     median = median_parameters(thinned)
@@ -458,7 +472,11 @@ def write_bundle(results, run, folder, references):
     except Exception:
         errors['plots'] = traceback.format_exc(limit=3)
     written.extend(sorted((folder / 'plots').glob('*.png')))
+    return errors
 
+
+def finish_bundle(summary, folder, references, written, errors):
+    """Checks the budgets, then writes summary.json, which marks the bundle complete."""
     size = sum(path.stat().st_size for path in written)
     reference_size = folder_size(folder.parent)
     if size > BUDGET_FIT or reference_size > BUDGET_REFERENCE:
@@ -501,7 +519,7 @@ def make(name, reference, scratch, repeat=0, references=REFERENCES):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--reference', required=True)
-    parser.add_argument('--dataset', required=True, choices=sorted(DATASETS))
+    parser.add_argument('--dataset', required=True, choices=RUN_IDS, metavar='RUN', help='Such as R5 or R3@ultranest.')
     parser.add_argument('--scratch', required=True, help='The scratch directory given to run_reference.py.')
     parser.add_argument('--repeat', type=int, default=0, help='0 for the bundle, k for repeat-k.json.')
     parser.add_argument('--references-dir', default=str(REFERENCES))

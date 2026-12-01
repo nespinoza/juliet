@@ -119,7 +119,7 @@ TTV_BUG = pytest.mark.xfail(strict=True, raises=AssertionError,
                             reason='Issue #135: with TTVs, every planet uses the last planet\'s shifted times '
                                    '(dummy_time is overwritten in the loop over planets). See test_known_bugs.py.')
 AGREEMENT = [pytest.param('S1a', marks=TTV_BUG), pytest.param('S1b', marks=TTV_BUG), 'S2', 'S3', 'S4', 'S5',
-             pytest.param('S6', marks=NEEDS_CATWOMAN)]
+             pytest.param('S6', marks=NEEDS_CATWOMAN), 'A1']
 
 
 def juliet_model_at_truth(name):
@@ -164,6 +164,24 @@ def test_every_dataset_has_reference_settings():
     spec = importlib.util.spec_from_file_location('reference_settings', ROOT / 'validation' / 'settings.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert sorted(module.DATASET_IDS) == sorted(DATASETS) == sorted(module.SETTINGS)
+    assert sorted(module.DATASET_IDS) == sorted(DATASETS)
+    assert sorted(module.RUN_IDS) == sorted(module.SETTINGS)
+    assert all(module.dataset_of(run) in DATASETS for run in module.RUN_IDS)
     assert all(row['sampler'] for row in module.SETTINGS.values())
+    assert all(row['bundle'] in ('full', 'light') for row in module.SETTINGS.values())
     assert len({row['seed'] for row in module.SETTINGS.values()}) == len(module.SETTINGS)
+
+
+def test_juliet_models_A1_as_the_exact_posterior_assumes():
+    """juliet's RV model for A1 is the linear model that validation/analytic.py integrates, at any parameter values.
+    (Its log-likelihood, constants included, is checked on the stored samples by test_replay.py.)"""
+    import analytic
+    load_kwargs, _ = arguments('A1')
+    dataset = quietly(juliet.load, **load_kwargs)
+    model = quietly(juliet.model, dataset, modeltype='rv')
+    X, y, errors = analytic.design()
+    rng = np.random.default_rng(0)
+    for values in rng.normal(analytic.exact()['mean'], 1., size=(5, len(analytic.NAMES))):
+        model.set_posterior_samples({name: np.full(1, value) for name, value in zip(analytic.NAMES, values)})
+        computed = quietly(model.evaluate, 'A', all_samples=True)
+        np.testing.assert_allclose(computed, X @ values, rtol=0., atol=1e-10)

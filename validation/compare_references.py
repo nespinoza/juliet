@@ -3,11 +3,15 @@ Compares two references dataset by dataset (section 5.3 of docs/dev/refactoring/
 
     python validation/compare_references.py ref-2.2.10 ref-2.2.11
 
-For every dataset bundled in both, and every free parameter: the shift of the median in units of A's 68% half-width,
-the ratio of the widths (B over A), and the difference in lnZ in units of the larger lnZ error. Each is checked
-against validation/THRESHOLDS.json when that file exists (step 0.5c sets the thresholds from the scatter between
-repeat runs; until then the table has no verdicts). Writes validation/reports/A_vs_B/README.md, a table per
-dataset, and per dataset an overlay of the two posteriors and of the two median models.
+For every run bundled in both (a dataset fitted one way: R3, R3@ultranest...), and every free parameter: the shift of
+the median in units of A's 68% half-width, the ratio of the widths (B over A), and the difference in lnZ in units of
+the larger lnZ error. Each is checked against validation/THRESHOLDS.json when that file exists (step 0.5c sets the
+thresholds from the scatter between repeat runs; until then the table has no verdicts). Writes
+validation/reports/A_vs_B/README.md, a table per run, and per run an overlay of the two posteriors and, for a full
+bundle, of the two median models.
+
+The report starts with the packages whose versions differ between A and B. A dataset that moved with every sampler
+points at juliet or a modelling package; one that moved with one sampler only points at that sampler.
 """
 import argparse
 import json
@@ -55,6 +59,9 @@ def compare(a, b, limits=None):
             verdict = 'ok' if ok else 'OUT'
             passed &= ok
         rows.append((name, row_a['median'], row_b['median'], shift, ratio, verdict))
+    if a.get('lnZ') is None or b.get('lnZ') is None:
+        # An MCMC sampler has no evidence:
+        return rows, None, passed
     lnz_error = max(a['lnZerr'], b['lnZerr'], 1e-12)
     lnz = (b['lnZ'] - a['lnZ']) / lnz_error
     lnz_verdict = ''
@@ -73,8 +80,34 @@ def markdown(dataset, description, rows, lnz, limits):
     for name, median_a, median_b, shift, ratio, verdict in rows:
         lines.append('| `{}` | {:.10g} | {:.10g} | {:.2f} | {:.2f} | {} |'.format(name, median_a, median_b, shift, ratio,
                                                                            verdict))
-    lines += ['', 'ΔlnZ (B − A) = {:.2f}, {:.2f} times the larger lnZ error. {}'.format(*lnz), '']
+    if lnz is None:
+        lines += ['', 'No evidence: an MCMC sampler.', '']
+    else:
+        lines += ['', 'ΔlnZ (B − A) = {:.2f}, {:.2f} times the larger lnZ error. {}'.format(*lnz), '']
     return lines
+
+
+def versions(reference_folder):
+    """{package: version} of the environment a reference was made in, from its reference.json."""
+    path = Path(reference_folder) / 'reference.json'
+    if not path.exists():
+        return {}
+    environment = json.loads(path.read_text()).get('environment', {})
+    out = dict(environment.get('dependencies', {}))
+    out['juliet'] = '{} ({})'.format(environment.get('juliet', {}).get('version'),
+                                     environment.get('juliet', {}).get('commit'))
+    out['python'] = environment.get('python')
+    return out
+
+
+def version_lines(folder_a, folder_b):
+    a, b = versions(folder_a), versions(folder_b)
+    changed = [(name, a.get(name), b.get(name)) for name in sorted(set(a) | set(b)) if a.get(name) != b.get(name)]
+    if not changed:
+        return ['Same package versions in both.', '']
+    lines = ['| Package | A | B |', '|---|---|---|']
+    lines += ['| {} | {} | {} |'.format(*row) for row in changed]
+    return lines + ['']
 
 
 def overlay_plots(folder, dataset, bundle_a, bundle_b, label_a, label_b):
@@ -103,6 +136,8 @@ def overlay_plots(folder, dataset, bundle_a, bundle_b, label_a, label_b):
             figure.tight_layout()
             figure.savefig(folder / '{}_posteriors.png'.format(dataset), dpi=100)
             plt.close(figure)
+    if not ((bundle_a / 'model.npz').exists() and (bundle_b / 'model.npz').exists()):
+        return
     with np.load(bundle_a / 'model.npz') as a, np.load(bundle_b / 'model.npz') as b:
         keys = [key[:-len('median')] for key in a.files if key.endswith('/median') and '/grid/' not in key
                 and key in b.files]
@@ -133,6 +168,7 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
     thresholds = load_thresholds(args.thresholds)
     lines = ['# {} (A) against {} (B)'.format(args.a, args.b), '']
+    lines += version_lines(references / args.a, references / args.b)
     failed, missing = [], []
     for dataset_folder in sorted((references / args.a).iterdir()):
         dataset = dataset_folder.name
@@ -146,7 +182,10 @@ def main():
         b = json.loads((bundle_b / 'summary.json').read_text())
         limits = thresholds_for(thresholds, dataset)
         rows, lnz, passed = compare(a, b, limits)
-        lines += markdown(dataset, a.get('description', ''), rows, lnz, limits)
+        description = a.get('description', '')
+        if a.get('settings', {}).get('sampler'):
+            description += ' [{}]'.format(a['settings']['sampler'])
+        lines += markdown(dataset, description, rows, lnz, limits)
         if not passed:
             failed.append(dataset)
         if not args.no_plots:

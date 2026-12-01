@@ -8,8 +8,9 @@ The datasets and reference fits of the scientific validation (section 5 and step
 | `data/<system>/` | Real data, each folder with a README giving the source and the reference paper. Files that the documentation links to (`tutorial1/`, `tutorial2/`, `docs/tutorials/`) are copied unchanged and stay where they are. |
 | `data/sources.json` | URL, retrieval date and checksums of the TESS light curves. |
 | `data/synthetic/` | Datasets with known truth. |
-| `catalog.py` | The `juliet.load` and fit arguments of every dataset, by ID (R1 to R9c, S1a to S6). |
-| `settings.py` | The sampler settings of every reference fit. |
+| `catalog.py` | The `juliet.load` and fit arguments of every dataset, by ID (R1 to R9c, S1a to S6, A1). |
+| `analytic.py` | The exact posterior and evidence of A1, which checks the samplers. |
+| `settings.py` | The runs of a reference: every dataset with dynesty, and some with each other sampler. |
 | `run_reference.py` | Runs the reference fits and writes their bundles. |
 | `make_bundle.py` | Turns a finished fit into its bundle; called by `run_reference.py`, or alone to rebuild one. |
 | `compare_references.py` | Compares two references, dataset by dataset. |
@@ -48,10 +49,16 @@ instead. `run_reference.py` doesn't, because it is in `validation/`; it prints t
 
     python validation/run_reference.py --reference quick --all --quick --jobs 8 --scratch ~/juliet-scratch
 
-**4. The reference**, three runs per dataset (the first is bundled, the other two give the run-to-run scatter):
+**4. The reference**, three repeats of every run (the first is bundled, the other two give the run-to-run scatter):
 
     python validation/run_reference.py --reference ref-2.2.10 --all --repeats 3 --jobs 8 --scratch ~/juliet-scratch
 
+- A run is a dataset fitted one way (`settings.py`): `R5` is the main fit, with dynesty's static sampler; `R3@ultranest`,
+  `R3@multinest` and `R3@dynamic_dynesty` fit the same data with the other samplers. Which sampler fits which dataset
+  is in `settings.py` (`SAMPLER_DATASETS`). `--main` runs the main fits only; `--dataset R3@ultranest` runs one.
+- MultiNest runs need pymultinest and the MultiNest library, which the pinned requirements don't install. Without
+  them they fail, which is recorded, and the rest go on. To include them:
+  `python -m pip install pymultinest` and MultiNest built as its documentation says, with `LD_LIBRARY_PATH` set.
 - It can be stopped and started again: finished runs are skipped.
 - A run that fails writes `failure-<run>.json` in its bundle folder, and is tried again on the next start. A dataset
   that can't run on this juliet keeps its `failure-0.json`, which is committed as the record of why.
@@ -73,13 +80,28 @@ The script fails a bundle over 1 MB or a reference over 15 MB, and prints the to
 
 On any computer, after `git pull`:
 
-    pytest tests/scientific                                   # replay and literature comparisons, no fitting
+    pytest tests/scientific        # replay, literature, synthetic truths and sampler checks; no fitting
     python validation/compare_references.py ref-2.2.10 ref-2.2.11
 
 Each bundle has `summary.json` (medians and 68% intervals, lnZ, settings, seed, run time, versions, input checksums),
 `posteriors.dat` and `priors.dat` as juliet writes them, `samples.npz` (up to 1000 posterior samples), `replay.npz`
 (200 of them with their log-likelihoods, and the model at the median), `model.npz` (the median model, its 68% band and
-components per instrument) and `plots/`.
+components per instrument) and `plots/`. The runs with other samplers have light bundles: `summary.json`,
+`posteriors.dat`, `priors.dat` and `samples.npz` only.
+
+The tests that read them (`tests/scientific`):
+
+| Test | Checks |
+|---|---|
+| `test_replay.py` | juliet gives the stored samples the same log-likelihood, and the same model at the median, as when the reference was made. |
+| `test_tutorials.py` | The fits of K2-140, K2-32, TOI-141 and HATS-46 agree with the papers to 2σ. |
+| `test_synthetic_truth.py` | The fits of S1 to S6 and A1 contain the values they were made with, to 3σ. |
+| `test_samplers.py` | Every sampler's fit of A1 matches its exact posterior and evidence; the other samplers' fits of R3, R4b, R5 and S2 (UltraNest and MultiNest: R3 and S2) agree with dynesty's. |
+
+`compare_references.py` starts its report with the package versions that differ between the two references. A
+dataset whose posterior moved with every sampler points at juliet or a model package; one that moved with one sampler
+points at that sampler. CI checks the samplers on every PR too (`tests/sampler/test_analytic.py`, with the pinned
+versions and with the latest).
 
 dynesty runs on juliet 2.2.10 can't be seeded (juliet doesn't pass `rstate` on to dynesty's static sampler), so two
 runs give different posteriors; `summary.json` records `seeded`. That is why the comparison thresholds come from the

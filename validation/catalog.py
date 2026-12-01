@@ -8,8 +8,9 @@ The validation datasets of section 5 of docs/dev/refactoring/fable_claude_refact
 It lives here, not in tests/, because validation/run_reference.py uses it and must not import the tests.
 
 Real datasets (R1 to R9) use the priors and calls of the paper and the documentation, as written there. Synthetic ones
-(S1 to S6) use broad priors around the true values stored in their truth.json. Nothing here uses the network: the
-TESS light curves the documentation downloads are stored as text by validation/make_tess_data.py.
+(S1 to S6) use broad priors around the true values stored in their truth.json. A1 checks the samplers: its posterior
+is known exactly (validation/analytic.py). Nothing here uses the network: the TESS light curves the documentation
+downloads are stored as text by validation/make_tess_data.py.
 """
 import json
 from pathlib import Path
@@ -254,6 +255,14 @@ def s_light_travel():
     return synthetic_lc('eclipse-light-travel'), {'light_travel_delay': True, 'stellar_radius': stellar_radius}
 
 
+# ---------------------------------------------------------------- A1: the sampler check (validation/analytic.py)
+def a1():
+    import analytic
+    # starting_point is used by emcee only (the nested samplers ignore it): the prior means.
+    return dict(priors=analytic.priors(), rvfilename=str(analytic.FOLDER / 'rvs.dat'),
+                starting_point={name: analytic.PRIOR_MEAN for name in analytic.NAMES})
+
+
 # ---------------------------------------------------------------- The registry
 # name: (what it is, function returning load arguments, or (load arguments, fit arguments))
 DATASETS = {
@@ -283,11 +292,14 @@ DATASETS = {
     'S5': ('Synthetic: RVs from two instruments with a quadratic trend and a linear regressor', s_rv),
     'S6': ('Synthetic: catwoman transit with different limb radii (needs catwoman to fit)',
            lambda: synthetic_lc('catwoman-asymmetric-transit')),
+    'A1': ('Synthetic: a linear model with a Gaussian likelihood, whose posterior and evidence are known exactly '
+           '(validation/analytic.py)', a1),
 }
 # The synthetic folder each S dataset reads, for its truth.json:
 SYNTHETIC_FOLDERS = {'S1a': 'ttv-two-planets', 'S1b': 'ttv-two-planets', 'S2': 'eclipse-phase-curve',
                      'S3': 'eclipse-light-travel', 'S4': 'global-gp-two-instruments',
-                     'S5': 'rv-trend-linear-model', 'S6': 'catwoman-asymmetric-transit'}
+                     'S5': 'rv-trend-linear-model', 'S6': 'catwoman-asymmetric-transit',
+                     'A1': 'analytic-linear-gaussian'}
 
 
 def arguments(name):

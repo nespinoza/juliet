@@ -15,10 +15,12 @@ The old scripts that did real fits at import time are now in `examples/validatio
 | `golden/` | Models, likelihoods and `evaluate` output at fixed parameters, against stored baselines. | Always |
 | `contract/` | The evaluation matrix, state handling, public signatures and attributes, the functions `fit` hands to samplers, pickling, reading and writing files. Known bugs live here. | Always |
 | `contract/test_tutorial_replay.py` | Every Python block of the documentation, run in order with 50 live points. | `--run-tutorials` |
-| `sampler/` | Each installed sampler recovers injected values. | `--run-sampler` |
+| `sampler/` | Each installed sampler recovers injected values, and finds the exact posterior and evidence of A1 (`test_analytic.py`; CI runs it with the pinned sampler versions and with the latest). | `--run-sampler` |
 | `scientific/test_datasets.py` | The validation datasets load offline, match their sources, and (synthetic ones) juliet's model at the true values equals the generator's. | Every run |
 | `scientific/test_replay.py` | For every reference bundle in `validation/references`: juliet's log-likelihood of the 200 stored posterior samples, and its model at the median, equal what juliet gave when the reference was made. | Every run; skips datasets without a bundle |
 | `scientific/test_tutorials.py` | The reference fits against the literature (the juliet paper, the TOI-141 and HATS-46 papers), within 2σ. | Every run; skips datasets without a bundle |
+| `scientific/test_synthetic_truth.py` | The reference fits of the synthetic datasets (S1 to S6, A1) contain their true values, within 3σ. | Every run; skips runs without a bundle |
+| `scientific/test_samplers.py` | Every sampler's reference fit of A1 matches the exact posterior and evidence; the other samplers' fits of R3, R4b, R5 and S2 (UltraNest and MultiNest: R3 and S2) agree with dynesty's. | Every run; skips runs without a bundle |
 
 ## What to do when a test fails
 
