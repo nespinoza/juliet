@@ -1,5 +1,5 @@
 """
-Generates the synthetic datasets of section 5.2 of docs/dev/refactoring/fable_claude_refactoring.md.
+Generates the synthetic datasets of section 5.2 (and A1, the sampler check of validation/analytic.py) of docs/dev/refactoring/fable_claude_refactoring.md.
 
     python validation/make_synthetic_data.py
 
@@ -258,6 +258,30 @@ def catwoman_asymmetric_transit():
     return {'lc.dat': table(t, y, errors, 'SIM')}, truth, model
 
 
+ANALYTIC_TRUTH = {'mu_A': 2., 'theta0_A': 3., 'theta1_A': -1.5, 'theta2_A': 0.8}
+ANALYTIC_ERROR = 1.     # m/s, the only noise: the fit has no jitter
+
+
+def analytic_linear_gaussian():
+    """
+    Dataset A1 (validation/analytic.py): 40 RVs that are a linear function of three regressors, with Gaussian noise of
+    known size. x1 is x0 plus a little noise, so their coefficients are strongly correlated in the posterior.
+    """
+    state = np.random.RandomState(601)
+    n = 40
+    t = np.sort(2458460. + state.uniform(0., 30., n))
+    x0 = np.sin(2. * np.pi * (t - 2458460.) / 11.)
+    x1 = x0 + 0.3 * state.normal(0., 1., n)
+    x2 = (t - 2458475.) / 15.
+    coefficients = [ANALYTIC_TRUTH[name] for name in ('mu_A', 'theta0_A', 'theta1_A', 'theta2_A')]
+    model = np.column_stack([np.ones(n), x0, x1, x2]) @ coefficients
+    errors = np.full(n, ANALYTIC_ERROR)
+    y = model + state.normal(0., 1., n) * errors
+    rows = ''.join('{:.10f} {:.10f} {:.10f} A {:.10f} {:.10f} {:.10f}\n'.format(*row)
+                   for row in zip(t, y, errors, x0, x1, x2))
+    return {'rvs.dat': rows}, dict(ANALYTIC_TRUTH), model
+
+
 def table(t, y, errors, instrument):
     return ''.join('{:.10f} {:.10f} {:.10f} {}\n'.format(*row, instrument) for row in zip(t, y, errors))
 
@@ -269,6 +293,7 @@ DATASETS = {
     'global-gp-two-instruments': global_gp_two_instruments,
     'rv-trend-linear-model': rv_trend_linear_model,
     'catwoman-asymmetric-transit': catwoman_asymmetric_transit,
+    'analytic-linear-gaussian': analytic_linear_gaussian,
 }
 
 

@@ -1,5 +1,8 @@
 """
-The K2-140 and K2-32 analyses of Espinoza et al. (2019, arXiv:1812.08549), from the paper's PDF: Tables 8 and 10.
+Literature values the reference fits are compared with (tests/scientific/test_tutorials.py).
+
+PAPER: the K2-140 and K2-32 analyses of Espinoza et al. (2019, arXiv:1812.08549), from the paper's PDF: Tables 8 and 10.
+TOI_141: Espinoza et al. (2020, arXiv:1903.07694), Table 6. HATS_46: Brahm et al. (2018, arXiv:1707.07093), Table 5.
 
 Each row is parameter: (median, upper error, lower error) in juliet's units, which differ from the tables' in places:
 the RVs of K2-140 are in km/s, and M is relative flux rather than ppm.
@@ -63,3 +66,28 @@ def paper_parameters(problem):
 
 def data_arguments(problem):
     return {key: value for key, value in PROBLEMS[problem].items() if key != 'priors'}
+
+
+# Espinoza et al. (2020), Table 6: the joint TESS and RV fit with two planets and a squared-exponential GP on the RVs.
+# The documentation's fits have no GP, and its RV file has the systemic velocities removed, so the mu are left out.
+# Times are BJD; the paper's Table 6 says UTC, while TESS times are TDB (69 s, under half an error bar of t0_p1).
+TOI_141_RV = {
+    'K_p1': (5.30, 0.39, 0.39),
+    'P_p2': (4.78503, 0.00056, 0.00051), 'K_p2': (7.26, 0.48, 0.47),
+}
+TOI_141_TRANSIT = {
+    'P_p1': (1.008035, 0.000021, 0.000020), 'rho': (1127.4, 31.8, 31.3),
+    'r1_p1': (0.783, 0.022, 0.027), 'r2_p1': (0.01453, 0.00041, 0.00042),
+    'sigma_w_TESS': (111.1, 4.0, 4.0), 'q1_TESS': (0.23, 0.31, 0.17), 'q2_TESS': (0.43, 0.35, 0.29),
+}
+# Transit times, (time, error), compared after propagating with the period: (T, error, P, error of P).
+TOI_141_EPHEMERIS = {'p1': (2458379.97043, 0.0012, 1.008035, 0.0000205),
+                     'p2': (2458396.635, 0.054, 4.78503, 0.000535)}
+
+# Brahm et al. (2018), Table 5, HATS-46b (a circular orbit). Derived from juliet's parameters by the test: p and b
+# from r1 and r2, a/R* from rho and P. Tc is BJD from UTC without leap seconds (their note a).
+HATS_46 = {
+    'P_p1': (4.7423729, 0.0000049, 0.0000049), 'p_p1': (0.1088, 0.0027, 0.0027), 'b_p1': (0.634, 0.042, 0.034),
+    'aR_p1': (13.55, 0.45, 0.65),
+}
+HATS_46_EPHEMERIS = {'p1': (2457376.68539, 0.00060, 4.7423729, 0.0000049)}

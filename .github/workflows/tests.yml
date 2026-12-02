@@ -69,13 +69,24 @@ jobs:
 
   samplers:
     # Slower and statistical: reported separately, so a rare flake isn't mistaken for a numerical change.
+    # The latest leg installs the newest release of every sampler: test_analytic.py there says whether a new sampler
+    # version changes posteriors, before the reference fits meet it. It warns, and doesn't fail the PR.
     runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.versions == 'latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        versions: [pinned, latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r tests/requirements-pinned.txt pytest
+      - if: matrix.versions == 'pinned'
+        run: pip install -r tests/requirements-pinned.txt pytest
+      - if: matrix.versions == 'latest'
+        run: pip install --upgrade . pytest setuptools six dynesty ultranest emcee
+      - run: pip list | grep -iE "dynesty|ultranest|emcee|multinest|numpy|scipy"
       - run: pytest tests/sampler --run-sampler
 
   tutorials:

@@ -1,0 +1,75 @@
+"""
+The sampler settings of every reference fit (step 0.5 of docs/dev/refactoring/fable_claude_refactoring.md).
+
+One table, so that every reference (ref-2.2.10, ref-2.2.11, the 3.0 pre-releases) runs each dataset the same way.
+Changing a row after a reference has been stored makes the later references incomparable with it: add a row instead.
+
+A run is a dataset fitted one way. Its ID is the dataset's (R1, ..., A1) for the main fit, with dynesty, and
+<dataset>@<sampler> for the same dataset with another sampler. The sampler runs separate what a sampler does from what
+juliet's model does: if a posterior moves between two references, the runs of the same dataset with the other samplers
+say whether it moved with every sampler (juliet) or with one (that sampler, or how juliet drives it). A1, whose
+posterior is known exactly (validation/analytic.py), is fitted with every sampler.
+
+- sampler: always given, because juliet's default depends on whether pymultinest is installed.
+- n_live_points: 1000 for the paper's systems, which have the most parameters; juliet's default (500) for the
+  documentation's fits, which use it; 500 for the synthetic datasets.
+- sampler_kwargs: other keywords for juliet.fit (emcee's walkers and steps).
+- nthreads: passed to juliet.fit. None runs one process per fit; run_reference.py --jobs runs fits side by side.
+- seed: seeds numpy, dynesty's generator where juliet forwards it, and MultiNest (run_reference.py records which).
+  Repeat k of a fit uses seed + 1000 * k.
+- bundle: 'full', or 'light' (summary, samples and juliet's posteriors.dat and priors.dat; no models or plots) for the
+  sampler runs, which are compared by their posteriors only and would otherwise not fit in a reference's budget.
+"""
+
+DATASET_IDS = ['R1', 'R2', 'R3', 'R4a', 'R4b', 'R4c', 'R4d', 'R5', 'R6a', 'R6b', 'R6c', 'R7', 'R8a', 'R8b', 'R9a', 'R9b',
+               'R9c', 'S1a', 'S1b', 'S2', 'S3', 'S4', 'S5', 'S6', 'A1']
+
+# The main fits use dynesty's static sampler, juliet's default when pymultinest isn't installed:
+MAIN_SAMPLER = 'dynesty'
+# The other samplers, and the datasets each one fits. Dynamic dynesty fits a transit, RVs with two planets, both
+# together, and a phase curve with an eclipse, so that every kind of likelihood is sampled. UltraNest and MultiNest
+# leave out R4b and R5: on those, at 50 live points, UltraNest ran over six hours and MultiNest's importance sampling
+# (on by default in juliet) wrote 2 GB. emcee fits A1 only, because the others have too many parameters for a short
+# MCMC run to be comparable. A1 is fitted with every sampler.
+SAMPLER_DATASETS = {
+    'dynamic_dynesty': ['R3', 'R4b', 'R5', 'S2', 'A1'],
+    'ultranest': ['R3', 'S2', 'A1'],
+    'multinest': ['R3', 'S2', 'A1'],
+    'emcee': ['A1'],
+}
+EMCEE = {'nwalkers': 32, 'nsteps': 3000, 'nburnin': 2000}
+
+SAMPLER_RUN_IDS = ['{}@{}'.format(name, sampler) for sampler, names in SAMPLER_DATASETS.items() for name in names]
+RUN_IDS = DATASET_IDS + SAMPLER_RUN_IDS
+
+SETTINGS = {name: {'sampler': MAIN_SAMPLER, 'n_live_points': 500, 'sampler_kwargs': {}, 'nthreads': None,
+                   'seed': 100 + index, 'bundle': 'full'}
+            for index, name in enumerate(DATASET_IDS)}
+for name in ('R1', 'R2'):
+    SETTINGS[name]['n_live_points'] = 1000
+for index, run in enumerate(SAMPLER_RUN_IDS):
+    dataset, sampler = run.split('@')
+    SETTINGS[run] = dict(SETTINGS[dataset], sampler=sampler, seed=200 + index, bundle='light',
+                         sampler_kwargs=dict(EMCEE) if sampler == 'emcee' else {})
+
+# --quick: to test the harness itself, not to produce a reference.
+QUICK = {'n_live_points': 50}
+QUICK_EMCEE = {'nwalkers': 16, 'nsteps': 300, 'nburnin': 200}
+
+REPEAT_SEED_STEP = 1000
+
+
+def dataset_of(run):
+    """The dataset a run fits: R3 for R3@ultranest."""
+    return run.split('@')[0]
+
+
+def settings(run, quick=False, repeat=0):
+    """The settings of one run of a dataset."""
+    out = dict(SETTINGS[run], sampler_kwargs=dict(SETTINGS[run]['sampler_kwargs']))
+    if quick:
+        out.update(QUICK)
+        if out['sampler'] == 'emcee':
+            out['sampler_kwargs'].update(QUICK_EMCEE)
+    out['seed'] += REPEAT_SEED_STEP * repeat
+    return out

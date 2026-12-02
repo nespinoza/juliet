@@ -28,7 +28,6 @@ def pytest_addoption(parser):
     parser.addoption('--update-golden', action='store_true',
                      help='Rewrite stored baselines. Needs a non-empty ' + REASON_VARIABLE + ' environment variable.')
     parser.addoption('--run-sampler', action='store_true', help='Run the sampler tests (minutes).')
-    parser.addoption('--run-scientific', action='store_true', help='Run the full tutorial fits (hours).')
     parser.addoption('--run-tutorials', action='store_true',
                      help='Run the code of the documentation pages with small sampler settings (minutes).')
 
@@ -60,8 +59,6 @@ def pytest_collection_modifyitems(config, items):
                 item.add_marker(pytest.mark.skip(reason=module + ' is not installed'))
         if item.get_closest_marker('sampler') and not config.getoption('--run-sampler'):
             item.add_marker(pytest.mark.skip(reason='needs --run-sampler'))
-        if item.get_closest_marker('scientific') and not config.getoption('--run-scientific'):
-            item.add_marker(pytest.mark.skip(reason='needs --run-scientific'))
         if item.get_closest_marker('tutorials') and not config.getoption('--run-tutorials'):
             item.add_marker(pytest.mark.skip(reason='needs --run-tutorials'))
 

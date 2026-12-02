@@ -4,7 +4,6 @@
     pytest                            # everything fast: no sampler, no plots
     pytest --cov                      # with coverage
     pytest tests/sampler --run-sampler         # small real fits, in minutes
-    pytest tests/scientific --run-scientific   # the paper's fits, in hours
 
 The old scripts that did real fits at import time are now in `examples/validation/`. They are useful to look at, but aren't tests.
 
@@ -16,9 +15,12 @@ The old scripts that did real fits at import time are now in `examples/validatio
 | `golden/` | Models, likelihoods and `evaluate` output at fixed parameters, against stored baselines. | Always |
 | `contract/` | The evaluation matrix, state handling, public signatures and attributes, the functions `fit` hands to samplers, pickling, reading and writing files. Known bugs live here. | Always |
 | `contract/test_tutorial_replay.py` | Every Python block of the documentation, run in order with 50 live points. | `--run-tutorials` |
-| `sampler/` | Each installed sampler recovers injected values. | `--run-sampler` |
-| `scientific/` | K2-140 and K2-32, against the paper's tables and a stored run. | `--run-scientific` |
+| `sampler/` | Each installed sampler recovers injected values, and finds the exact posterior and evidence of A1 (`test_analytic.py`; CI runs it with the pinned sampler versions and with the latest). | `--run-sampler` |
 | `scientific/test_datasets.py` | The validation datasets load offline, match their sources, and (synthetic ones) juliet's model at the true values equals the generator's. | Every run |
+| `scientific/test_replay.py` | For every reference bundle in `validation/references`: juliet's log-likelihood of the 200 stored posterior samples, and its model at the median, equal what juliet gave when the reference was made. | Every run; skips datasets without a bundle |
+| `scientific/test_tutorials.py` | The reference fits against the literature (the juliet paper, the TOI-141 and HATS-46 papers), within 2σ. | Every run; skips datasets without a bundle |
+| `scientific/test_synthetic_truth.py` | The reference fits of the synthetic datasets (S1 to S6, A1) contain their true values, within 3σ. | Every run; skips runs without a bundle |
+| `scientific/test_samplers.py` | Every sampler's reference fit of A1 matches the exact posterior and evidence; the other samplers' fits of R3, R4b, R5 and S2 (UltraNest and MultiNest: R3 and S2) agree with dynesty's. | Every run; skips runs without a bundle |
 
 ## What to do when a test fails
 
@@ -102,12 +104,16 @@ Most contract tests need a finished fit but not a sampler. `contract/helpers.py`
 
 ## Validation data
 
-`validation/data` holds every dataset of the scientific validation: the paper's K2 systems, the tutorials' data, the TESS light curves the tutorials download (as text, made by `validation/make_tess_data.py`), and synthetic datasets with known truth (made by `validation/make_synthetic_data.py`). `scientific/datasets.py` gives the `juliet.load` arguments for each, by the IDs of section 5 of the refactoring plan:
+`validation/data` holds every dataset of the scientific validation: the paper's K2 systems, the tutorials' data, the TESS light curves the tutorials download (as text, made by `validation/make_tess_data.py`), and synthetic datasets with known truth (made by `validation/make_synthetic_data.py`). `validation/catalog.py` gives the `juliet.load` arguments for each, by the IDs of section 5 of the refactoring plan; the tests import it as `scientific.datasets`:
 
     from scientific.datasets import DATASETS, arguments
     load_kwargs, fit_kwargs = arguments('R8a')     # TOI-141 RVs with a global GP
 
 To change a synthetic dataset, edit the script, rerun it and commit the files; `test_datasets.py` fails if the stored files and the script disagree.
+
+## Reference fits
+
+The full fits of every dataset run on a server with `validation/run_reference.py`, and come back as small bundles in `validation/references/<reference>/<dataset>/` (posterior samples, log-likelihoods, models, plots). `validation/README.md` has the commands. The tests above read the bundles and never fit; `validation/compare_references.py` compares two references. To try the tests on bundles made elsewhere, for example by `run_reference.py --quick`, point `JULIET_REFERENCES` at their folder.
 
 ## Samplers
 
