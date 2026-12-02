@@ -67,11 +67,16 @@ instead. `run_reference.py` doesn't, because it is in `validation/`; it prints t
 - juliet's own output (`posteriors.pkl` and the sampler's files) stays in `~/juliet-scratch/<reference>/<dataset>/run-<k>/`,
   with `log.txt` and `run.json`. `summary.json` records that path.
 
-**5. Commit the bundles:**
+**5. Commit the bundles on a branch of their own**, and open a pull request into the development branch, so that CI
+runs the replay, literature and sampler tests on them before they are merged:
 
+    git checkout -b ref-2.2.10
     git add validation/references/ref-2.2.10
     git commit -m "Add the ref-2.2.10 reference fits (step 0.5b)"
-    git push
+    git push -u origin ref-2.2.10
+    gh pr create --base dev-2.2.11 --title "Add the ref-2.2.10 reference fits"
+
+Only the bundles are added: juliet's own output stays in the scratch folder, outside the repository.
 
 The script fails a bundle over 1 MB or a reference over 15 MB, and prints the total of `validation/references/`
 (budget 100 MB). A committed bundle is never regenerated in place: a rerun gets a new reference name.
