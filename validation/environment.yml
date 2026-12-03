@@ -1,0 +1,21 @@
+# The environment for the reference fits (validation/README.md): Python 3.12, the pinned dependencies that CI and the
+# golden baselines use (tests/requirements-pinned.txt), and MultiNest with pymultinest from conda-forge, which pip
+# can't install. juliet itself isn't here: each reference installs the juliet it measures (README, step 2).
+#
+#     conda env create -f validation/environment.yml
+#     conda activate juliet-validation
+#
+# After a change to tests/requirements-pinned.txt: conda env update -f validation/environment.yml --prune
+name: juliet-validation
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  # Pinned here too, so that conda's pymultinest and pip agree on them:
+  - numpy=2.2.6
+  - scipy=1.17.1
+  - pymultinest
+  - pip:
+      # Relative to this file:
+      - -r ../tests/requirements-pinned.txt
