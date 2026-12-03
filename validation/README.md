@@ -11,6 +11,7 @@ The datasets and reference fits of the scientific validation (section 5 and step
 | `catalog.py` | The `juliet.load` and fit arguments of every dataset, by ID (R1 to R9c, S1a to S6, A1). |
 | `analytic.py` | The exact posterior and evidence of A1, which checks the samplers. |
 | `settings.py` | The runs of a reference: every dataset with dynesty, and some with each other sampler. |
+| `environment.yml` | The conda environment the reference fits run in. |
 | `run_reference.py` | Runs the reference fits and writes their bundles. |
 | `make_bundle.py` | Turns a finished fit into its bundle; called by `run_reference.py`, or alone to rebuild one. |
 | `compare_references.py` | Compares two references, dataset by dataset. |
@@ -26,11 +27,15 @@ The datasets and reference fits of the scientific validation (section 5 and step
 The fits take hours, so they run on a server and come back as small bundles (about 0.5 MB per fit) that are
 committed. Everything below is run from the root of a checkout of the branch that holds this harness (`dev-2.2.11`).
 
-**1. An environment with the pinned dependencies**, the same ones CI uses:
+**1. The environment**, created once and reused for every reference: Python 3.12, the pinned dependencies that CI
+uses (`tests/requirements-pinned.txt`), and MultiNest with pymultinest from conda-forge (`validation/environment.yml`):
 
-    python3.12 -m venv ~/juliet-env
-    source ~/juliet-env/bin/activate
-    python -m pip install -r tests/requirements-pinned.txt
+    conda env create -f validation/environment.yml
+    conda activate juliet-validation
+
+After a change to `tests/requirements-pinned.txt`, bring it up to date with
+`conda env update -f validation/environment.yml --prune`. Without conda, a venv with
+`python -m pip install -r tests/requirements-pinned.txt` works too, but has no MultiNest.
 
 **2. The juliet to be measured.** The harness itself always comes from the checkout; only the installed juliet
 changes. For what users have today:
@@ -56,9 +61,8 @@ instead. `run_reference.py` doesn't, because it is in `validation/`; it prints t
 - A run is a dataset fitted one way (`settings.py`): `R5` is the main fit, with dynesty's static sampler; `R3@ultranest`,
   `R3@multinest` and `R3@dynamic_dynesty` fit the same data with the other samplers. Which sampler fits which dataset
   is in `settings.py` (`SAMPLER_DATASETS`). `--main` runs the main fits only; `--dataset R3@ultranest` runs one.
-- MultiNest runs need pymultinest and the MultiNest library, which the pinned requirements don't install. Without
-  them they fail, which is recorded, and the rest go on. To include them:
-  `python -m pip install pymultinest` and MultiNest built as its documentation says, with `LD_LIBRARY_PATH` set.
+- MultiNest runs need pymultinest and the MultiNest library, which the conda environment has and a venv doesn't.
+  Without them they fail, which is recorded, and the rest go on.
 - It can be stopped and started again: finished runs are skipped.
 - A run that fails writes `failure-<run>.json` in its bundle folder, and is tried again on the next start. A dataset
   that can't run on this juliet keeps its `failure-0.json`, which is committed as the record of why.
