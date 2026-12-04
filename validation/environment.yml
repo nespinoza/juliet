@@ -16,6 +16,9 @@ dependencies:
   - numpy=2.2.6
   - scipy=1.17.1
   - pymultinest
+  # Built by conda-forge, so pip doesn't compile it (the version is the pinned one): compiling fails where the
+  # temporary directory is on NFS.
+  - ultranest=4.5.0
   - pip:
       # Relative to this file:
       - -r ../tests/requirements-pinned.txt
