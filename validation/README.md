@@ -37,6 +37,14 @@ After a change to `tests/requirements-pinned.txt`, bring it up to date with
 `conda env update -f validation/environment.yml --prune`. Without conda, a venv with
 `python -m pip install -r tests/requirements-pinned.txt` works too, but has no MultiNest.
 
+On a cluster, two things in the shell can get in the way, both while creating the environment and while fitting:
+
+- `TMPDIR` must be on a local disk that allows running programs: pip compiles catwoman there, which fails on a `/tmp`
+  mounted `noexec` ("failed to map segment from shared object") and on NFS ("Directory not empty"). `/var/tmp` usually
+  works: `mkdir -p /var/tmp/$USER; export TMPDIR=/var/tmp/$USER`. (`findmnt -T <folder>` shows its type and options.)
+- `unset LD_LIBRARY_PATH` if it points at another MultiNest or MPI build: pymultinest loads `libmultinest.so` by name,
+  and would take that one instead of the environment's.
+
 **2. The juliet to be measured.** The harness itself always comes from the checkout; only the installed juliet
 changes. For what users have today:
 
