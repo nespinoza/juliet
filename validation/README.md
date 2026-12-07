@@ -66,9 +66,9 @@ instead. `run_reference.py` doesn't, because it is in `validation/`; it prints t
 
     python validation/run_reference.py --reference ref-2.2.10 --all --repeats 3 --jobs 8 --scratch ~/juliet-scratch
 
-- A run is a dataset fitted one way (`settings.py`): `R5` is the main fit, with dynesty's static sampler; `R3@ultranest`,
-  `R3@multinest` and `R3@dynamic_dynesty` fit the same data with the other samplers. Which sampler fits which dataset
-  is in `settings.py` (`SAMPLER_DATASETS`). `--main` runs the main fits only; `--dataset R3@ultranest` runs one.
+- A run is a dataset fitted one way (`settings.py`): `R5` is the main fit, with dynesty's static sampler; `R3@multinest`
+  and `R3@dynamic_dynesty` fit the same data with other samplers. Which sampler fits which dataset
+  is in `settings.py` (`SAMPLER_DATASETS`). `--main` runs the main fits only; `--dataset R3@multinest` runs one.
 - MultiNest runs need pymultinest and the MultiNest library, which the conda environment has and a venv doesn't.
   Without them they fail, which is recorded, and the rest go on.
 - It can be stopped and started again: finished runs are skipped.
@@ -113,7 +113,7 @@ The tests that read them (`tests/scientific`):
 | `test_replay.py` | juliet gives the stored samples the same log-likelihood, and the same model at the median, as when the reference was made. |
 | `test_tutorials.py` | The fits of K2-140, K2-32, TOI-141 and HATS-46 agree with the papers to 2σ. |
 | `test_synthetic_truth.py` | The fits of S1 to S6 and A1 contain the values they were made with, to 3σ. |
-| `test_samplers.py` | Every sampler's fit of A1 matches its exact posterior and evidence; the other samplers' fits of R3, R4b, R5 and S2 (UltraNest and MultiNest: R3 and S2) agree with dynesty's. |
+| `test_samplers.py` | Every sampler's fit of A1 matches its exact posterior and evidence; the other samplers' fits of R3, R4b, R5 and S2 (MultiNest: R3 and S2; UltraNest fits only A1) agree with dynesty's. |
 
 `compare_references.py` starts its report with the package versions that differ between the two references. A
 dataset whose posterior moved with every sampler points at juliet or a model package; one that moved with one sampler

@@ -4,8 +4,8 @@ docs/dev/refactoring/fable_claude_refactoring.md). See validation/README.md for 
 
     python validation/run_reference.py --reference ref-2.2.10 --all --repeats 3 --jobs 8 --scratch /data/juliet-scratch
 
-- Each run of validation/settings.py fits a dataset of validation/catalog.py: R3 with dynesty, R3@ultranest with
-  UltraNest, and so on.
+- Each run of validation/settings.py fits a dataset of validation/catalog.py: R3 with dynesty, R3@multinest with
+  MultiNest, and so on.
 - Repeat 0 of a run writes its bundle, validation/references/<reference>/<run>/ (see make_bundle.py).
   Repeats 1 to repeats - 1 only write <run>/repeat-<k>.json, for the run-to-run scatter.
 - juliet writes its own output to <scratch>/<reference>/<run>/run-<k>/, which stays out of the repository.
@@ -209,7 +209,7 @@ def main():
     parser.add_argument('--reference', required=True, help='For example ref-2.2.10.')
     which = parser.add_mutually_exclusive_group(required=True)
     which.add_argument('--dataset', action='append', choices=RUN_IDS, metavar='RUN',
-                       help='A run of validation/settings.py, such as R5 or R3@ultranest. May be repeated.')
+                       help='A run of validation/settings.py, such as R5 or R3@multinest. May be repeated.')
     which.add_argument('--all', action='store_true', help='Every run: the main fits and the sampler runs.')
     which.add_argument('--main', action='store_true', help='The main fit of every dataset, without the sampler runs.')
     parser.add_argument('--repeats', type=int, default=1, help='Runs per dataset, including the one bundled.')
