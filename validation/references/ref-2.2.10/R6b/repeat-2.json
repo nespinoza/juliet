@@ -1,0 +1,157 @@
+{
+ "dataset": "R6b",
+ "dependencies": {
+  "astropy": "7.2.2",
+  "batman-package": "2.5.3",
+  "catwoman": "1.1.0",
+  "celerite": "0.4.3",
+  "dynesty": "2.1.5",
+  "emcee": "3.1.6",
+  "george": "0.4.4",
+  "matplotlib": "3.11.1",
+  "numpy": "2.2.6",
+  "pymultinest": "2.12",
+  "scipy": "1.17.1",
+  "ultranest": "4.5.0"
+ },
+ "description": "HATS-46: TESS, LCOGT and SWOPE (transitfits.rst)",
+ "finished": "2026-12-05T03:11:13+00:00",
+ "fit_kwargs": {},
+ "inputs": {
+  "priors": "c51e671cb2d14e3f4c05de89e0e584a0b063298e5636179d64a69751ebe91cc5",
+  "t_lc": "1497c1b5f24762adbef37859027d699f506c030c9b622d8b78411a0fba13c8d9",
+  "y_lc": "f95e36e91eb4a560f4c2ae201a6acde0d5576c375147bb307aaee92ec9f765c9",
+  "yerr_lc": "dde288793f1b5cb73b4430436000b0d0bd3ba742057f86490b43964116a04208"
+ },
+ "juliet": {
+  "commit": null,
+  "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
+  "version": "2.2.10"
+ },
+ "lnZ": 64787.69091367915,
+ "lnZerr": 0.5604855126989459,
+ "nposterior": 32361,
+ "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/R6b/run-2",
+ "parameters": {
+  "P_p1": {
+   "free": true,
+   "lower": 4.97595059112399e-06,
+   "median": 4.742376743579355,
+   "upper": 4.543257589695315e-06
+  },
+  "mflux_LCOGT": {
+   "free": true,
+   "lower": 0.0002077707232492214,
+   "median": -0.00025311530983378416,
+   "upper": 0.00021027015771808117
+  },
+  "mflux_SWOPE": {
+   "free": true,
+   "lower": 0.0002567109174668015,
+   "median": -6.672927035854654e-05,
+   "upper": 0.00026039664323575533
+  },
+  "mflux_TESS": {
+   "free": true,
+   "lower": 5.3581008416485866e-05,
+   "median": -7.350669008902512e-05,
+   "upper": 5.424288119992816e-05
+  },
+  "q1_LCOGT": {
+   "free": true,
+   "lower": 0.2108620833263117,
+   "median": 0.4504689999235771,
+   "upper": 0.2980987041387438
+  },
+  "q1_SWOPE": {
+   "free": true,
+   "lower": 0.11529591982591292,
+   "median": 0.24459689461542886,
+   "upper": 0.20032741851042432
+  },
+  "q1_TESS": {
+   "free": true,
+   "lower": 0.24468610853317493,
+   "median": 0.4436059320762633,
+   "upper": 0.32507006563632335
+  },
+  "q2_LCOGT": {
+   "free": true,
+   "lower": 0.14431869741008618,
+   "median": 0.2109408336457992,
+   "upper": 0.3142176491027917
+  },
+  "q2_SWOPE": {
+   "free": true,
+   "lower": 0.29007767712399457,
+   "median": 0.47988101079178735,
+   "upper": 0.3421842470189468
+  },
+  "q2_TESS": {
+   "free": true,
+   "lower": 0.21106148965132454,
+   "median": 0.30416608678970686,
+   "upper": 0.34724274372344305
+  },
+  "r1_p1": {
+   "free": true,
+   "lower": 0.13240287319302801,
+   "median": 0.5750128322751045,
+   "upper": 0.13634517248237765
+  },
+  "r2_p1": {
+   "free": true,
+   "lower": 0.0022119407467109387,
+   "median": 0.10502409928371083,
+   "upper": 0.0029670584223352725
+  },
+  "rho": {
+   "free": true,
+   "lower": 1077.5000959369936,
+   "median": 3538.067068995493,
+   "upper": 702.0383738746077
+  },
+  "sigma_w_LCOGT": {
+   "free": true,
+   "lower": 31.264547028615794,
+   "median": 33.55901346311451,
+   "upper": 160.40737489797658
+  },
+  "sigma_w_SWOPE": {
+   "free": true,
+   "lower": 170.69198876298879,
+   "median": 1275.8874935579086,
+   "upper": 193.13364075453956
+  },
+  "sigma_w_TESS": {
+   "free": true,
+   "lower": 4.034715904941104,
+   "median": 4.365342766286939,
+   "upper": 59.25394185279955
+  },
+  "t0_p1": {
+   "free": true,
+   "lower": 0.0008223782765526266,
+   "median": 1358.357262968091,
+   "upper": 0.0007887015779033391
+  }
+ },
+ "platform": "Linux-5.14.0-741.22.1.el9_9.x86_64-x86_64-with-glibc2.34",
+ "python": "3.12.16",
+ "quick": false,
+ "reference": "ref-2.2.10",
+ "repeat": 2,
+ "run": "R6b",
+ "runtime_seconds": 1823.7,
+ "seeded": false,
+ "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
+ "settings": {
+  "bundle": "full",
+  "n_live_points": 500,
+  "nthreads": null,
+  "sampler": "dynesty",
+  "sampler_kwargs": {},
+  "seed": 2109
+ },
+ "started": "2026-12-05T02:40:49+00:00"
+}

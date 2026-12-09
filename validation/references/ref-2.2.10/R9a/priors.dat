@@ -1,0 +1,13 @@
+P_p1                 fixed                3.1                 
+t0_p1                normal               2458460.0,0.1       
+r1_p1                uniform              0.0,1.0             
+r2_p1                uniform              0.0,1.0             
+q1_CHAT              uniform              0.0,1.0             
+q2_CHAT              uniform              0.0,1.0             
+ecc_p1               fixed                0.0                 
+omega_p1             fixed                90.0                
+rho                  loguniform           100.0,10000.0       
+mdilution_CHAT       fixed                1.0                 
+mflux_CHAT           normal               0.0,0.1             
+sigma_w_CHAT         loguniform           0.1,1000.0          
+theta0_CHAT          uniform              -100,100            

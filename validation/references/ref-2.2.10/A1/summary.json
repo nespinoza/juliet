@@ -1,0 +1,91 @@
+{
+ "bundle_bytes": 60772,
+ "complete": true,
+ "dataset": "A1",
+ "dependencies": {
+  "astropy": "7.2.2",
+  "batman-package": "2.5.3",
+  "catwoman": "1.1.0",
+  "celerite": "0.4.3",
+  "dynesty": "2.1.5",
+  "emcee": "3.1.6",
+  "george": "0.4.4",
+  "matplotlib": "3.11.1",
+  "numpy": "2.2.6",
+  "pymultinest": "2.12",
+  "scipy": "1.17.1",
+  "ultranest": "4.5.0"
+ },
+ "description": "Synthetic: a linear model with a Gaussian likelihood, whose posterior and evidence are known exactly (validation/analytic.py)",
+ "files": {
+  "model.npz": 2558,
+  "plots/rv_A_time.png": 14416,
+  "posteriors.dat": 353,
+  "priors.dat": 714,
+  "replay.npz": 9234,
+  "samples.npz": 33497
+ },
+ "finished": "2026-12-05T02:54:34+00:00",
+ "fit_kwargs": {},
+ "inputs": {
+  "priors": "3648c97eeaf15def071fbce32909d881aa5836ff4d7b0d00a6e222edc8b513da",
+  "rvfilename": "ad9ea62bf0a3ef89debef7879e8276723229726599d0890cf4fb3788ea3873f3",
+  "starting_point": "91278c8bbd4c18d53eaf127f4a93b712c3976a7d0276235f639adb6f2c4c714e"
+ },
+ "juliet": {
+  "commit": null,
+  "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
+  "version": "2.2.10"
+ },
+ "lnZ": -63.40877605257996,
+ "lnZerr": 0.26470476830887546,
+ "model_errors": {
+  "rv/A/grid": "not evaluated: the model has a linear model, whose regressors are only known at the data times"
+ },
+ "nposterior": 6874,
+ "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/A1/run-0",
+ "parameters": {
+  "mu_A": {
+   "free": true,
+   "lower": 0.15873938397171838,
+   "median": 1.876913158088645,
+   "upper": 0.1508139035867897
+  },
+  "theta0_A": {
+   "free": true,
+   "lower": 0.5944955393730522,
+   "median": 3.3264004377026195,
+   "upper": 0.6202588272388692
+  },
+  "theta1_A": {
+   "free": true,
+   "lower": 0.5514632377832789,
+   "median": -2.012626166403542,
+   "upper": 0.5298087153408946
+  },
+  "theta2_A": {
+   "free": true,
+   "lower": 0.26704628569847133,
+   "median": 0.8761490624873656,
+   "upper": 0.2666258431042834
+  }
+ },
+ "platform": "Linux-5.14.0-741.22.1.el9_9.x86_64-x86_64-with-glibc2.34",
+ "python": "3.12.16",
+ "quick": false,
+ "reference": "ref-2.2.10",
+ "repeat": 0,
+ "run": "A1",
+ "runtime_seconds": 68.4,
+ "seeded": false,
+ "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
+ "settings": {
+  "bundle": "full",
+  "n_live_points": 500,
+  "nthreads": null,
+  "sampler": "dynesty",
+  "sampler_kwargs": {},
+  "seed": 124
+ },
+ "started": "2026-12-05T02:53:26+00:00"
+}
