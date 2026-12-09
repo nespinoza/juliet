@@ -12,7 +12,8 @@ posterior is known exactly (validation/analytic.py), is fitted with every sample
 
 - sampler: always given, because juliet's default depends on whether pymultinest is installed.
 - n_live_points: 1000 for the paper's systems, which have the most parameters; juliet's default (500) for the
-  documentation's fits, which use it; 500 for the synthetic datasets.
+  documentation's fits, which use it; 500 for the synthetic datasets; 2000 for the datasets whose posterior has
+  several modes (MULTIMODAL). A sampler run takes the live points of its dataset.
 - sampler_kwargs: other keywords for juliet.fit (emcee's walkers and steps).
 - nthreads: passed to juliet.fit. None runs one process per fit; run_reference.py --jobs runs fits side by side.
 - seed: seeds numpy, dynesty's generator where juliet forwards it, and MultiNest (run_reference.py records which).
@@ -48,6 +49,11 @@ SETTINGS = {name: {'sampler': MAIN_SAMPLER, 'n_live_points': 500, 'sampler_kwarg
             for index, name in enumerate(DATASET_IDS)}
 for name in ('R1', 'R2'):
     SETTINGS[name]['n_live_points'] = 1000
+# With 500 or 1000 live points, these landed in different posterior modes from one repeat to the next in ref-2.2.10
+# (by 4 to 2500 sigma; on R3, R5 and R6b a grazing solution instead of the planet). Set before ref-2.2.10 was merged:
+MULTIMODAL = ['R2', 'R3', 'R4b', 'R4c', 'R5', 'R6b', 'R8a', 'R8b', 'S6']
+for name in MULTIMODAL:
+    SETTINGS[name]['n_live_points'] = 2000
 # Fixed per run, as ref-2.2.10 used them, so that a run keeps its seed when others are added or dropped (205 and 206
 # were R3@ultranest and S2@ultranest). A new run takes the next free number.
 SAMPLER_SEEDS = {'R3@dynamic_dynesty': 200, 'R4b@dynamic_dynesty': 201, 'R5@dynamic_dynesty': 202,

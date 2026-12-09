@@ -88,5 +88,5 @@ def test_model_at_the_stored_median(reference, name, tmp_path):
     for key, expected in models.items():
         kind, instrument, _ = key.split('/')
         computed = quietly(getattr(results, kind).evaluate, instrument, parameter_values=median, all_samples=True)
-        np.testing.assert_allclose(computed, expected, rtol=rtol, atol=ARRAY_ABS_OF_LARGEST * np.max(np.abs(expected)),
+        np.testing.assert_allclose(computed, expected, rtol=rtol, atol=ARRAY_ABS_OF_LARGEST * np.nanmax(np.abs(expected)),
                                    err_msg=key)
