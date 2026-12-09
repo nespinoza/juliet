@@ -18,7 +18,7 @@ A bundle is validation/references/<reference>/<run>/, where a run is a dataset f
                     np.linspace(*grid/range). summary.json's model_errors says what juliet could not evaluate.
     plots/*.png     data, model and residuals per instrument; phase-folded data per planet; a corner plot
 
-The runs with other samplers (R3@ultranest and so on) have light bundles: summary.json, posteriors.dat, priors.dat and
+The runs with other samplers (R3@multinest and so on) have light bundles: summary.json, posteriors.dat, priors.dat and
 samples.npz only.
 
 Only juliet's public API as it exists in 2.2.10 is used, so that this runs unchanged on every later version.
@@ -519,7 +519,7 @@ def make(name, reference, scratch, repeat=0, references=REFERENCES):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--reference', required=True)
-    parser.add_argument('--dataset', required=True, choices=RUN_IDS, metavar='RUN', help='Such as R5 or R3@ultranest.')
+    parser.add_argument('--dataset', required=True, choices=RUN_IDS, metavar='RUN', help='Such as R5 or R3@multinest.')
     parser.add_argument('--scratch', required=True, help='The scratch directory given to run_reference.py.')
     parser.add_argument('--repeat', type=int, default=0, help='0 for the bundle, k for repeat-k.json.')
     parser.add_argument('--references-dir', default=str(REFERENCES))

@@ -3,7 +3,7 @@ Compares two references dataset by dataset (section 5.3 of docs/dev/refactoring/
 
     python validation/compare_references.py ref-2.2.10 ref-2.2.11
 
-For every run bundled in both (a dataset fitted one way: R3, R3@ultranest...), and every free parameter: the shift of
+For every run bundled in both (a dataset fitted one way: R3, R3@multinest...), and every free parameter: the shift of
 the median in units of A's 68% half-width, the ratio of the widths (B over A), and the difference in lnZ in units of
 the larger lnZ error. Each is checked against validation/THRESHOLDS.json when that file exists (step 0.5c sets the
 thresholds from the scatter between repeat runs; until then the table has no verdicts). Writes

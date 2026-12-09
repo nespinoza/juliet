@@ -4,7 +4,7 @@ The reference fits of the synthetic datasets (S1 to S6, A1) against the values t
 Every free parameter with a true value must be within MAX_SIGMA_FROM_TRUTH of the posterior median, in units of the
 68% interval on the side of the truth. Each dataset is one noise realization, so a parameter is typically up to about
 one sigma off and, among the 20 or so parameters of a dataset, sometimes two; three leaves room for that and catches a
-model that is biased. Runs with other samplers (S2@ultranest...) are checked the same way.
+model that is biased. Runs with other samplers (S2@multinest...) are checked the same way.
 
 No fitting: these read the bundles, and skip a run whose bundle isn't there yet. A failure here is a finding to report
 (step 0.5c), not a threshold to tune.

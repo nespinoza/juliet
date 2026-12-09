@@ -2,8 +2,8 @@
 The reference fits with each sampler (validation/settings.py): what a sampler does, apart from juliet's models.
 
 - A1 has a posterior and evidence known exactly (validation/analytic.py). Every sampler's fit of it must match them.
-- R3, R4b, R5 and S2 are also fitted with dynamic dynesty, and R3 and S2 with UltraNest and MultiNest
-  (SAMPLER_DATASETS in validation/settings.py). Each of those posteriors must agree with the main (static dynesty) fit
+- R3, R4b, R5 and S2 are also fitted with dynamic dynesty, and R3 and S2 with MultiNest (SAMPLER_DATASETS in
+  validation/settings.py; UltraNest fits only A1, because it takes days on the others). Each of those posteriors must agree with the main (static dynesty) fit
   of the same dataset in the same reference.
 
 When a later reference moves away from an earlier one, these say whether a sampler moved: compare_references.py lists

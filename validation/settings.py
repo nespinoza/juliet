@@ -27,13 +27,14 @@ DATASET_IDS = ['R1', 'R2', 'R3', 'R4a', 'R4b', 'R4c', 'R4d', 'R5', 'R6a', 'R6b',
 # The main fits use dynesty's static sampler, juliet's default when pymultinest isn't installed:
 MAIN_SAMPLER = 'dynesty'
 # The other samplers, and the datasets each one fits. Dynamic dynesty fits a transit, RVs with two planets, both
-# together, and a phase curve with an eclipse, so that every kind of likelihood is sampled. UltraNest and MultiNest
-# leave out R4b and R5: on those, at 50 live points, UltraNest ran over six hours and MultiNest's importance sampling
-# (on by default in juliet) wrote 2 GB. emcee fits A1 only, because the others have too many parameters for a short
-# MCMC run to be comparable. A1 is fitted with every sampler.
+# together, and a phase curve with an eclipse, so that every kind of likelihood is sampled. MultiNest leaves out R4b
+# and R5: on R5 its importance sampling (on by default in juliet) wrote 2 GB at 50 live points. UltraNest fits A1 only,
+# whose exact posterior checks how juliet drives it in seconds: in ref-2.2.10 it took 14 to 17 hours on S2 and about
+# 45 on R3 per repeat. emcee fits A1 only, because the others have too many parameters for a short MCMC run to be
+# comparable. A1 is fitted with every sampler.
 SAMPLER_DATASETS = {
     'dynamic_dynesty': ['R3', 'R4b', 'R5', 'S2', 'A1'],
-    'ultranest': ['R3', 'S2', 'A1'],
+    'ultranest': ['A1'],
     'multinest': ['R3', 'S2', 'A1'],
     'emcee': ['A1'],
 }
@@ -47,9 +48,14 @@ SETTINGS = {name: {'sampler': MAIN_SAMPLER, 'n_live_points': 500, 'sampler_kwarg
             for index, name in enumerate(DATASET_IDS)}
 for name in ('R1', 'R2'):
     SETTINGS[name]['n_live_points'] = 1000
-for index, run in enumerate(SAMPLER_RUN_IDS):
+# Fixed per run, as ref-2.2.10 used them, so that a run keeps its seed when others are added or dropped (205 and 206
+# were R3@ultranest and S2@ultranest). A new run takes the next free number.
+SAMPLER_SEEDS = {'R3@dynamic_dynesty': 200, 'R4b@dynamic_dynesty': 201, 'R5@dynamic_dynesty': 202,
+                 'S2@dynamic_dynesty': 203, 'A1@dynamic_dynesty': 204, 'A1@ultranest': 207, 'R3@multinest': 208,
+                 'S2@multinest': 209, 'A1@multinest': 210, 'A1@emcee': 211}
+for run in SAMPLER_RUN_IDS:
     dataset, sampler = run.split('@')
-    SETTINGS[run] = dict(SETTINGS[dataset], sampler=sampler, seed=200 + index, bundle='light',
+    SETTINGS[run] = dict(SETTINGS[dataset], sampler=sampler, seed=SAMPLER_SEEDS[run], bundle='light',
                          sampler_kwargs=dict(EMCEE) if sampler == 'emcee' else {})
 
 # --quick: to test the harness itself, not to produce a reference.
@@ -60,7 +66,7 @@ REPEAT_SEED_STEP = 1000
 
 
 def dataset_of(run):
-    """The dataset a run fits: R3 for R3@ultranest."""
+    """The dataset a run fits: R3 for R3@multinest."""
     return run.split('@')[0]
 
 
