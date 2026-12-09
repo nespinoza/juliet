@@ -463,6 +463,7 @@ This step has three parts, because the fits run on the maintainer's server and n
   1. In an environment with **juliet 2.2.10** installed, run `python validation/run_reference.py --reference ref-2.2.10 --all --repeats 3`.
   2. Commit `validation/references/ref-2.2.10/` to `dev-2.2.11` and push.
 - **Done when:** every dataset has a bundle and its repeat summaries, or a recorded reason why the fit can't run on 2.2.10 (multi-planet TTVs are expected to run and give wrong answers, which is itself the reference).
+- **Status (2026-12-09):** first run finished on the server (35 runs, three repeats, no failures, 11.7 MB; PR #147). **Found:** with 500 live points (juliet's default) static dynesty lands in different posterior modes from one repeat to the next on several real datasets. On TOI-141 (R3, R5) and HATS-46 (R6b), two repeats out of three found a grazing solution (Rp/R★ 0.78 and 0.38) instead of the planet (0.0147 and 0.105), with lnZ 13 to 42 lower; the bundled repeat was the wrong one in all three. R2, R4b, R4c, R8a, R8b and S6 also disagree between repeats by 4 to 120σ. MultiNest found the same answer in every repeat. Decided with the maintainer: those datasets (R2, R3, R4b, R4c, R5, R6b, R8a, R8b, S6) are fitted with 2000 live points, and rerun into ref-2.2.10 before it is merged. The tutorials stay as they are; their live points are a documentation fix (step 1.7c).
 
 **0.5c: thresholds and findings (a model, after pulling the bundles).**
 
@@ -570,9 +571,19 @@ Every step here is a minimal edit inside the existing functions. **No code moves
 - **Don't:** change the file names or the pickle's existing keys. The fingerprint is one new key.
 - **Done when:** the two-fits xfail of step 0.3 passes, and loading every fixture and every reference bundle's folder still works.
 
+#### Step 1.7c: live points in the tutorials
+
+- **Category:** documentation. **Depends on:** 0.5b.
+- **Background:** ref-2.2.10 (step 0.5b) fitted the tutorials' datasets with their own priors and juliet's default of 500 live points. Static dynesty then often converges on a wrong mode: in two of three repeats, the TOI-141 transit (`quicktest.rst`, `jointfits.rst`) and HATS-46 (`transitfits.rst`) came out as grazing giants instead of the planets. The RV fits with two and three planets (`rvfits.rst`), the K2-32 fit of the paper, and the GP fits (`gps.rst`) also moved between modes. A user who follows these tutorials can get a wrong answer without any warning.
+- **Do:**
+  1. In each of those tutorials, pass `n_live_points` large enough that repeats agree (2000 in the references) and say in one sentence why: with few live points, nested sampling can miss the mode that holds most of the evidence, and the way to check is to run the fit twice.
+  2. In the fit documentation (`juliet.fit`), say the same next to `n_live_points`, and recommend comparing lnZ and posteriors between two runs, or with a second sampler, when a posterior may have several modes.
+  3. Don't change juliet's default (500): a new default changes every existing user's results, which is a 3.0 decision.
+- **Done when:** the tutorials' text and code use the new values, and the tutorial replay test (`tests/contract/test_tutorial_replay.py`) passes.
+
 #### Step 1.8: release 2.2.11
 
-- **Category:** none. **Depends on:** 1.1 to 1.7b.
+- **Category:** none. **Depends on:** 1.1 to 1.7c.
 - **Do:**
   1. The maintainer runs `validation/run_reference.py --reference ref-2.2.11 --all --repeats 3` on the server with `dev-2.2.11` installed, and pushes the bundles.
   2. Run `validation/compare_references.py ref-2.2.10 ref-2.2.11`. Every difference beyond the thresholds must be explained by a phase 1 fix. Report the table and the overlay plots.
