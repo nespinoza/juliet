@@ -1,0 +1,162 @@
+{
+ "bundle_bytes": 170238,
+ "complete": true,
+ "dataset": "S4",
+ "dependencies": {
+  "astropy": "7.2.2",
+  "batman-package": "2.5.3",
+  "catwoman": "1.1.0",
+  "celerite": "0.4.3",
+  "dynesty": "2.1.5",
+  "emcee": "3.1.6",
+  "george": "0.4.4",
+  "matplotlib": "3.11.1",
+  "numpy": "2.2.6",
+  "pymultinest": "2.12",
+  "scipy": "1.17.1",
+  "ultranest": "4.5.0"
+ },
+ "description": "Synthetic: one Matern GP over two instruments (global)",
+ "files": {
+  "model.npz": 22,
+  "plots/corner.png": 30245,
+  "posteriors.dat": 1134,
+  "priors.dat": 1197,
+  "replay.npz": 24566,
+  "samples.npz": 113074
+ },
+ "finished": "2026-12-05T02:56:02+00:00",
+ "fit_kwargs": {},
+ "inputs": {
+  "GPlceparamfile": "a77dd73a083f2440b789fce49701fa714dca66720c65484b74242e0d00552c45",
+  "lcfilename": "2f681b69fbb4ccd5ed192e26ba49cac63013008463f04688821a014ffcd090df",
+  "priors": "b96eab29f4b7efb70a87907441e0245a4176bf6ca6d7f36fde250b5d03c65713"
+ },
+ "juliet": {
+  "commit": null,
+  "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
+  "version": "2.2.10"
+ },
+ "lnZ": 8995.006310062918,
+ "lnZerr": 0.4580221789507223,
+ "model_errors": {
+  "lc/A/components": "AttributeError(\"'model' object has no attribute 'original_GPregressors'\")",
+  "lc/A/median_model": "AttributeError(\"'model' object has no attribute 'original_GPregressors'\")",
+  "lc/A/model": "AttributeError(\"'model' object has no attribute 'original_GPregressors'\")",
+  "lc/B/components": "AttributeError(\"'model' object has no attribute 'original_GPregressors'\")",
+  "lc/B/median_model": "AttributeError(\"'model' object has no attribute 'original_GPregressors'\")",
+  "lc/B/model": "AttributeError(\"'model' object has no attribute 'original_GPregressors'\")"
+ },
+ "nposterior": 20747,
+ "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/S4/run-0",
+ "parameters": {
+  "GP_rho_lc": {
+   "free": true,
+   "lower": 0.09990345717629573,
+   "median": 0.40203108768173373,
+   "upper": 0.1681379821543631
+  },
+  "GP_sigma_lc": {
+   "free": true,
+   "lower": 0.00038419069004243744,
+   "median": 0.0013986007379722476,
+   "upper": 0.0007658662757589238
+  },
+  "P_p1": {
+   "free": true,
+   "lower": 0.00036280846693559354,
+   "median": 2.199740677117387,
+   "upper": 0.0003570504844776501
+  },
+  "a_p1": {
+   "free": true,
+   "lower": 0.1229079216567186,
+   "median": 7.52377544375549,
+   "upper": 0.07135758250515778
+  },
+  "b_p1": {
+   "free": true,
+   "lower": 0.08413793134326071,
+   "median": 0.13370452043874348,
+   "upper": 0.09373102711676812
+  },
+  "mflux_A": {
+   "free": true,
+   "lower": 0.0011074592274127474,
+   "median": -0.00015260377665707452,
+   "upper": 0.0008070104030441616
+  },
+  "mflux_B": {
+   "free": true,
+   "lower": 0.000914598910317406,
+   "median": 0.0010216326371349628,
+   "upper": 0.0009666465892971333
+  },
+  "p_p1": {
+   "free": true,
+   "lower": 0.0007576585645193978,
+   "median": 0.09934787461969564,
+   "upper": 0.0007985780791376074
+  },
+  "q1_A": {
+   "free": true,
+   "lower": 0.03251980786149197,
+   "median": 0.14614669774128786,
+   "upper": 0.059951638787068134
+  },
+  "q1_B": {
+   "free": true,
+   "lower": 0.14400664447515044,
+   "median": 0.46799312590903086,
+   "upper": 0.19650818229601608
+  },
+  "q2_A": {
+   "free": true,
+   "lower": 0.20239221489515224,
+   "median": 0.8034513700987356,
+   "upper": 0.13561060647652756
+  },
+  "q2_B": {
+   "free": true,
+   "lower": 0.15881981463362962,
+   "median": 0.36914374411251255,
+   "upper": 0.19989714904528394
+  },
+  "sigma_w_A": {
+   "free": true,
+   "lower": 6.094005344073271,
+   "median": 6.527623474792485,
+   "upper": 77.80435945538704
+  },
+  "sigma_w_B": {
+   "free": true,
+   "lower": 46.686767273213505,
+   "median": 47.51027155119773,
+   "upper": 197.95248240053922
+  },
+  "t0_p1": {
+   "free": true,
+   "lower": 0.00018095970153808594,
+   "median": 2458460.999866163,
+   "upper": 0.00017820624634623528
+  }
+ },
+ "platform": "Linux-5.14.0-741.22.1.el9_9.x86_64-x86_64-with-glibc2.34",
+ "python": "3.12.16",
+ "quick": false,
+ "reference": "ref-2.2.10",
+ "repeat": 0,
+ "run": "S4",
+ "runtime_seconds": 484.5,
+ "seeded": false,
+ "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
+ "settings": {
+  "bundle": "full",
+  "n_live_points": 500,
+  "nthreads": null,
+  "sampler": "dynesty",
+  "sampler_kwargs": {},
+  "seed": 121
+ },
+ "started": "2026-12-05T02:47:58+00:00"
+}

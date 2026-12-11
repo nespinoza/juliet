@@ -1,0 +1,14 @@
+r1_p1                uniform              0.0,1.0             
+r2_p1                uniform              0.0,1.0             
+q1_TESS              uniform              0.0,1.0             
+q2_TESS              uniform              0.0,1.0             
+ecc_p1               fixed                0.0                 
+omega_p1             fixed                90.0                
+rho                  loguniform           100.0,10000.0       
+mdilution_TESS       fixed                1.0                 
+mflux_TESS           normal               0.0,0.1             
+sigma_w_TESS         loguniform           0.1,1000.0          
+T_p1_TESS_0          normal               1358.4,0.1          
+T_p1_TESS_1          normal               1363.1,0.1          
+T_p1_TESS_3          normal               1372.5,0.1          
+T_p1_TESS_4          normal               1377.2,0.1          
