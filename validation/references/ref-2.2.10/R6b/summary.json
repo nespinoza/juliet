@@ -1,5 +1,5 @@
 {
- "bundle_bytes": 531755,
+ "bundle_bytes": 522048,
  "complete": true,
  "dataset": "R6b",
  "dependencies": {
@@ -18,18 +18,18 @@
  },
  "description": "HATS-46: TESS, LCOGT and SWOPE (transitfits.rst)",
  "files": {
-  "model.npz": 216067,
-  "plots/corner.png": 31994,
-  "plots/lc_LCOGT_time.png": 30213,
-  "plots/lc_SWOPE_time.png": 27525,
-  "plots/lc_TESS_time.png": 28004,
-  "plots/lc_phase_p1.png": 33646,
-  "posteriors.dat": 1568,
+  "model.npz": 207053,
+  "plots/corner.png": 31926,
+  "plots/lc_LCOGT_time.png": 28532,
+  "plots/lc_SWOPE_time.png": 25742,
+  "plots/lc_TESS_time.png": 28208,
+  "plots/lc_phase_p1.png": 32754,
+  "posteriors.dat": 1570,
   "priors.dat": 1386,
-  "replay.npz": 32164,
-  "samples.npz": 129188
+  "replay.npz": 32161,
+  "samples.npz": 132716
  },
- "finished": "2026-12-05T03:08:45+00:00",
+ "finished": "2026-12-09T23:39:17+00:00",
  "fit_kwargs": {},
  "inputs": {
   "priors": "c51e671cb2d14e3f4c05de89e0e584a0b063298e5636179d64a69751ebe91cc5",
@@ -42,113 +42,113 @@
   "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
   "version": "2.2.10"
  },
- "lnZ": 64747.91986878107,
- "lnZerr": 0.47155160262836904,
+ "lnZ": 64792.57458270193,
+ "lnZerr": 0.5672135045483966,
  "model_errors": {},
- "nposterior": 29653,
+ "nposterior": 115680,
  "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/R6b/run-0",
  "parameters": {
   "P_p1": {
    "free": true,
-   "lower": 7.024471631034146e-06,
-   "median": 4.742388910967726,
-   "upper": 6.657108149177304e-06
+   "lower": 4.985082425967846e-06,
+   "median": 4.742376535546752,
+   "upper": 4.876818515242576e-06
   },
   "mflux_LCOGT": {
    "free": true,
-   "lower": 0.00041598436189334536,
-   "median": -0.0001710715524249679,
-   "upper": 0.00037163950598227517
+   "lower": 0.00022205271259226705,
+   "median": -0.00023956406828955503,
+   "upper": 0.00021316977355097897
   },
   "mflux_SWOPE": {
    "free": true,
-   "lower": 0.00043728922398698146,
-   "median": -0.0001860401294998555,
-   "upper": 0.0004038551307754582
+   "lower": 0.0002688424781029646,
+   "median": -9.038030171278496e-05,
+   "upper": 0.0002684194777231896
   },
   "mflux_TESS": {
    "free": true,
-   "lower": 5.2688513178916145e-05,
-   "median": -9.686970672243337e-05,
-   "upper": 5.2932577457519445e-05
+   "lower": 5.533369677700737e-05,
+   "median": -7.666909303635878e-05,
+   "upper": 5.626078759648744e-05
   },
   "q1_LCOGT": {
    "free": true,
-   "lower": 0.11679994939648936,
-   "median": 0.2556092117699479,
-   "upper": 0.1877647645107866
+   "lower": 0.21372831926888486,
+   "median": 0.4544670703937801,
+   "upper": 0.28807815527745595
   },
   "q1_SWOPE": {
    "free": true,
-   "lower": 0.1401758456354188,
-   "median": 0.27268378397978554,
-   "upper": 0.2154770276699437
+   "lower": 0.11388790660288856,
+   "median": 0.2279867964008851,
+   "upper": 0.21783849070525307
   },
   "q1_TESS": {
    "free": true,
-   "lower": 0.07950683723301351,
-   "median": 0.11257954862824027,
-   "upper": 0.18089254133676308
+   "lower": 0.25744711549395005,
+   "median": 0.4793572818311141,
+   "upper": 0.320377317281797
   },
   "q2_LCOGT": {
    "free": true,
-   "lower": 0.3420628452140516,
-   "median": 0.49644048676114616,
-   "upper": 0.33085002697947097
+   "lower": 0.13466827250863123,
+   "median": 0.1940791959242962,
+   "upper": 0.2780593062623602
   },
   "q2_SWOPE": {
    "free": true,
-   "lower": 0.28915159370034554,
-   "median": 0.41656360595665515,
-   "upper": 0.34129603406804615
+   "lower": 0.3143257096594415,
+   "median": 0.5194863744085292,
+   "upper": 0.3120298311838545
   },
   "q2_TESS": {
    "free": true,
-   "lower": 0.30333276949422516,
-   "median": 0.422691190528546,
-   "upper": 0.3150955920107238
+   "lower": 0.21877396280450964,
+   "median": 0.3235012203983917,
+   "upper": 0.3338924106945097
   },
   "r1_p1": {
    "free": true,
-   "lower": 0.014285062757068034,
-   "median": 0.24328699313122196,
-   "upper": 0.010627916701008239
+   "lower": 0.1423696124823251,
+   "median": 0.5414922373941474,
+   "upper": 0.1401772006802101
   },
   "r2_p1": {
    "free": true,
-   "lower": 0.29360764981370835,
-   "median": 0.38398608511994065,
-   "upper": 0.4504936375480067
+   "lower": 0.002065619988055281,
+   "median": 0.10459418914023205,
+   "upper": 0.0028361880527186245
   },
   "rho": {
    "free": true,
-   "lower": 39.91978898959542,
-   "median": 372.96439801877074,
-   "upper": 75.58559563243989
+   "lower": 1050.968677669678,
+   "median": 3771.4272725562337,
+   "upper": 589.1655451140218
   },
   "sigma_w_LCOGT": {
    "free": true,
-   "lower": 221.45494388572956,
-   "median": 1157.7898906337246,
-   "upper": 219.79238902060843
+   "lower": 40.78115166528667,
+   "median": 44.014937415558634,
+   "upper": 186.4502331832436
   },
   "sigma_w_SWOPE": {
    "free": true,
-   "lower": 189.49634787835043,
-   "median": 1733.410327169427,
-   "upper": 206.39272677876988
+   "lower": 170.65455617862222,
+   "median": 1293.5830825925605,
+   "upper": 181.58951428549994
   },
   "sigma_w_TESS": {
    "free": true,
-   "lower": 2.5957977571998407,
-   "median": 2.90376470868129,
-   "upper": 45.260871105092704
+   "lower": 3.8863136618691474,
+   "median": 4.218272112666859,
+   "upper": 57.27032485512726
   },
   "t0_p1": {
    "free": true,
-   "lower": 0.0013217196324148972,
-   "median": 1358.3600178475401,
-   "upper": 0.0012121157897126977
+   "lower": 0.0008014143868422252,
+   "median": 1358.3571906344337,
+   "upper": 0.000821502545477415
   }
  },
  "platform": "Linux-5.14.0-741.22.1.el9_9.x86_64-x86_64-with-glibc2.34",
@@ -157,16 +157,16 @@
  "reference": "ref-2.2.10",
  "repeat": 0,
  "run": "R6b",
- "runtime_seconds": 1676.0,
+ "runtime_seconds": 6962.7,
  "seeded": false,
  "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
  "settings": {
   "bundle": "full",
-  "n_live_points": 500,
+  "n_live_points": 2000,
   "nthreads": null,
   "sampler": "dynesty",
   "sampler_kwargs": {},
   "seed": 109
  },
- "started": "2026-12-05T02:40:49+00:00"
+ "started": "2026-12-09T21:43:14+00:00"
 }

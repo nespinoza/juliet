@@ -1,5 +1,5 @@
 {
- "bundle_bytes": 198380,
+ "bundle_bytes": 201338,
  "complete": true,
  "dataset": "S6",
  "dependencies": {
@@ -18,16 +18,16 @@
  },
  "description": "Synthetic: catwoman transit with different limb radii (needs catwoman to fit)",
  "files": {
-  "model.npz": 10430,
-  "plots/corner.png": 22260,
-  "plots/lc_SIM_time.png": 34229,
-  "plots/lc_phase_p1.png": 26213,
-  "posteriors.dat": 854,
+  "model.npz": 10429,
+  "plots/corner.png": 22683,
+  "plots/lc_SIM_time.png": 34120,
+  "plots/lc_phase_p1.png": 25954,
+  "posteriors.dat": 855,
   "priors.dat": 882,
-  "replay.npz": 19868,
-  "samples.npz": 83644
+  "replay.npz": 19874,
+  "samples.npz": 86541
  },
- "finished": "2026-12-05T02:59:01+00:00",
+ "finished": "2026-12-09T22:11:47+00:00",
  "fit_kwargs": {},
  "inputs": {
   "lcfilename": "340d98f7431663493fd8621138258c8915ba7bef5bab0e742fcb8b8b705dc1fb",
@@ -38,77 +38,77 @@
   "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
   "version": "2.2.10"
  },
- "lnZ": 3136.8880021135715,
- "lnZerr": 0.49805926196984346,
+ "lnZ": 3144.7523789551083,
+ "lnZerr": 0.4694440594143657,
  "model_errors": {},
- "nposterior": 23669,
+ "nposterior": 78747,
  "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/S6/run-0",
  "parameters": {
   "P_p1": {
    "free": true,
-   "lower": 0.011973975276621918,
-   "median": 2.507215561677241,
-   "upper": 0.013009928794124992
+   "lower": 0.019588979151331287,
+   "median": 2.5060251311817283,
+   "upper": 0.020293797550689607
   },
   "a_p1": {
    "free": true,
-   "lower": 0.1382183478517387,
-   "median": 8.278447317420447,
-   "upper": 0.08650584605183553
+   "lower": 0.15257010259744241,
+   "median": 8.192683211355059,
+   "upper": 0.155620401729756
   },
   "b_p1": {
    "free": true,
-   "lower": 0.13171775835069632,
-   "median": 0.1825114621186162,
-   "upper": 0.07676544594199788
+   "lower": 0.08703056389372141,
+   "median": 0.20102904315642983,
+   "upper": 0.08586072519485877
   },
   "mflux_SIM": {
    "free": true,
-   "lower": 9.381607473371053e-06,
-   "median": -2.9260129724447966e-06,
-   "upper": 8.463152717753964e-06
+   "lower": 8.078193146948935e-06,
+   "median": -5.815609180231077e-06,
+   "upper": 8.794853041924698e-06
   },
   "p1_p1": {
    "free": true,
-   "lower": 0.009683040415224345,
-   "median": 0.10478119371352237,
-   "upper": 0.010254572352490651
+   "lower": 0.02342493112023611,
+   "median": 0.08494731864411113,
+   "upper": 0.020069618775315892
   },
   "p2_p1": {
    "free": true,
-   "lower": 0.012858461277573507,
-   "median": 0.09325400741278866,
-   "upper": 0.009965880425819043
+   "lower": 0.017834801396882205,
+   "median": 0.11216176673464494,
+   "upper": 0.01355794733595285
   },
   "phi_p1": {
    "free": true,
-   "lower": 43.99086780251244,
-   "median": 25.967919642794115,
-   "upper": 22.435062174342235
+   "lower": 93.7736768058821,
+   "median": 39.22630860805802,
+   "upper": 22.6391850962828
   },
   "q1_SIM": {
    "free": true,
-   "lower": 0.06761983112131359,
-   "median": 0.46432266379153914,
-   "upper": 0.07851993615486225
+   "lower": 0.0743204799949077,
+   "median": 0.47940328883508637,
+   "upper": 0.08399267225997281
   },
   "q2_SIM": {
    "free": true,
-   "lower": 0.04041934838889866,
-   "median": 0.2851317034933498,
-   "upper": 0.05038139737176511
+   "lower": 0.04562323207089444,
+   "median": 0.2677054970855345,
+   "upper": 0.04939625881396836
   },
   "sigma_w_SIM": {
    "free": true,
-   "lower": 10.200374891201598,
-   "median": 70.05968519396835,
-   "upper": 9.076074748705125
+   "lower": 13.60509539331349,
+   "median": 52.61638035860392,
+   "upper": 13.039790452867791
   },
   "t0_p1": {
    "free": true,
-   "lower": 0.0005626189522445202,
-   "median": 2458460.8994271704,
-   "upper": 0.00022439099848270416
+   "lower": 0.0009885868057608604,
+   "median": 2458460.900288089,
+   "upper": 0.0006602327339351177
   }
  },
  "platform": "Linux-5.14.0-741.22.1.el9_9.x86_64-x86_64-with-glibc2.34",
@@ -117,16 +117,16 @@
  "reference": "ref-2.2.10",
  "repeat": 0,
  "run": "S6",
- "runtime_seconds": 488.6,
+ "runtime_seconds": 1712.8,
  "seeded": false,
  "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
  "settings": {
   "bundle": "full",
-  "n_live_points": 500,
+  "n_live_points": 2000,
   "nthreads": null,
   "sampler": "dynesty",
   "sampler_kwargs": {},
   "seed": 123
  },
- "started": "2026-12-05T02:50:52+00:00"
+ "started": "2026-12-09T21:43:14+00:00"
 }

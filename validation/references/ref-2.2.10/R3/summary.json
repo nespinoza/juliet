@@ -1,5 +1,5 @@
 {
- "bundle_bytes": 376438,
+ "bundle_bytes": 363376,
  "complete": true,
  "dataset": "R3",
  "dependencies": {
@@ -18,16 +18,16 @@
  },
  "description": "TOI-141: TESS transit (quicktest.rst)",
  "files": {
-  "model.npz": 185892,
-  "plots/corner.png": 31666,
-  "plots/lc_TESS_time.png": 38467,
-  "plots/lc_phase_p1.png": 24618,
-  "posteriors.dat": 993,
+  "model.npz": 178263,
+  "plots/corner.png": 28997,
+  "plots/lc_TESS_time.png": 37569,
+  "plots/lc_phase_p1.png": 23375,
+  "posteriors.dat": 997,
   "priors.dat": 756,
-  "replay.npz": 26294,
-  "samples.npz": 67752
+  "replay.npz": 23879,
+  "samples.npz": 69540
  },
- "finished": "2026-12-05T02:55:14+00:00",
+ "finished": "2026-12-09T22:44:02+00:00",
  "fit_kwargs": {},
  "inputs": {
   "priors": "79130b047f5797632278569ae62be3da4dc3af26cd30e0453895cac7409bbe7b",
@@ -40,65 +40,65 @@
   "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
   "version": "2.2.10"
  },
- "lnZ": 121594.23705385989,
- "lnZerr": 0.4603544203156812,
+ "lnZ": 121607.24410137217,
+ "lnZerr": 0.5013996649519126,
  "model_errors": {},
- "nposterior": 20725,
+ "nposterior": 81870,
  "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/R3/run-0",
  "parameters": {
   "P_p1": {
    "free": true,
-   "lower": 0.00014223557210635285,
-   "median": 1.0078652677160906,
-   "upper": 0.0001308982080003851
+   "lower": 6.598838964988474e-05,
+   "median": 1.0079320645511907,
+   "upper": 9.666939954744436e-05
   },
   "mflux_TESS": {
    "free": true,
-   "lower": 2.26581273604926e-06,
-   "median": -1.5590525651219192e-05,
-   "upper": 2.226964242253287e-06
+   "lower": 2.2601355838872456e-06,
+   "median": -1.545613003917197e-05,
+   "upper": 2.3060247016343516e-06
   },
   "q1_TESS": {
    "free": true,
-   "lower": 0.28775271966419025,
-   "median": 0.4748090317167227,
-   "upper": 0.3188722186968132
+   "lower": 0.15099779868381044,
+   "median": 0.21161764521806684,
+   "upper": 0.2595197411708978
   },
   "q2_TESS": {
    "free": true,
-   "lower": 0.3460323495250388,
-   "median": 0.5275472502540406,
-   "upper": 0.3360522102332557
+   "lower": 0.28658711481536236,
+   "median": 0.40007609557885615,
+   "upper": 0.39416637822441747
   },
   "r1_p1": {
    "free": true,
-   "lower": 0.003633620248702285,
-   "median": 0.32519475016115673,
-   "upper": 0.0018493330212933645
+   "lower": 0.30285115936156326,
+   "median": 0.768162763612337,
+   "upper": 0.14925875782195674
   },
   "r2_p1": {
    "free": true,
-   "lower": 0.13504609206641416,
-   "median": 0.7840517811363468,
-   "upper": 0.14414962740377368
+   "lower": 0.000643398259662151,
+   "median": 0.014820126537041445,
+   "upper": 0.0011524524307450768
   },
   "rho": {
    "free": true,
-   "lower": 25.591105304755843,
-   "median": 135.84457111270467,
-   "upper": 31.10167381308824
+   "lower": 830.3187995499428,
+   "median": 1194.6650675862668,
+   "upper": 1297.4605464659287
   },
   "sigma_w_TESS": {
    "free": true,
-   "lower": 3.4953660013119077,
-   "median": 128.04126968333304,
-   "upper": 3.3024555647923535
+   "lower": 3.6420097360096406,
+   "median": 127.3474598473731,
+   "upper": 3.5315732876401285
   },
   "t0_p1": {
    "free": true,
-   "lower": 0.002046555618107959,
-   "median": 1325.5384147541326,
-   "upper": 0.0022570250991975627
+   "lower": 0.001377747157448539,
+   "median": 1325.538394102586,
+   "upper": 0.0010432635540382762
   }
  },
  "platform": "Linux-5.14.0-741.22.1.el9_9.x86_64-x86_64-with-glibc2.34",
@@ -107,16 +107,16 @@
  "reference": "ref-2.2.10",
  "repeat": 0,
  "run": "R3",
- "runtime_seconds": 864.6,
+ "runtime_seconds": 3647.6,
  "seeded": false,
  "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
  "settings": {
   "bundle": "full",
-  "n_live_points": 500,
+  "n_live_points": 2000,
   "nthreads": null,
   "sampler": "dynesty",
   "sampler_kwargs": {},
   "seed": 102
  },
- "started": "2026-12-05T02:40:49+00:00"
+ "started": "2026-12-09T21:43:14+00:00"
 }
