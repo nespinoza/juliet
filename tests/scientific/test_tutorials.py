@@ -14,7 +14,8 @@ import numpy as np
 import pytest
 
 from scientific.datasets import ROOT, TESS_JD
-from scientific.targets import HATS_46, HATS_46_EPHEMERIS, PAPER, TOI_141_EPHEMERIS, TOI_141_RV, TOI_141_TRANSIT
+from scientific.targets import (HATS_46, HATS_46_EPHEMERIS, TOI_141_EPHEMERIS, TOI_141_RV, TOI_141_TRANSIT,
+                               paper_rows)
 
 REFERENCES = Path(os.environ.get('JULIET_REFERENCES', ROOT / 'validation' / 'references'))
 # A parameter can differ from a publication for reasons other than juliet: other data (TESS against the discovery
@@ -25,8 +26,8 @@ G = 6.67430e-11
 
 # dataset: (parameter rows, transit ephemerides, offset added to the fitted t0 to make it BJD)
 LITERATURE = {
-    'R1': (PAPER['k2-140'], {}, 0.),
-    'R2': (PAPER['k2-32'], {}, 0.),
+    'R1': (paper_rows('k2-140'), {}, 0.),
+    'R2': (paper_rows('k2-32'), {}, 0.),
     'R4b': (TOI_141_RV, {'p2': TOI_141_EPHEMERIS['p2']}, 0.),
     'R5': (dict(TOI_141_RV, **TOI_141_TRANSIT), TOI_141_EPHEMERIS, 0.),
     'R6a': (HATS_46, HATS_46_EPHEMERIS, TESS_JD),
@@ -44,7 +45,8 @@ def bundles():
 
 
 def posterior(reference, name):
-    """{parameter: samples} from a bundle, with p, b and a/R* added for each planet with r1, r2, rho and P."""
+    """{parameter: samples} from a bundle, with a/R* added for each planet with rho and P, and p and b for a fit in r1 and
+    r2 (references made before the fits moved to p and b)."""
     if reference is None:
         pytest.skip('No reference bundles in {} yet (validation/README.md says how to make them).'.format(REFERENCES))
     folder = reference / name

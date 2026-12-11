@@ -2,6 +2,7 @@
 Literature values the reference fits are compared with (tests/scientific/test_tutorials.py).
 
 PAPER: the K2-140 and K2-32 analyses of Espinoza et al. (2019, arXiv:1812.08549), from the paper's PDF: Tables 8 and 10.
+PAPER_PB: their p and b (Tables 8 and 11), which the reference fits are compared with, as they fit p and b.
 TOI_141: Espinoza et al. (2020, arXiv:1903.07694), Table 6. HATS_46: Brahm et al. (2018, arXiv:1707.07093), Table 5.
 
 Each row is parameter: (median, upper error, lower error) in juliet's units, which differ from the tables' in places:
@@ -46,6 +47,23 @@ PAPER = {
     },
 }
 
+# The derived p and b of the paper (Table 8 for K2-140, Table 11 for K2-32), as the reference fits sample p and b and
+# not r1 and r2. PAPER keeps r1 and r2: the golden baselines evaluate the likelihood at those values.
+PAPER_PB = {
+    'k2-140': {'p_p1': (0.11437, 0.00083, 0.00087), 'b_p1': (0.104, 0.081, 0.071)},
+    'k2-32': {'p_p1': (0.05497, 0.00052, 0.00054), 'b_p1': (0.135, 0.074, 0.076),
+              'p_p2': (0.03108, 0.00054, 0.00056), 'b_p2': (0.307, 0.048, 0.056),
+              'p_p3': (0.03673, 0.00059, 0.00064), 'b_p3': (0.44734, 0.03001, 0.03186)},
+}
+
+
+def paper_rows(problem):
+    """The paper's rows for a fit in p and b: PAPER without r1 and r2, plus PAPER_PB."""
+    rows = {name: row for name, row in PAPER[problem].items() if not name.startswith(('r1_', 'r2_'))}
+    rows.update(PAPER_PB[problem])
+    return rows
+
+
 # Table 10's GP values, as printed, to freeze a likelihood on real data. Whether T is a time scale or a rate is open.
 K2_32_GP_AS_PRINTED = {'GP_sigma_K2': 10.46, 'GP_timescale_K2': 16647., 'GP_rho_K2': 49.}
 FIXED = {
@@ -77,7 +95,8 @@ TOI_141_RV = {
 }
 TOI_141_TRANSIT = {
     'P_p1': (1.008035, 0.000021, 0.000020), 'rho': (1127.4, 31.8, 31.3),
-    'r1_p1': (0.783, 0.022, 0.027), 'r2_p1': (0.01453, 0.00041, 0.00042),
+    # p and b, derived in Table 6 (the fits sample p and b; the table's r1 is 0.783 and r2 0.01453):
+    'p_p1': (0.01453, 0.00041, 0.00042), 'b_p1': (0.675, 0.033, 0.041),
     'sigma_w_TESS': (111.1, 4.0, 4.0), 'q1_TESS': (0.23, 0.31, 0.17), 'q2_TESS': (0.43, 0.35, 0.29),
 }
 # Transit times, (time, error), compared after propagating with the period: (T, error, P, error of P).
