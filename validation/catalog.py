@@ -298,6 +298,14 @@ DATASETS = {
     'A1': ('Synthetic: a linear model with a Gaussian likelihood, whose posterior and evidence are known exactly '
            '(validation/analytic.py)', a1),
 }
+# Datasets whose posterior has two peaks that the samplers weigh differently from one fit to the next: TOI-141 c's
+# period and its alias (4.760 and 4.785 d; Espinoza et al. 2020 find both). Each peak is compared on its own between
+# fits, and how the samples split between them (and anywhere else) is reported, not tested.
+# dataset: (parameter, {peak name: (low, high)}).
+TOI_141_C_ALIAS = ('P_p2', {'P_p2 near 4.760': (4.740, 4.772), 'P_p2 near 4.785': (4.772, 4.800)})
+MODES = {name: TOI_141_C_ALIAS for name in ('R4b', 'R4c', 'R5', 'R8a', 'R8b')}
+
+
 # The synthetic folder each S dataset reads, for its truth.json:
 SYNTHETIC_FOLDERS = {'S1a': 'ttv-two-planets', 'S1b': 'ttv-two-planets', 'S2': 'eclipse-phase-curve',
                      'S3': 'eclipse-light-travel', 'S4': 'global-gp-two-instruments',
