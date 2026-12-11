@@ -9,6 +9,7 @@ directory, without refitting, for example after a crash while bundling or after 
 A bundle is validation/references/<reference>/<run>/, where a run is a dataset fitted one way (validation/settings.py):
 
     summary.json    medians and 68% intervals, lnZ, settings, seed, run time, versions, input checksums
+                    and, for a dataset with two peaks (catalog.MODES), each peak's weight and its own medians and intervals
     posteriors.dat  the file juliet writes, unchanged
     priors.dat      the prior file juliet writes, unchanged
     samples.npz     up to 1000 equally weighted posterior samples: names, free, values (samples x names), loglike
@@ -42,7 +43,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from catalog import arguments  # noqa: E402
+from catalog import MODES, arguments  # noqa: E402
 from settings import RUN_IDS, dataset_of  # noqa: E402
 
 REFERENCES = HERE / 'references'
@@ -170,16 +171,43 @@ def interval(values):
     return {'median': float(median), 'upper': float(high - median), 'lower': float(median - low)}
 
 
-def summarize(results):
+# A peak with fewer samples than this gets its weight but no intervals:
+MIN_MODE_SAMPLES = 20
+
+
+def parameter_rows(samples, free, keep=slice(None)):
+    return {name: dict(interval(np.asarray(samples[name], dtype=float)[keep]), free=name in free)
+            for name in posterior_names(samples)}
+
+
+def modes(samples, free, dataset):
+    """{peak name: {'weight', 'nsamples', 'parameters'}} for a dataset of catalog.MODES, plus 'elsewhere' (weight and
+    count only) for the samples in none of the peaks; None for the other datasets."""
+    if dataset not in MODES or MODES[dataset][0] not in samples:
+        return None
+    parameter, peaks = MODES[dataset]
+    values = np.asarray(samples[parameter], dtype=float)
+    out, outside = {}, np.ones(len(values), dtype=bool)
+    for name, (low, high) in peaks.items():
+        keep = (values >= low) & (values < high)
+        outside &= ~keep
+        out[name] = {'weight': float(keep.mean()), 'nsamples': int(keep.sum()),
+                     'parameters': parameter_rows(samples, free, keep) if keep.sum() >= MIN_MODE_SAMPLES else None}
+    out['elsewhere'] = {'weight': float(outside.mean()), 'nsamples': int(outside.sum()), 'parameters': None}
+    return out
+
+
+def summarize(results, dataset=None):
     samples = results.posteriors['posterior_samples']
     free = set(results.paramnames)
-    parameters = {}
-    for name in posterior_names(samples):
-        parameters[name] = dict(interval(np.asarray(samples[name], dtype=float)), free=name in free)
     # An MCMC sampler has no evidence:
     lnZ, lnZerr = results.posteriors.get('lnZ'), results.posteriors.get('lnZerr')
-    return {'parameters': parameters, 'lnZ': None if lnZ is None else float(lnZ),
-            'lnZerr': None if lnZerr is None else float(lnZerr), 'nposterior': int(len(samples['loglike']))}
+    out = {'parameters': parameter_rows(samples, free), 'lnZ': None if lnZ is None else float(lnZ),
+           'lnZerr': None if lnZerr is None else float(lnZerr), 'nposterior': int(len(samples['loglike']))}
+    found = modes(samples, free, dataset)
+    if found is not None:
+        out['modes'] = found
+    return out
 
 
 # ---------------------------------------------------------------- Models
@@ -416,7 +444,7 @@ def read_run(out_folder):
 
 
 def repeat_summary(results, run):
-    return dict(run, **summarize(results))
+    return dict(run, **summarize(results, run['dataset']))
 
 
 def write_repeat(results, run, folder):
@@ -429,7 +457,7 @@ def write_repeat(results, run, folder):
 def write_bundle(results, run, folder, references):
     """Writes the bundle of one fit into folder. summary.json is written last, so its presence marks a bundle."""
     folder.mkdir(parents=True, exist_ok=True)
-    summary = dict(run, **summarize(results))
+    summary = dict(run, **summarize(results, run['dataset']))
     out_folder = Path(run['out_folder'])
     written = []
     for name in ('posteriors.dat', 'priors.dat'):

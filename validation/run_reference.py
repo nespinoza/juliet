@@ -11,8 +11,8 @@ docs/dev/refactoring/fable_claude_refactoring.md). See validation/README.md for 
 - juliet writes its own output to <scratch>/<reference>/<run>/run-<k>/, which stays out of the repository.
 - Resumable: a run whose bundle or repeat summary is complete is skipped. A failed run writes failure-<k>.json in
   the bundle folder, and is tried again next time.
-- A stored run whose settings differ from validation/settings.py (because a row was changed) stops the script, which
-  lists it. --rerun-changed deletes its bundle or repeat summary and its scratch folder, and fits it again.
+- A stored run whose settings differ from validation/settings.py, or whose inputs differ from validation/catalog.py
+  (because a row or a prior was changed), stops the script, which lists it. --rerun-changed deletes its bundle or repeat summary and its scratch folder, and fits it again.
 - Each fit runs in a process of its own, inside its scratch folder: a sampler that crashes the process (MultiNest's
   Fortran stops it on an error) fails that run only, and MultiNest's file names stay under its 100-character limit.
 - A reference belongs to one juliet version: the script refuses to add to a reference made with another one.
@@ -109,11 +109,14 @@ def stored_file(references, reference, name, repeat):
 
 
 def changed(references, reference, name, repeat, quick):
-    """True when a stored run was fitted with other settings than validation/settings.py gives now."""
+    """True when a stored run was fitted with other settings than validation/settings.py gives now, or with other
+    inputs (data files, arrays or priors) than validation/catalog.py gives now."""
     path = stored_file(references, reference, name, repeat)
     if not path.exists():
         return False
-    return json.loads(path.read_text()).get('settings') != settings(name, quick=quick, repeat=repeat)
+    stored = json.loads(path.read_text())
+    return (stored.get('settings') != settings(name, quick=quick, repeat=repeat)
+            or stored.get('inputs') != make_bundle.input_checksums(arguments(dataset_of(name))[0]))
 
 
 def forget(references, reference, name, repeat, scratch):
@@ -252,7 +255,7 @@ def main():
     parser.add_argument('--quick', action='store_true', help='50 live points, to test the harness.')
     parser.add_argument('--references-dir', default=None)
     parser.add_argument('--rerun-changed', action='store_true',
-                        help='Delete and fit again the stored runs whose settings differ from settings.py.')
+                        help='Delete and fit again the stored runs whose settings or inputs changed.')
     args = parser.parse_args()
 
     scratch = str(Path(args.scratch).expanduser().resolve())
@@ -264,12 +267,12 @@ def main():
     runs = [(name, repeat) for name in names for repeat in range(args.repeats)]
     outdated = [run for run in runs if changed(references, args.reference, *run, args.quick)]
     if outdated and not args.rerun_changed:
-        sys.exit('These runs were fitted with other settings than validation/settings.py gives now:\n    {}\nPass '
+        sys.exit('These runs were fitted with other settings or inputs than settings.py and catalog.py give now:\n    {}\nPass '
                  '--rerun-changed to delete their bundles and scratch folders and fit them again.'.format(
                      ', '.join('{} run {}'.format(*run) for run in outdated)))
     for name, repeat in outdated:
         forget(references, args.reference, name, repeat, scratch)
-        print('{} run {}: settings changed; bundle and scratch folder deleted.'.format(name, repeat))
+        print('{} run {}: settings or inputs changed; bundle and scratch folder deleted.'.format(name, repeat))
     todo = [run for run in runs if not is_done(references, args.reference, *run)]
     print('juliet {} ({}), reference {} in {}: {} runs, {} already done.'.format(
         env['juliet']['version'], env['juliet']['commit'], args.reference, references, len(runs), len(runs) - len(todo)))

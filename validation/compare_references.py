@@ -10,6 +10,10 @@ thresholds from the scatter between repeat runs; until then the table has no ver
 validation/reports/A_vs_B/README.md, a table per run, and per run an overlay of the two posteriors and, for a full
 bundle, of the two median models.
 
+For a dataset whose posterior has two peaks (catalog.MODES: TOI-141 c's period and its alias), the parameters are
+compared within each peak that both fits sampled, as '<parameter> [<peak>]'. How the samples split between the peaks
+changes from fit to fit, so the weights are reported and not judged.
+
 The report starts with the packages whose versions differ between A and B. A dataset that moved with every sampler
 points at juliet or a modelling package; one that moved with one sampler only points at that sampler.
 """
@@ -43,11 +47,29 @@ def half_width(row):
     return 0.5 * (row['upper'] + row['lower'])
 
 
+def parameter_pairs(a, b):
+    """[(row name, row of A, row of B)]: per peak when both summaries have the same peaks, else the whole posterior."""
+    if a.get('modes') and b.get('modes') and set(a['modes']) == set(b['modes']):
+        pairs = []
+        for mode in sorted(a['modes']):
+            rows_a, rows_b = a['modes'][mode]['parameters'], b['modes'][mode]['parameters']
+            if rows_a and rows_b:
+                pairs += [('{} [{}]'.format(name, mode), row, rows_b.get(name)) for name, row in sorted(rows_a.items())]
+        return pairs
+    return [(name, row, b['parameters'].get(name)) for name, row in sorted(a['parameters'].items())]
+
+
+def mode_weights(a, b):
+    """[(peak, weight in A, weight in B)] when both summaries have peaks."""
+    if not (a.get('modes') and b.get('modes')):
+        return []
+    return [(mode, a['modes'][mode]['weight'], b['modes'].get(mode, {}).get('weight')) for mode in sorted(a['modes'])]
+
+
 def compare(a, b, limits=None):
     """Rows comparing two summary.json dictionaries, and whether every row is within the limits."""
     rows, passed = [], True
-    for name, row_a in sorted(a['parameters'].items()):
-        row_b = b['parameters'].get(name)
+    for name, row_a, row_b in parameter_pairs(a, b):
         if row_b is None or not row_a.get('free', True):
             continue
         width = half_width(row_a)
@@ -72,10 +94,14 @@ def compare(a, b, limits=None):
     return rows, (b['lnZ'] - a['lnZ'], lnz, lnz_verdict), passed
 
 
-def markdown(dataset, description, rows, lnz, limits):
+def markdown(dataset, description, rows, lnz, limits, weights=()):
     lines = ['## {}: {}'.format(dataset, description), '']
     if limits is None:
         lines += ['No thresholds yet (validation/THRESHOLDS.json, step 0.5c).', '']
+    if weights:
+        lines += ['Samples in each peak (reported, not judged): ' + '; '.join(
+            '{} {:.0%} in A, {} in B'.format(mode, weight_a, 'none' if weight_b is None else '{:.0%}'.format(weight_b))
+            for mode, weight_a, weight_b in weights), '']
     lines += ['| Parameter | Median A | Median B | Shift (σ of A) | Width B/A | |', '|---|---|---|---|---|---|']
     for name, median_a, median_b, shift, ratio, verdict in rows:
         lines.append('| `{}` | {:.10g} | {:.10g} | {:.2f} | {:.2f} | {} |'.format(name, median_a, median_b, shift, ratio,
@@ -185,7 +211,7 @@ def main():
         description = a.get('description', '')
         if a.get('settings', {}).get('sampler'):
             description += ' [{}]'.format(a['settings']['sampler'])
-        lines += markdown(dataset, description, rows, lnz, limits)
+        lines += markdown(dataset, description, rows, lnz, limits, mode_weights(a, b))
         if not passed:
             failed.append(dataset)
         if not args.no_plots:

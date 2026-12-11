@@ -72,9 +72,12 @@ instead. `run_reference.py` doesn't, because it is in `validation/`; it prints t
 - MultiNest runs need pymultinest and the MultiNest library, which the conda environment has and a venv doesn't.
   Without them they fail, which is recorded, and the rest go on.
 - It can be stopped and started again: finished runs are skipped.
-- If a row of `settings.py` changes after runs were stored (more live points, say), the script lists those runs and
-  stops. `--rerun-changed` deletes their bundles (or repeat summaries) and scratch folders and fits them again;
+- If a row of `settings.py` or a dataset's inputs in `catalog.py` change after runs were stored (more live points, or
+  other priors), the script lists those runs and stops. `--rerun-changed` deletes their bundles (or repeat summaries) and scratch folders and fits them again;
   the scratch folder has to go too, because juliet reloads any `posteriors.pkl` it finds there.
+- A change to what a bundle records (such as the peaks of `catalog.MODES`) needs no refit: rebuild the bundle and repeat
+  summaries from the scratch folders, for example
+  `for k in 0 1 2; do python validation/make_bundle.py --reference ref-2.2.10 --dataset R4b --scratch ~/juliet-scratch --repeat $k; done`.
 - A run that fails writes `failure-<run>.json` in its bundle folder, and is tried again on the next start. A dataset
   that can't run on this juliet keeps its `failure-0.json`, which is committed as the record of why.
 - If a run fails after its fit finished (while bundling), it refuses to fit again. Rebuild its bundle with the command

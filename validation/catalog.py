@@ -7,7 +7,9 @@ The validation datasets of section 5 of docs/dev/refactoring/fable_claude_refact
 
 It lives here, not in tests/, because validation/run_reference.py uses it and must not import the tests.
 
-Real datasets (R1 to R9) use the priors and calls of the paper and the documentation, as written there. Synthetic ones
+Real datasets (R1 to R9) use the priors and calls of the paper and the documentation, as written there, except that
+the transit is parametrized by p and b (uniform on [0, 1]) instead of r1 and r2: dynesty often missed the planet's mode
+with r1 and r2 (step 0.5b of the plan), and that parametrization is no longer recommended. Synthetic ones
 (S1 to S6) use broad priors around the true values stored in their truth.json. A1 checks the samplers: its posterior
 is known exactly (validation/analytic.py). Nothing here uses the network: the TESS light curves the documentation
 downloads are stored as text by validation/make_tess_data.py.
@@ -38,6 +40,7 @@ def tess(name, offset=0.):
 
 
 # ---------------------------------------------------------------- R1, R2: the paper (Espinoza et al. 2019)
+# The *_pb.dat prior files are the paper's with r1_pN and r2_pN replaced by b_pN and p_pN, uniform on [0, 1].
 # The Kepler long-cadence exposure time. The paper says that K2 integrations were accounted for, without giving these
 # two numbers, so this is an assumption:
 K2_LONG_CADENCE = {'lc_instrument_supersamp': ['K2'], 'lc_n_supersamp': [20], 'lc_exptime_supersamp': [0.020434]}
@@ -45,19 +48,19 @@ K2_LONG_CADENCE = {'lc_instrument_supersamp': ['K2'], 'lc_n_supersamp': [20], 'l
 
 def r1():
     folder = DATA / 'k2-140'
-    return dict(priors=str(folder / 'K2-140_priors_fullcircular.dat'), lcfilename=str(folder / 'K2-140_lc.dat'),
+    return dict(priors=str(folder / 'K2-140_priors_fullcircular_pb.dat'), lcfilename=str(folder / 'K2-140_lc.dat'),
                 rvfilename=str(folder / 'K2-140_rvs.dat'), ld_laws='K2-quadratic,LCOGT-linear', **K2_LONG_CADENCE)
 
 
 def r2():
     folder = DATA / 'k2-32'
-    return dict(priors=str(folder / 'K2-32_priors.dat'), lcfilename=str(folder / 'K2-32_lc.dat'),
+    return dict(priors=str(folder / 'K2-32_priors_pb.dat'), lcfilename=str(folder / 'K2-32_lc.dat'),
                 rvfilename=str(folder / 'K2-32_rvs.dat'), GPlceparamfile=str(folder / 'K2-32_lceparams.dat'),
                 **K2_LONG_CADENCE)
 
 
 # ---------------------------------------------------------------- R3: docs/user/quicktest.rst
-TRANSIT_PARAMS = ['P_p1', 't0_p1', 'r1_p1', 'r2_p1', 'q1_TESS', 'q2_TESS', 'ecc_p1', 'omega_p1', 'rho',
+TRANSIT_PARAMS = ['P_p1', 't0_p1', 'p_p1', 'b_p1', 'q1_TESS', 'q2_TESS', 'ecc_p1', 'omega_p1', 'rho',
                   'mdilution_TESS', 'mflux_TESS', 'sigma_w_TESS']
 TRANSIT_DISTS = ['normal', 'normal', 'uniform', 'uniform', 'uniform', 'uniform', 'fixed', 'fixed', 'loguniform',
                  'fixed', 'normal', 'loguniform']
@@ -159,7 +162,7 @@ def r8(mode='global'):
 
 # ---------------------------------------------------------------- R9: linearmodels.rst and ttvs.rst
 def r9_linear_model():
-    priors = priors_from(['P_p1', 't0_p1', 'r1_p1', 'r2_p1', 'q1_CHAT', 'q2_CHAT', 'ecc_p1', 'omega_p1', 'rho',
+    priors = priors_from(['P_p1', 't0_p1', 'p_p1', 'b_p1', 'q1_CHAT', 'q2_CHAT', 'ecc_p1', 'omega_p1', 'rho',
                           'mdilution_CHAT', 'mflux_CHAT', 'sigma_w_CHAT', 'theta0_CHAT'],
                          ['fixed', 'normal', 'uniform', 'uniform', 'uniform', 'uniform', 'fixed', 'fixed',
                           'loguniform', 'fixed', 'normal', 'loguniform', 'uniform'],
@@ -172,7 +175,7 @@ def r9_ttvs(parametrization='T'):
     """The TTV tutorial's two fits: transit times T (fit at line 71), and one shift dt (fit at line 208, with the
     priors it intends: its own block misses an import and n_live_points)."""
     if parametrization == 'T':
-        params = ['r1_p1', 'r2_p1', 'q1_TESS', 'q2_TESS', 'ecc_p1', 'omega_p1', 'rho', 'mdilution_TESS',
+        params = ['p_p1', 'b_p1', 'q1_TESS', 'q2_TESS', 'ecc_p1', 'omega_p1', 'rho', 'mdilution_TESS',
                   'mflux_TESS', 'sigma_w_TESS', 'T_p1_TESS_0', 'T_p1_TESS_1', 'T_p1_TESS_3', 'T_p1_TESS_4']
         dists = ['uniform', 'uniform', 'uniform', 'uniform', 'fixed', 'fixed', 'loguniform', 'fixed', 'normal',
                  'loguniform', 'normal', 'normal', 'normal', 'normal']
@@ -295,6 +298,14 @@ DATASETS = {
     'A1': ('Synthetic: a linear model with a Gaussian likelihood, whose posterior and evidence are known exactly '
            '(validation/analytic.py)', a1),
 }
+# Datasets whose posterior has two peaks that the samplers weigh differently from one fit to the next: TOI-141 c's
+# period and its alias (4.760 and 4.785 d; Espinoza et al. 2020 find both). Each peak is compared on its own between
+# fits, and how the samples split between them (and anywhere else) is reported, not tested.
+# dataset: (parameter, {peak name: (low, high)}).
+TOI_141_C_ALIAS = ('P_p2', {'P_p2 near 4.760': (4.740, 4.772), 'P_p2 near 4.785': (4.772, 4.800)})
+MODES = {name: TOI_141_C_ALIAS for name in ('R4b', 'R4c', 'R5', 'R8a', 'R8b')}
+
+
 # The synthetic folder each S dataset reads, for its truth.json:
 SYNTHETIC_FOLDERS = {'S1a': 'ttv-two-planets', 'S1b': 'ttv-two-planets', 'S2': 'eclipse-phase-curve',
                      'S3': 'eclipse-light-travel', 'S4': 'global-gp-two-instruments',
