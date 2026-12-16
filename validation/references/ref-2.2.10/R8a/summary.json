@@ -53,6 +53,217 @@
   "rv/HARPS/median_model": "AttributeError(\"'model' object has no attribute 'original_GPregressors'\")",
   "rv/HARPS/model": "AttributeError(\"'model' object has no attribute 'original_GPregressors'\")"
  },
+ "modes": {
+  "P_p2 near 4.760": {
+   "nsamples": 90611,
+   "parameters": {
+    "GP_rho_rv": {
+     "free": true,
+     "lower": 0.08652716893484175,
+     "median": 0.2805424956773614,
+     "upper": 0.13608006791824417
+    },
+    "GP_sigma_rv": {
+     "free": true,
+     "lower": 0.31118346714999046,
+     "median": 2.5548614183050935,
+     "upper": 0.43606953445837604
+    },
+    "K_p1": {
+     "free": true,
+     "lower": 0.4109147997504907,
+     "median": 4.634882922632532,
+     "upper": 0.38270345784523574
+    },
+    "K_p2": {
+     "free": true,
+     "lower": 0.485961271735051,
+     "median": 6.734249698929569,
+     "upper": 0.536861313426023
+    },
+    "P_p1": {
+     "free": true,
+     "lower": 5.390667588667242e-05,
+     "median": 1.007825013834934,
+     "upper": 0.0001842844531916299
+    },
+    "P_p2": {
+     "free": true,
+     "lower": 0.011074471825772925,
+     "median": 4.759849797555779,
+     "upper": 0.0010290020641905429
+    },
+    "mu_CORALIE07": {
+     "free": true,
+     "lower": 3.111336559282975,
+     "median": -2.026409310640858,
+     "upper": 3.087465257777538
+    },
+    "mu_CORALIE14": {
+     "free": true,
+     "lower": 1.650010926892989,
+     "median": -0.8731558801749344,
+     "upper": 1.7693786066743797
+    },
+    "mu_FEROS": {
+     "free": true,
+     "lower": 0.47431388411776254,
+     "median": 0.1410082720087189,
+     "upper": 0.44844747503053384
+    },
+    "mu_HARPS": {
+     "free": true,
+     "lower": 0.5170208618171586,
+     "median": 0.3629431810586965,
+     "upper": 0.5608214500495592
+    },
+    "sigma_w_CORALIE07": {
+     "free": true,
+     "lower": 3.8545821965290017,
+     "median": 5.261339502713749,
+     "upper": 5.491716929797148
+    },
+    "sigma_w_CORALIE14": {
+     "free": true,
+     "lower": 0.009635751346973073,
+     "median": 0.011664920535261986,
+     "upper": 0.14569350304423295
+    },
+    "sigma_w_FEROS": {
+     "free": true,
+     "lower": 0.7770120192418022,
+     "median": 0.9884839844694753,
+     "upper": 0.6700200769780271
+    },
+    "sigma_w_HARPS": {
+     "free": true,
+     "lower": 0.015730245326228326,
+     "median": 0.01910833992134561,
+     "upper": 0.15667075895774235
+    },
+    "t0_p1": {
+     "free": true,
+     "lower": 0.0009561134502291679,
+     "median": 2458325.5391301373,
+     "upper": 0.0009010788053274155
+    },
+    "t0_p2": {
+     "free": true,
+     "lower": 0.093494753818959,
+     "median": 2458325.3148154602,
+     "upper": 0.19081998337060213
+    }
+   },
+   "weight": 0.8517912706694116
+  },
+  "P_p2 near 4.785": {
+   "nsamples": 10507,
+   "parameters": {
+    "GP_rho_rv": {
+     "free": true,
+     "lower": 0.10154310294752417,
+     "median": 0.33811392414891833,
+     "upper": 0.1525119613841917
+    },
+    "GP_sigma_rv": {
+     "free": true,
+     "lower": 0.3231583942464358,
+     "median": 2.735420342636035,
+     "upper": 0.3773630328398818
+    },
+    "K_p1": {
+     "free": true,
+     "lower": 0.4561527296164156,
+     "median": 4.852613189778955,
+     "upper": 0.40228255327201357
+    },
+    "K_p2": {
+     "free": true,
+     "lower": 0.4916763202031218,
+     "median": 6.654362947888988,
+     "upper": 0.6257679444145978
+    },
+    "P_p1": {
+     "free": true,
+     "lower": 9.685957289162772e-05,
+     "median": 1.0080045455605446,
+     "upper": 3.7085021096894266e-05
+    },
+    "P_p2": {
+     "free": true,
+     "lower": 0.006759057428480375,
+     "median": 4.784780143857757,
+     "upper": 0.001153585037394933
+    },
+    "mu_CORALIE07": {
+     "free": true,
+     "lower": 2.4192751547677176,
+     "median": -0.8552677741681975,
+     "upper": 2.7629026569670287
+    },
+    "mu_CORALIE14": {
+     "free": true,
+     "lower": 1.809868427834044,
+     "median": -1.358065012857466,
+     "upper": 2.067411701569114
+    },
+    "mu_FEROS": {
+     "free": true,
+     "lower": 0.5154741429614376,
+     "median": 0.38555780166242926,
+     "upper": 0.4691151553594608
+    },
+    "mu_HARPS": {
+     "free": true,
+     "lower": 0.5665564924706814,
+     "median": 0.9220573523941908,
+     "upper": 0.5180599292971209
+    },
+    "sigma_w_CORALIE07": {
+     "free": true,
+     "lower": 3.3273819047053466,
+     "median": 5.2973015952449884,
+     "upper": 5.013278398514052
+    },
+    "sigma_w_CORALIE14": {
+     "free": true,
+     "lower": 0.21541489093751268,
+     "median": 0.2301918620111513,
+     "upper": 0.9218035523479816
+    },
+    "sigma_w_FEROS": {
+     "free": true,
+     "lower": 0.6511485021579242,
+     "median": 0.8159166327064148,
+     "upper": 0.7461064910875722
+    },
+    "sigma_w_HARPS": {
+     "free": true,
+     "lower": 0.12485519031149848,
+     "median": 0.14557187268737862,
+     "upper": 0.3672626098618532
+    },
+    "t0_p1": {
+     "free": true,
+     "lower": 0.0007298579439520836,
+     "median": 2458325.538247178,
+     "upper": 0.0007981071248650551
+    },
+    "t0_p2": {
+     "free": true,
+     "lower": 4.4778599459677935,
+     "median": 2458329.61895248,
+     "upper": 0.09743578918278217
+    }
+   },
+   "weight": 0.09877135094992338
+  },
+  "elsewhere": {
+   "nsamples": 5259,
+   "parameters": null,
+   "weight": 0.049437378380665
+  }
+ },
  "nposterior": 106377,
  "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/R8a/run-0",
  "parameters": {

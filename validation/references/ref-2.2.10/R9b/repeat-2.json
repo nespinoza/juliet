@@ -15,10 +15,10 @@
   "ultranest": "4.5.0"
  },
  "description": "HATS-46: TTVs as transit times (ttvs.rst)",
- "finished": "2026-12-05T03:10:41+00:00",
+ "finished": "2026-12-11T17:00:01+00:00",
  "fit_kwargs": {},
  "inputs": {
-  "priors": "88d90d0faa8ab3dc4a714f841a2a4c5cfe31f1c994f599c0bf983467319c549b",
+  "priors": "443d47fbe7e4b9554d4df0455306d9b9f3eb515f1adf3406325ec7aa911de210",
   "t_lc": "e9e9d276ce34661ca5c54b06b7febf61c81118ee605835e3400732ed6c9aaef4",
   "y_lc": "12658ee7e2cd3fa505cec3ad66112e4be18280d09358c3c622bf36f71f049122",
   "yerr_lc": "51d163f1876cd28f5d2ae2a5e685d0b292c8d8d48dbca7efe8e026cf4f5d4385"
@@ -28,88 +28,88 @@
   "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
   "version": "2.2.10"
  },
- "lnZ": 64196.57243599474,
- "lnZerr": 0.4070839392032906,
- "nposterior": 18654,
+ "lnZ": 64197.0004566982,
+ "lnZerr": 0.43307958363921156,
+ "nposterior": 18137,
  "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/R9b/run-2",
  "parameters": {
   "P_p1": {
    "free": false,
-   "lower": 0.0005408578274002096,
-   "median": 4.74299515122766,
-   "upper": 0.0005734294909416349
+   "lower": 0.0005663697230033904,
+   "median": 4.742943752728752,
+   "upper": 0.0005789309785546592
   },
   "T_p1_TESS_0": {
    "free": true,
-   "lower": 0.0020421013157374546,
-   "median": 1358.3561065200304,
-   "upper": 0.0018313202840545273
+   "lower": 0.0019229678293868346,
+   "median": 1358.3562185735557,
+   "upper": 0.0018308228113710356
   },
   "T_p1_TESS_1": {
    "free": true,
-   "lower": 0.0019662854319904,
-   "median": 1363.1000725647023,
-   "upper": 0.0019301337663364393
+   "lower": 0.0018715876226451655,
+   "median": 1363.1001601196099,
+   "upper": 0.001974251670844751
   },
   "T_p1_TESS_3": {
    "free": true,
-   "lower": 0.0017588543075817142,
-   "median": 1372.5833966211603,
-   "upper": 0.0018423771907691844
+   "lower": 0.0017280198944717995,
+   "median": 1372.5832691892367,
+   "upper": 0.0019165609071478684
   },
   "T_p1_TESS_4": {
    "free": true,
-   "lower": 0.001529522399778216,
-   "median": 1377.3293064423096,
-   "upper": 0.0016377399806515314
+   "lower": 0.001565961296819296,
+   "median": 1377.329315192963,
+   "upper": 0.0017158862654014229
+  },
+  "b_p1": {
+   "free": true,
+   "lower": 0.20833662521198743,
+   "median": 0.3298420860664341,
+   "upper": 0.23962646686998385
   },
   "mflux_TESS": {
    "free": true,
-   "lower": 5.7605339309144355e-05,
-   "median": -8.19909285419641e-05,
-   "upper": 5.5687122900876796e-05
+   "lower": 5.382175677905759e-05,
+   "median": -8.899567823383465e-05,
+   "upper": 5.4680884788643385e-05
+  },
+  "p_p1": {
+   "free": true,
+   "lower": 0.0037365072111069236,
+   "median": 0.1115597119548373,
+   "upper": 0.003814223727570634
   },
   "q1_TESS": {
    "free": true,
-   "lower": 0.19043059034752785,
-   "median": 0.26946529219391413,
-   "upper": 0.411386750308123
+   "lower": 0.1778022933603855,
+   "median": 0.25347940213006764,
+   "upper": 0.3631514366729998
   },
   "q2_TESS": {
    "free": true,
-   "lower": 0.2639565822770626,
-   "median": 0.3906754909699157,
-   "upper": 0.3502858403932021
-  },
-  "r1_p1": {
-   "free": true,
-   "lower": 0.1416536188407152,
-   "median": 0.5464494584046947,
-   "upper": 0.14882485388725974
-  },
-  "r2_p1": {
-   "free": true,
-   "lower": 0.004045688436427233,
-   "median": 0.11122108206339844,
-   "upper": 0.0036576667799527313
+   "lower": 0.250219446816348,
+   "median": 0.36082052235123935,
+   "upper": 0.358368719462883
   },
   "rho": {
    "free": true,
-   "lower": 1101.5608733061458,
-   "median": 3611.7421466701053,
-   "upper": 758.6746811737712
+   "lower": 1255.0863705253882,
+   "median": 3613.1168625371843,
+   "upper": 777.8807674918339
   },
   "sigma_w_TESS": {
    "free": true,
-   "lower": 3.6143828400620817,
-   "median": 3.936468625488998,
-   "upper": 48.80223735558312
+   "lower": 5.99912429457064,
+   "median": 6.3846546534150015,
+   "upper": 73.2617160790042
   },
   "t0_p1": {
    "free": false,
-   "lower": 0.0015351635770457506,
-   "median": 1358.3562248950086,
-   "upper": 0.0015168293862188875
+   "lower": 0.0015471712754333566,
+   "median": 1358.356357790153,
+   "upper": 0.0015590322550451674
   }
  },
  "platform": "Linux-5.14.0-741.22.1.el9_9.x86_64-x86_64-with-glibc2.34",
@@ -118,7 +118,7 @@
  "reference": "ref-2.2.10",
  "repeat": 2,
  "run": "R9b",
- "runtime_seconds": 1791.4,
+ "runtime_seconds": 1104.7,
  "seeded": false,
  "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
  "settings": {
@@ -129,5 +129,5 @@
   "sampler_kwargs": {},
   "seed": 2115
  },
- "started": "2026-12-05T02:40:49+00:00"
+ "started": "2026-12-11T16:41:36+00:00"
 }

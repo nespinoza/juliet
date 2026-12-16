@@ -51,6 +51,253 @@
   "rv/FEROS/components": "ValueError('could not broadcast input array from shape (238,) into shape (176,)')",
   "rv/HARPS/components": "ValueError('could not broadcast input array from shape (238,) into shape (47,)')"
  },
+ "modes": {
+  "P_p2 near 4.760": {
+   "nsamples": 8538,
+   "parameters": {
+    "GP_rho_HARPS_FEROS_CORALIE14_CORALIE07": {
+     "free": true,
+     "lower": 0.10607242734504077,
+     "median": 0.29330561995416204,
+     "upper": 0.17812642674295465
+    },
+    "GP_sigma_CORALIE07": {
+     "free": true,
+     "lower": 0.3818992781248385,
+     "median": 0.41537578193810487,
+     "upper": 3.5386148062454366
+    },
+    "GP_sigma_CORALIE14": {
+     "free": true,
+     "lower": 0.1014837188828038,
+     "median": 0.12315292879216617,
+     "upper": 0.7942849036459614
+    },
+    "GP_sigma_FEROS": {
+     "free": true,
+     "lower": 0.4277920569736735,
+     "median": 2.5414290895950944,
+     "upper": 0.5356746380909536
+    },
+    "GP_sigma_HARPS": {
+     "free": true,
+     "lower": 0.42608070129507736,
+     "median": 1.8300209605912727,
+     "upper": 0.4984881782489776
+    },
+    "K_p1": {
+     "free": true,
+     "lower": 0.4249185340802235,
+     "median": 5.309721157587466,
+     "upper": 0.41908457802093313
+    },
+    "K_p2": {
+     "free": true,
+     "lower": 0.5979187550739464,
+     "median": 7.101707671138394,
+     "upper": 0.593539961480035
+    },
+    "P_p1": {
+     "free": true,
+     "lower": 5.2707637003157615e-05,
+     "median": 1.0080252411962736,
+     "upper": 2.952594243099682e-05
+    },
+    "P_p2": {
+     "free": true,
+     "lower": 0.0005952464112484179,
+     "median": 4.7596823883243875,
+     "upper": 0.0007074179166099981
+    },
+    "mu_CORALIE07": {
+     "free": true,
+     "lower": 2.7420129299274265,
+     "median": 0.49971729607645443,
+     "upper": 2.8616371361426616
+    },
+    "mu_CORALIE14": {
+     "free": true,
+     "lower": 1.4744649618720373,
+     "median": -2.283158721376303,
+     "upper": 1.144384699180442
+    },
+    "mu_FEROS": {
+     "free": true,
+     "lower": 0.4494719314467943,
+     "median": 0.7405381851514079,
+     "upper": 0.4066036694126751
+    },
+    "mu_HARPS": {
+     "free": true,
+     "lower": 0.5580462409370028,
+     "median": 0.41390984554814736,
+     "upper": 0.5765363110229202
+    },
+    "sigma_w_CORALIE07": {
+     "free": true,
+     "lower": 2.838880125652589,
+     "median": 4.082749110338433,
+     "upper": 4.603378533270115
+    },
+    "sigma_w_CORALIE14": {
+     "free": true,
+     "lower": 0.25686222272699316,
+     "median": 0.2730709054764017,
+     "upper": 1.02169989780975
+    },
+    "sigma_w_FEROS": {
+     "free": true,
+     "lower": 0.2013485847911006,
+     "median": 0.2068768883496513,
+     "upper": 1.0534832371654634
+    },
+    "sigma_w_HARPS": {
+     "free": true,
+     "lower": 0.021542485125542396,
+     "median": 0.024718713425651344,
+     "upper": 0.25405641162460674
+    },
+    "t0_p1": {
+     "free": true,
+     "lower": 0.0009771110489964485,
+     "median": 2458325.538413566,
+     "upper": 0.0009534284472465515
+    },
+    "t0_p2": {
+     "free": true,
+     "lower": 0.03433652687817812,
+     "median": 2458329.9703348763,
+     "upper": 0.021475608926266432
+    }
+   },
+   "weight": 0.08064455191174248
+  },
+  "P_p2 near 4.785": {
+   "nsamples": 96412,
+   "parameters": {
+    "GP_rho_HARPS_FEROS_CORALIE14_CORALIE07": {
+     "free": true,
+     "lower": 0.07023400484121187,
+     "median": 0.22453414299196495,
+     "upper": 0.12376942993097917
+    },
+    "GP_sigma_CORALIE07": {
+     "free": true,
+     "lower": 0.37492102138262157,
+     "median": 0.40791135744485646,
+     "upper": 3.4138935762127502
+    },
+    "GP_sigma_CORALIE14": {
+     "free": true,
+     "lower": 0.134546681635188,
+     "median": 0.15872509155286313,
+     "upper": 0.7641710186932837
+    },
+    "GP_sigma_FEROS": {
+     "free": true,
+     "lower": 0.42407828795546587,
+     "median": 2.5847539872815215,
+     "upper": 0.44069939107892786
+    },
+    "GP_sigma_HARPS": {
+     "free": true,
+     "lower": 0.36233828825635195,
+     "median": 1.644797888659501,
+     "upper": 0.4322541646720881
+    },
+    "K_p1": {
+     "free": true,
+     "lower": 0.4082287064857226,
+     "median": 5.378023916954556,
+     "upper": 0.4066840790539983
+    },
+    "K_p2": {
+     "free": true,
+     "lower": 0.4892587996050741,
+     "median": 6.76489691009456,
+     "upper": 0.47906298862416463
+    },
+    "P_p1": {
+     "free": true,
+     "lower": 4.6775287567912827e-05,
+     "median": 1.0080182603277934,
+     "upper": 2.9018221726184734e-05
+    },
+    "P_p2": {
+     "free": true,
+     "lower": 0.0007363421186781238,
+     "median": 4.785221443385824,
+     "upper": 0.0011591897312968058
+    },
+    "mu_CORALIE07": {
+     "free": true,
+     "lower": 2.6686531988413975,
+     "median": -0.2837544829294387,
+     "upper": 2.601045048496289
+    },
+    "mu_CORALIE14": {
+     "free": true,
+     "lower": 1.3644379329225202,
+     "median": -2.844690622194207,
+     "upper": 1.3677455945350658
+    },
+    "mu_FEROS": {
+     "free": true,
+     "lower": 0.5010025596763086,
+     "median": 0.5660530769097534,
+     "upper": 0.477579571565542
+    },
+    "mu_HARPS": {
+     "free": true,
+     "lower": 0.543044222252675,
+     "median": 0.7671817387028881,
+     "upper": 0.5228471985198127
+    },
+    "sigma_w_CORALIE07": {
+     "free": true,
+     "lower": 2.3707854761589764,
+     "median": 3.186575924482971,
+     "upper": 4.509711657510941
+    },
+    "sigma_w_CORALIE14": {
+     "free": true,
+     "lower": 0.1977302452573657,
+     "median": 0.20987568225297007,
+     "upper": 1.0279529464146646
+    },
+    "sigma_w_FEROS": {
+     "free": true,
+     "lower": 0.04776020718209381,
+     "median": 0.051203258099420446,
+     "upper": 0.8078131535375708
+    },
+    "sigma_w_HARPS": {
+     "free": true,
+     "lower": 0.021023995330652086,
+     "median": 0.023780943173057078,
+     "upper": 0.28781451434684513
+    },
+    "t0_p1": {
+     "free": true,
+     "lower": 0.001088458113372326,
+     "median": 2458325.538536512,
+     "upper": 0.001098169945180416
+    },
+    "t0_p2": {
+     "free": true,
+     "lower": 0.06569332536309958,
+     "median": 2458329.606786141,
+     "upper": 0.06133121997117996
+    }
+   },
+   "weight": 0.9106468188000605
+  },
+  "elsewhere": {
+   "nsamples": 922,
+   "parameters": null,
+   "weight": 0.008708629288197068
+  }
+ },
  "nposterior": 105872,
  "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/R8b/run-0",
  "parameters": {

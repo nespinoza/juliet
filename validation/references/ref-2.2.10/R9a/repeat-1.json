@@ -15,75 +15,75 @@
   "ultranest": "4.5.0"
  },
  "description": "CHAT light curve with a linear regressor (linearmodels.rst)",
- "finished": "2026-12-05T02:43:14+00:00",
+ "finished": "2026-12-11T16:43:09+00:00",
  "fit_kwargs": {},
  "inputs": {
   "lcfilename": "a2462e1d56cae849315b415de095fed4603678e29a1581dc3b2616397d492ec7",
-  "priors": "34c13b4df7f9e23d1b0387fa0e6fd65019f9762ead888f1a0368a7dd3a8ea45a"
+  "priors": "ae70fb5d469f693e1c6a44891a9a5cea59cfc1146d10285dd0ab508787f6dae1"
  },
  "juliet": {
   "commit": null,
   "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
   "version": "2.2.10"
  },
- "lnZ": 1279.9113501809877,
- "lnZerr": 0.413674043689067,
- "nposterior": 16607,
+ "lnZ": 1279.0219508869254,
+ "lnZerr": 0.4267822288304937,
+ "nposterior": 17003,
  "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/R9a/run-1",
  "parameters": {
+  "b_p1": {
+   "free": true,
+   "lower": 0.24221945929806457,
+   "median": 0.3425846434411999,
+   "upper": 0.24491130757926227
+  },
   "mflux_CHAT": {
    "free": true,
-   "lower": 0.0009606859330190534,
-   "median": 0.0009719468732629016,
-   "upper": 0.0009933651960559002
+   "lower": 0.0009132830210563304,
+   "median": 0.000981415830496216,
+   "upper": 0.0009655464127092887
+  },
+  "p_p1": {
+   "free": true,
+   "lower": 0.003790016953721817,
+   "median": 0.09922582348218477,
+   "upper": 0.0035997626266561777
   },
   "q1_CHAT": {
    "free": true,
-   "lower": 0.23280407449531504,
-   "median": 0.3461872846576086,
-   "upper": 0.3848193759260392
+   "lower": 0.18569243208353728,
+   "median": 0.2762764029902023,
+   "upper": 0.3469309081149917
   },
   "q2_CHAT": {
    "free": true,
-   "lower": 0.21183848749841577,
-   "median": 0.31766430083532776,
-   "upper": 0.3485945283924096
-  },
-  "r1_p1": {
-   "free": true,
-   "lower": 0.13663759157584454,
-   "median": 0.5283442967004823,
-   "upper": 0.16622358767164236
-  },
-  "r2_p1": {
-   "free": true,
-   "lower": 0.0033643230338463725,
-   "median": 0.09807315619954535,
-   "upper": 0.0037745261180123085
+   "lower": 0.2337860167377907,
+   "median": 0.3411551299591475,
+   "upper": 0.38475290993312045
   },
   "rho": {
    "free": true,
-   "lower": 466.848305529855,
-   "median": 1632.6848046430514,
-   "upper": 271.7618423328354
+   "lower": 511.2155754190105,
+   "median": 1581.1896342317514,
+   "upper": 317.64684213546343
   },
   "sigma_w_CHAT": {
    "free": true,
-   "lower": 10.940518900991144,
-   "median": 11.38729688550924,
-   "upper": 279.2566421896026
+   "lower": 15.6754475802124,
+   "median": 16.19178855660908,
+   "upper": 294.1728427040771
   },
   "t0_p1": {
    "free": true,
-   "lower": 0.0009207059629261494,
-   "median": 2458460.000793258,
-   "upper": 0.0009927889332175255
+   "lower": 0.0009440830908715725,
+   "median": 2458460.000732322,
+   "upper": 0.0009324606508016586
   },
   "theta0_CHAT": {
    "free": true,
-   "lower": 0.000609405454056855,
-   "median": 0.01047470169710607,
-   "upper": 0.0006138090667064944
+   "lower": 0.000579707090565762,
+   "median": 0.010492342128571863,
+   "upper": 0.0005853639350590356
   }
  },
  "platform": "Linux-5.14.0-741.22.1.el9_9.x86_64-x86_64-with-glibc2.34",
@@ -92,7 +92,7 @@
  "reference": "ref-2.2.10",
  "repeat": 1,
  "run": "R9a",
- "runtime_seconds": 144.7,
+ "runtime_seconds": 92.4,
  "seeded": false,
  "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
  "settings": {
@@ -103,5 +103,5 @@
   "sampler_kwargs": {},
   "seed": 1114
  },
- "started": "2026-12-05T02:40:49+00:00"
+ "started": "2026-12-11T16:41:36+00:00"
 }

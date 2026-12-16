@@ -1,5 +1,5 @@
 {
- "bundle_bytes": 352484,
+ "bundle_bytes": 353369,
  "complete": true,
  "dataset": "R6a",
  "dependencies": {
@@ -18,19 +18,19 @@
  },
  "description": "HATS-46: TESS (transitfits.rst)",
  "files": {
-  "model.npz": 181087,
-  "plots/corner.png": 29087,
-  "plots/lc_TESS_time.png": 28465,
-  "plots/lc_phase_p1.png": 26013,
-  "posteriors.dat": 997,
+  "model.npz": 181057,
+  "plots/corner.png": 29343,
+  "plots/lc_TESS_time.png": 28343,
+  "plots/lc_phase_p1.png": 26582,
+  "posteriors.dat": 786,
   "priors.dat": 756,
-  "replay.npz": 18103,
-  "samples.npz": 67976
+  "replay.npz": 18598,
+  "samples.npz": 67904
  },
- "finished": "2026-12-05T02:50:02+00:00",
+ "finished": "2026-12-11T16:47:37+00:00",
  "fit_kwargs": {},
  "inputs": {
-  "priors": "6f428e466b22b7c5dfd8f0a1b0257c641e049d55f53e478602cf5570ce834979",
+  "priors": "3acb89bd29794b20de90067be0e1b22e4b6f3057b6c4b2ece538f60f7e3785b0",
   "t_lc": "e9e9d276ce34661ca5c54b06b7febf61c81118ee605835e3400732ed6c9aaef4",
   "y_lc": "12658ee7e2cd3fa505cec3ad66112e4be18280d09358c3c622bf36f71f049122",
   "yerr_lc": "51d163f1876cd28f5d2ae2a5e685d0b292c8d8d48dbca7efe8e026cf4f5d4385"
@@ -40,65 +40,65 @@
   "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
   "version": "2.2.10"
  },
- "lnZ": 64203.020300098724,
- "lnZerr": 0.3900387989278236,
+ "lnZ": 64203.30515533602,
+ "lnZerr": 0.3721627238613557,
  "model_errors": {},
- "nposterior": 14671,
+ "nposterior": 14698,
  "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/R6a/run-0",
  "parameters": {
   "P_p1": {
    "free": true,
-   "lower": 0.0005392243896151783,
-   "median": 4.742992398408056,
-   "upper": 0.0005601482565857907
+   "lower": 0.0005278729909603541,
+   "median": 4.743018062081248,
+   "upper": 0.0005977472085598734
+  },
+  "b_p1": {
+   "free": true,
+   "lower": 0.21062412615345988,
+   "median": 0.3072964567767838,
+   "upper": 0.2473527246903217
   },
   "mflux_TESS": {
    "free": true,
-   "lower": 5.712666627583696e-05,
-   "median": -8.621965599952474e-05,
-   "upper": 5.6290338329831e-05
+   "lower": 5.235398957237732e-05,
+   "median": -8.963630709326893e-05,
+   "upper": 5.494735076525377e-05
+  },
+  "p_p1": {
+   "free": true,
+   "lower": 0.003843585010722933,
+   "median": 0.11179084943595956,
+   "upper": 0.0032589499223688173
   },
   "q1_TESS": {
    "free": true,
-   "lower": 0.1688614950309573,
-   "median": 0.2435820183128754,
-   "upper": 0.3547595905753188
+   "lower": 0.163546511887492,
+   "median": 0.2330621118315763,
+   "upper": 0.35227608272298316
   },
   "q2_TESS": {
    "free": true,
-   "lower": 0.26502182341929226,
-   "median": 0.3691528748431219,
-   "upper": 0.3523067777062015
-  },
-  "r1_p1": {
-   "free": true,
-   "lower": 0.14653621185578325,
-   "median": 0.5430973031460625,
-   "upper": 0.15004263516283678
-  },
-  "r2_p1": {
-   "free": true,
-   "lower": 0.0038070973224090116,
-   "median": 0.11166232277523176,
-   "upper": 0.0034299791470151914
+   "lower": 0.25301650835864586,
+   "median": 0.35211928978852763,
+   "upper": 0.3649392979312745
   },
   "rho": {
    "free": true,
-   "lower": 1148.7125618254145,
-   "median": 3715.1299298061244,
-   "upper": 813.8804055572523
+   "lower": 1228.0285195143488,
+   "median": 3770.018005331466,
+   "upper": 749.9834887517118
   },
   "sigma_w_TESS": {
    "free": true,
-   "lower": 7.340506830000475,
-   "median": 7.745060132987321,
-   "upper": 85.41433651423868
+   "lower": 3.7460950545070215,
+   "median": 4.076498595707843,
+   "upper": 55.090799097208986
   },
   "t0_p1": {
    "free": true,
-   "lower": 0.0016083575883385492,
-   "median": 1358.3563996981989,
-   "upper": 0.0014506330708172754
+   "lower": 0.001638423040503767,
+   "median": 1358.3563520437697,
+   "upper": 0.001358529674462261
   }
  },
  "platform": "Linux-5.14.0-741.22.1.el9_9.x86_64-x86_64-with-glibc2.34",
@@ -107,7 +107,7 @@
  "reference": "ref-2.2.10",
  "repeat": 0,
  "run": "R6a",
- "runtime_seconds": 553.3,
+ "runtime_seconds": 360.8,
  "seeded": false,
  "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
  "settings": {
@@ -118,5 +118,5 @@
   "sampler_kwargs": {},
   "seed": 108
  },
- "started": "2026-12-05T02:40:49+00:00"
+ "started": "2026-12-11T16:41:36+00:00"
 }
