@@ -317,7 +317,7 @@ The fits run on the maintainer's server. What comes back must be small enough to
 | `samples.npz` | 1000 equally weighted posterior samples of every sampled parameter, in float64, with a `names` array | 100–300 kB |
 | `replay.npz` | 200 of those samples with the log-likelihood juliet gave each, and `evaluate()` output at the median | 50 kB |
 | `model.npz` | Per instrument: the median model and its 68% band at the data times and on a dense grid, the components (per planet, linear model, GP) and the residuals | 100–300 kB |
-| `plots/*.png` | Per instrument: data, model and residuals against time; the phase-folded view per planet; one corner plot of the physical parameters. 100 dpi. | 50–150 kB each |
+| `plots/*.png` | Per instrument: data, model and residuals against time; per planet, the phase-folded data with residuals (a transit zoomed to three durations, in hours from mid-transit, plus the whole phase when the light curve has an eclipse or a phase curve); one corner plot of the physical parameters. 100 dpi. | 50–150 kB each |
 
 - **Budget (decision D2):** 1 MB per fit, 15 MB per reference, and 100 MB for all references together. The collection script fails if a bundle exceeds the first two, and prints the running total of `validation/references/`.
 - **Write once.** A committed bundle is never regenerated in place: a rerun gets a new reference name. git keeps every version of a binary file, so rewriting bundles is what would make the repository grow.
