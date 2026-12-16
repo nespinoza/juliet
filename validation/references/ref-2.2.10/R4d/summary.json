@@ -1,0 +1,152 @@
+{
+ "bundle_bytes": 440634,
+ "complete": true,
+ "dataset": "R4d",
+ "dependencies": {
+  "astropy": "7.2.2",
+  "batman-package": "2.5.3",
+  "catwoman": "1.1.0",
+  "celerite": "0.4.3",
+  "dynesty": "2.1.5",
+  "emcee": "3.1.6",
+  "george": "0.4.4",
+  "matplotlib": "3.11.1",
+  "numpy": "2.2.6",
+  "pymultinest": "2.12",
+  "scipy": "1.17.1",
+  "ultranest": "4.5.0"
+ },
+ "description": "TOI-141: RVs, one planet and a linear trend (rvfits.rst)",
+ "files": {
+  "model.npz": 103059,
+  "plots/corner.png": 15921,
+  "plots/rv_CORALIE07_time.png": 44531,
+  "plots/rv_CORALIE14_time.png": 37789,
+  "plots/rv_FEROS_time.png": 43891,
+  "plots/rv_HARPS_time.png": 45325,
+  "plots/rv_phase_p1.png": 25124,
+  "posteriors.dat": 1004,
+  "priors.dat": 945,
+  "replay.npz": 24843,
+  "samples.npz": 98202
+ },
+ "finished": "2026-12-05T02:44:51+00:00",
+ "fit_kwargs": {},
+ "inputs": {
+  "priors": "d102d8facaa0f6a3bef14b59813fd654a059f2af3037805b42b50af26af70b4c",
+  "rvfilename": "a0e0e9d0d218ba971fed61bcabe01c3c368180c2528ed8c2824b6f72b5291506"
+ },
+ "juliet": {
+  "commit": null,
+  "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
+  "version": "2.2.10"
+ },
+ "lnZ": -811.5150795445911,
+ "lnZerr": 0.46669911822122,
+ "model_errors": {
+  "rv/CORALIE07/components": "ValueError('could not broadcast input array from shape (238,) into shape (7,)')",
+  "rv/CORALIE14/components": "ValueError('could not broadcast input array from shape (238,) into shape (8,)')",
+  "rv/FEROS/components": "ValueError('could not broadcast input array from shape (238,) into shape (176,)')",
+  "rv/HARPS/components": "ValueError('could not broadcast input array from shape (238,) into shape (47,)')"
+ },
+ "nposterior": 21805,
+ "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/R4d/run-0",
+ "parameters": {
+  "K_p1": {
+   "free": true,
+   "lower": 0.5303753396626956,
+   "median": 3.8892168004534113,
+   "upper": 0.5623873008868934
+  },
+  "P_p1": {
+   "free": true,
+   "lower": 6.278753219302047e-05,
+   "median": 1.0078418767511585,
+   "upper": 0.00014795942407808127
+  },
+  "mu_CORALIE07": {
+   "free": true,
+   "lower": 54.4274777312981,
+   "median": -21.28140004132453,
+   "upper": 62.982986489987184
+  },
+  "mu_CORALIE14": {
+   "free": true,
+   "lower": 55.14485892169853,
+   "median": -3.528791640190107,
+   "upper": 64.28926083818727
+  },
+  "mu_FEROS": {
+   "free": true,
+   "lower": 55.20194560917431,
+   "median": 0.2077802852416255,
+   "upper": 64.66687199209693
+  },
+  "mu_HARPS": {
+   "free": true,
+   "lower": 55.34769426995464,
+   "median": -0.3586111767325093,
+   "upper": 64.74076888715987
+  },
+  "rv_intercept": {
+   "free": true,
+   "lower": 64.64326131487746,
+   "median": -0.09159040823331566,
+   "upper": 55.34676153053718
+  },
+  "rv_slope": {
+   "free": true,
+   "lower": 0.002874548953926137,
+   "median": -0.006763044240770455,
+   "upper": 0.0028812783233235738
+  },
+  "sigma_w_CORALIE07": {
+   "free": true,
+   "lower": 2.9929044476235167,
+   "median": 6.394507865390163,
+   "upper": 3.8101714233078416
+  },
+  "sigma_w_CORALIE14": {
+   "free": true,
+   "lower": 0.16734103989741128,
+   "median": 0.17364939891026754,
+   "upper": 2.2592175314856062
+  },
+  "sigma_w_FEROS": {
+   "free": true,
+   "lower": 0.37919371673602775,
+   "median": 6.198504094998345,
+   "upper": 0.4099230243653942
+  },
+  "sigma_w_HARPS": {
+   "free": true,
+   "lower": 0.44322200143521595,
+   "median": 3.6027763842718414,
+   "upper": 0.5298723397256708
+  },
+  "t0_p1": {
+   "free": true,
+   "lower": 0.0011419090442359447,
+   "median": 2458325.5387121593,
+   "upper": 0.0010664435103535652
+  }
+ },
+ "platform": "Linux-5.14.0-741.22.1.el9_9.x86_64-x86_64-with-glibc2.34",
+ "python": "3.12.16",
+ "quick": false,
+ "reference": "ref-2.2.10",
+ "repeat": 0,
+ "run": "R4d",
+ "runtime_seconds": 241.7,
+ "seeded": false,
+ "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
+ "settings": {
+  "bundle": "full",
+  "n_live_points": 500,
+  "nthreads": null,
+  "sampler": "dynesty",
+  "sampler_kwargs": {},
+  "seed": 106
+ },
+ "started": "2026-12-05T02:40:49+00:00"
+}

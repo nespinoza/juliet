@@ -1,0 +1,144 @@
+{
+ "bundle_bytes": 192647,
+ "complete": true,
+ "dataset": "S5",
+ "dependencies": {
+  "astropy": "7.2.2",
+  "batman-package": "2.5.3",
+  "catwoman": "1.1.0",
+  "celerite": "0.4.3",
+  "dynesty": "2.1.5",
+  "emcee": "3.1.6",
+  "george": "0.4.4",
+  "matplotlib": "3.11.1",
+  "numpy": "2.2.6",
+  "pymultinest": "2.12",
+  "scipy": "1.17.1",
+  "ultranest": "4.5.0"
+ },
+ "description": "Synthetic: RVs from two instruments with a quadratic trend and a linear regressor",
+ "files": {
+  "model.npz": 4447,
+  "plots/corner.png": 15563,
+  "plots/rv_A_time.png": 18420,
+  "plots/rv_B_time.png": 16798,
+  "plots/rv_phase_p1.png": 22472,
+  "posteriors.dat": 929,
+  "priors.dat": 882,
+  "replay.npz": 21520,
+  "samples.npz": 91616
+ },
+ "finished": "2026-12-05T02:53:15+00:00",
+ "fit_kwargs": {},
+ "inputs": {
+  "priors": "77e08fc9880e1a60550fb9920a2f59fcb9beef77cad4e81378630562bf4ec180",
+  "rvfilename": "0ba242de0fa8f2e0d05ff381c72d07df17733eb229f9c30d10569d7d3f15b39b"
+ },
+ "juliet": {
+  "commit": null,
+  "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
+  "version": "2.2.10"
+ },
+ "lnZ": -219.866494146633,
+ "lnZerr": 0.39006559024605203,
+ "model_errors": {
+  "rv/A/components": "ValueError('could not broadcast input array from shape (75,) into shape (45,)')",
+  "rv/A/grid": "not evaluated: the model has a linear model, whose regressors are only known at the data times",
+  "rv/B/components": "ValueError('could not broadcast input array from shape (75,) into shape (30,)')",
+  "rv/B/grid": "not evaluated: the model has a linear model, whose regressors are only known at the data times"
+ },
+ "nposterior": 17685,
+ "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/S5/run-0",
+ "parameters": {
+  "K_p1": {
+   "free": true,
+   "lower": 0.47376316180474376,
+   "median": 12.37813144448124,
+   "upper": 0.48291265645536896
+  },
+  "P_p1": {
+   "free": true,
+   "lower": 0.0054537629679867194,
+   "median": 6.3066528201681855,
+   "upper": 0.0058234337408773484
+  },
+  "mu_A": {
+   "free": true,
+   "lower": 33.856570689901595,
+   "median": 5.241818317103707,
+   "upper": 30.848659760431104
+  },
+  "mu_B": {
+   "free": true,
+   "lower": 34.156947258137926,
+   "median": -1.281299359925633,
+   "upper": 30.72586757744091
+  },
+  "rv_intercept": {
+   "free": true,
+   "lower": 30.78273757675229,
+   "median": -3.2917706573737604,
+   "upper": 33.936170175670085
+  },
+  "rv_quad": {
+   "free": true,
+   "lower": 0.0007263810078795979,
+   "median": -0.0015480475147563871,
+   "upper": 0.0007441801195381542
+  },
+  "rv_slope": {
+   "free": true,
+   "lower": 0.061739141093623884,
+   "median": 0.06991112298131119,
+   "upper": 0.05904644537580617
+  },
+  "sigma_w_A": {
+   "free": true,
+   "lower": 0.46178901683904927,
+   "median": 2.082262817752561,
+   "upper": 0.4835885747146502
+  },
+  "sigma_w_B": {
+   "free": true,
+   "lower": 0.17006173015609205,
+   "median": 0.19525271109561573,
+   "upper": 0.9282808940603327
+  },
+  "t0_p1": {
+   "free": true,
+   "lower": 0.019522116519510746,
+   "median": 2458461.7075829264,
+   "upper": 0.01906710024923086
+  },
+  "theta0_A": {
+   "free": true,
+   "lower": 0.6453400139050145,
+   "median": 3.6909367070453314,
+   "upper": 0.6385929646196962
+  },
+  "theta0_B": {
+   "free": true,
+   "lower": 0.7183429566312043,
+   "median": -1.8172878779348665,
+   "upper": 0.7663187948208545
+  }
+ },
+ "platform": "Linux-5.14.0-741.22.1.el9_9.x86_64-x86_64-with-glibc2.34",
+ "python": "3.12.16",
+ "quick": false,
+ "reference": "ref-2.2.10",
+ "repeat": 0,
+ "run": "S5",
+ "runtime_seconds": 183.1,
+ "seeded": false,
+ "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
+ "settings": {
+  "bundle": "full",
+  "n_live_points": 500,
+  "nthreads": null,
+  "sampler": "dynesty",
+  "sampler_kwargs": {},
+  "seed": 122
+ },
+ "started": "2026-12-05T02:50:12+00:00"
+}
