@@ -24,18 +24,21 @@ ecc_p3                FIXED             0.0
 omega_p3              FIXED             90.0
 K_p3                  Uniform           0.,100.
 # Photometric priors for K2 photometry (including GP):
+# The GP (celerite exp x Matern) takes its parameters in the units of the code, not of the paper's file: GP_sigma is
+# the variance of the exponential term in relative flux (not an amplitude in ppm), GP_timescale is its rate c in
+# exp(-c*tau), in 1/days (not a timescale), and GP_rho is the Matern timescale in days.
 q1_K2                 Uniform           0.0,1.0
 q2_K2                 Uniform           0.0,1.0
 mdilution_K2          FIXED             1.0
-sigma_w_K2            Jeffreys          1.,1000
+sigma_w_K2            loguniform        1.,1000
 mflux_K2              Normal            0.0,0.1
-GP_sigma_K2           Jeffreys          0.1,1e4
-GP_timescale_K2       Jeffreys          0.02,1e5
-GP_rho_K2             Jeffreys          0.02,1e5
+GP_sigma_K2           loguniform        1e-10,1e-2
+GP_timescale_K2       loguniform        1e-3,50.
+GP_rho_K2             loguniform        0.02,1e5
 # RV priors:
 mu_HIRES              Normal            0.,10.
-sigma_w_rv_HIRES      Jeffreys          0.01,10.
+sigma_w_rv_HIRES      loguniform        0.01,10.
 mu_HARPS              Normal            0.,10.
-sigma_w_rv_HARPS      Jeffreys          0.01,10.
+sigma_w_rv_HARPS      loguniform        0.01,10.
 mu_PFS                Normal            0.,10.
-sigma_w_rv_PFS        Jeffreys          0.01,10.
+sigma_w_rv_PFS        loguniform        0.01,10.
