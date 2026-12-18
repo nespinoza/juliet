@@ -17,7 +17,8 @@ A bundle is validation/references/<reference>/<run>/, where a run is a dataset f
     model.npz       per instrument, keys '<lc or rv>/<instrument>/...': the median model, its 68% band and its components
                     at the data times (t), the residuals, and where juliet can evaluate one the model on a dense grid,
                     np.linspace(*grid/range). summary.json's model_errors says what juliet could not evaluate.
-    plots/*.png     data, model and residuals per instrument; phase-folded data per planet; a corner plot
+    plots/*.png     data, model and residuals per instrument; phase-folded data per planet (a transit zoomed in, in
+                    hours from mid-transit); a corner plot
 
 The runs with other samplers (R3@multinest and so on) have light bundles: summary.json, posteriors.dat, priors.dat and
 samples.npz only.
@@ -351,7 +352,8 @@ def binned(x, y, nbins=MAX_ERRORBARS):
 
 def draw_plots(folder, results, arrays, summary):
     """Per instrument: data, model and residuals against time. Per kind of data and planet: the phase-folded data of
-    every instrument, with the other components removed."""
+    every instrument, with the other components removed, and residuals: a transit zoomed in hours (lc_phase_pN.png),
+    with the whole phase too when the light curve has more than the transit (lc_phase_pN_full.png)."""
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -388,19 +390,61 @@ def draw_plots(folder, results, arrays, summary):
     ephemerides = planets(summary['parameters'])
     for (kind, number), rows in phased.items():
         period, t0 = ephemerides[number]
-        figure, axis = plt.subplots(figsize=(7, 4))
-        for index, (instrument, data, detrended, component) in enumerate(rows):
-            phase = ((data['t'] - t0) / period + 0.5) % 1. - 0.5
-            order = np.argsort(phase)
-            axis.plot(*binned(phase, detrended), '.', ms=3, color='C{}'.format(index), alpha=0.6, label=instrument)
-            axis.plot(phase[order], component[order], color='k', lw=0.8)
-        axis.set_xlabel('Phase')
-        axis.legend(fontsize=7, markerscale=3)
-        axis.set_title('{} {}: planet {}'.format(summary['dataset'], kind, number))
-        figure.tight_layout()
-        figure.savefig(folder / '{}_phase_{}.png'.format(kind, number), dpi=100)
-        plt.close(figure)
+        window, outside = transit_window(rows, period, t0) if kind == 'lc' else (None, True)
+        title = '{} {}: planet {}'.format(summary['dataset'], kind, number)
+        if window:
+            # The transit in hours from mid-transit, over three durations and unbinned: residuals of zero in transit
+            # mean that the rest of the model (a GP, say) took the transit's place.
+            phase_plot(plt, rows, period, t0, window, title, folder / '{}_phase_{}.png'.format(kind, number))
+        if outside or not window:
+            # The whole phase: RVs, and light curves with an eclipse or a phase curve.
+            phase_plot(plt, rows, period, t0, None, title, folder / '{}_phase_{}{}.png'.format(
+                kind, number, '_full' if window else ''))
     draw_corner(folder / 'corner.png', results, summary, plt)
+
+
+def transit_window(rows, period, t0):
+    """(half-width in hours of the transit's phase plot, whether the component also varies away from the transit).
+    The half-width is 1.5 times the transit's duration, read off the transit component; None when it has no dip."""
+    longest, outside = 0., False
+    for _, data, _, component in rows:
+        depth = np.max(component) - np.min(component)
+        if not depth > 0:
+            continue
+        hours = (((data['t'] - t0) / period + 0.5) % 1. - 0.5) * period * 24.
+        near = np.abs(hours) < 0.25 * period * 24.
+        inside = (component < np.max(component) - 0.01 * depth) & near
+        if inside.any():
+            longest = max(longest, 2. * np.max(np.abs(hours[inside])))
+        far = ~near
+        outside |= bool(far.any() and np.ptp(component[far]) > 0.01 * depth)
+    return (1.5 * longest, outside) if longest > 0 else (None, True)
+
+
+def phase_plot(plt, rows, period, t0, window, title, path):
+    """Phase-folded data with the other components removed, the planet's component, and the residuals below."""
+    figure, (top, bottom) = plt.subplots(2, 1, figsize=(7, 5), sharex=True, gridspec_kw={'height_ratios': [3, 1]})
+    for index, (instrument, data, detrended, component) in enumerate(rows):
+        if window:
+            x = (((data['t'] - t0) / period + 0.5) % 1. - 0.5) * period * 24.
+            keep = np.abs(x) <= window
+            x, detrended, component = x[keep], detrended[keep], component[keep]
+        else:
+            # From -0.25 to 0.75, so that an eclipse (at 0.5) is drawn in one piece:
+            x = ((data['t'] - t0) / period + 0.25) % 1. - 0.25
+        order = np.argsort(x)
+        color = 'C{}'.format(index)
+        draw = (lambda a, b: (a, b)) if window else binned
+        top.plot(*draw(x, detrended), '.', ms=3, color=color, alpha=0.6, label=instrument)
+        top.plot(x[order], component[order], color='k', lw=0.8)
+        bottom.plot(*draw(x, detrended - component), '.', ms=2, color=color, alpha=0.6)
+    bottom.axhline(0., color='k', lw=0.8)
+    bottom.set_xlabel('Hours from mid-transit' if window else 'Phase')
+    top.legend(fontsize=7, markerscale=3)
+    top.set_title(title)
+    figure.tight_layout()
+    figure.savefig(path, dpi=100)
+    plt.close(figure)
 
 
 def draw_corner(path, results, summary, plt):
