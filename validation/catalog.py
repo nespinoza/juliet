@@ -41,6 +41,7 @@ def tess(name, offset=0.):
 
 # ---------------------------------------------------------------- R1, R2: the paper (Espinoza et al. 2019)
 # The *_pb.dat prior files are the paper's with r1_pN and r2_pN replaced by b_pN and p_pN, uniform on [0, 1].
+# K2-32_priors_pb.dat also gives the GP priors in the units of juliet's code (see its README).
 # The Kepler long-cadence exposure time. The paper says that K2 integrations were accounted for, without giving these
 # two numbers, so this is an assumption:
 K2_LONG_CADENCE = {'lc_instrument_supersamp': ['K2'], 'lc_n_supersamp': [20], 'lc_exptime_supersamp': [0.020434]}
