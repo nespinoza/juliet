@@ -84,6 +84,9 @@ instead. `run_reference.py` doesn't, because it is in `validation/`; it prints t
   it prints (`make_bundle.py`), or delete its scratch folder.
 - juliet's own output (`posteriors.pkl` and the sampler's files) stays in `~/juliet-scratch/<reference>/<dataset>/run-<k>/`,
   with `log.txt` and `run.json`. `summary.json` records that path.
+- A dynesty fit writes a line of progress to its `log.txt` every five minutes (iteration, calls, log-evidence and the
+  remaining dlogz against the stopping value), so `tail -f` shows how far it is. The other samplers write there only
+  what juliet prints.
 
 **5. Commit the bundles on a branch of their own**, and open a pull request into the development branch, so that CI
 runs the replay, literature and sampler tests on them before they are merged:

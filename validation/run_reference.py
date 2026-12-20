@@ -80,6 +80,26 @@ def seeding(run_settings):
     return False, {}
 
 
+class Progress:
+    """dynesty's progress as one line every `every` seconds in log.txt, in place of its \\r line per iteration."""
+
+    def __init__(self, every=300.):
+        self.every, self.last = every, None
+
+    def __call__(self, results, niter, ncall, dlogz=None, stop_val=None, nbatch=None, add_live_it=None, **kwargs):
+        if self.last is not None and time.time() - self.last < self.every:
+            return
+        self.last = time.time()
+        logz, logzvar = getattr(results, 'logz', np.nan), getattr(results, 'logzvar', np.nan)
+        remaining = getattr(results, 'delta_logz', np.nan)
+        target = 'dlogz {:.4g} > {:g}'.format(remaining, dlogz) if dlogz is not None else \
+            'stop {:.3f}'.format(stop_val) if stop_val is not None else 'dlogz {:.4g}'.format(remaining)
+        print('{} iter {} ({}calls {}, eff {:.2f}%) logl {:.2f} logz {:.2f} +/- {:.2f} {}'.format(
+            now(), niter, 'batch {}, '.format(nbatch) if nbatch is not None else '', ncall,
+            getattr(results, 'eff', np.nan), getattr(results, 'loglstar', np.nan), logz,
+            np.sqrt(logzvar) if logzvar is not None and logzvar >= 0 else np.nan, target), flush=True)
+
+
 def check_reference(folder, env):
     """Creates reference.json, or refuses a reference made with another juliet."""
     path = Path(folder) / 'reference.json'
@@ -170,8 +190,8 @@ def fit(name, reference, repeat, scratch, references, quick):
 
     np.random.seed(run_settings['seed'])
     if 'dynesty' in run_settings['sampler']:
-        # (juliet hands leftover keywords to emcee's run_mcmc, which doesn't take this one)
-        extra['print_progress'] = False
+        # (juliet hands leftover keywords to emcee's run_mcmc, which doesn't take these)
+        extra.update(print_progress=True, print_func=Progress())
     # juliet is given the scratch folder as ./ (the datasets' paths are absolute): MultiNest cuts its file names at
     # 100 characters, and a long scratch path made two of its files the same one.
     with open(out_folder / 'log.txt', 'w') as log, contextlib.redirect_stdout(log), contextlib.redirect_stderr(log), \
