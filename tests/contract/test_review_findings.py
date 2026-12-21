@@ -246,8 +246,7 @@ def test_exponential_prior_in_a_dictionary_with_out_folder(out_folder):
 
 
 # ---------------------------------------------------------------- Found while writing step 0.3
-@xfail(KeyError, 'fit() ends by replacing its dictionary of current parameter values with the results, which have no '
-                 'fixed parameters, so loglike can\'t be called on the returned object: fit.py:2488.')
+# Fixed in 2.2.11: loglike keeps its own dictionary of current values (fit.current_values).
 def test_loglike_of_a_finished_fit_with_fixed_parameters(out_folder):
     params = transit_parameters()
     results = fit_without_sampling(params, out_folder, fixed=('ecc_p1', 'omega_p1'), **lc_data())

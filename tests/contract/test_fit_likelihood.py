@@ -11,7 +11,7 @@ import pytest
 from scipy import stats
 
 import juliet
-from contract.helpers import fit_without_sampling, free_vector, restore_parameters
+from contract.helpers import fit_without_sampling, free_vector
 from golden.configs import CONFIGS
 from golden.tolerances import CATWOMAN_LOGLIKE_REL, LOGLIKE_ABS, LOGLIKE_REL
 from support.build import rv_parameters, transit_parameters
@@ -30,7 +30,7 @@ WITH_LIKELIHOOD = [pytest.param(config, id=config.id,
 def ready_fit(config, out_folder, **kwargs):
     results = fit_without_sampling(config.params, out_folder, fixed=config.fixed, fit_kwargs=dict(config.model_kwargs),
                                    **dict(config.data(), **kwargs))
-    return restore_parameters(results)
+    return results
 
 
 @pytest.mark.parametrize('config', WITH_LIKELIHOOD)
@@ -51,15 +51,15 @@ def test_loglike_skips_fixed_parameters(out_folder):
     """The sampler's vector only has the free parameters, in the order of the priors."""
     params = transit_parameters()
     fixed = ('P_p1', 'ecc_p1', 'omega_p1', 'mdilution_A')
-    results = restore_parameters(fit_without_sampling(params, out_folder, fixed=fixed, **lc_data()))
+    results = fit_without_sampling(params, out_folder, fixed=fixed, **lc_data())
     assert results.paramnames == [name for name in params if name not in fixed]
-    everything_free = restore_parameters(fit_without_sampling(params, out_folder + 'free/', **lc_data()))
+    everything_free = fit_without_sampling(params, out_folder + 'free/', **lc_data())
     assert results.loglike(free_vector(results, params)) == everything_free.loglike(free_vector(everything_free, params))
 
 
 def test_loglike_refuses_eccentricities_above_the_limit(out_folder):
     params = dict(transit_parameters(), ecc_p1=0.5, omega_p1=40.)
-    results = restore_parameters(fit_without_sampling(params, out_folder, fit_kwargs={'ecclim': 0.3}, **lc_data()))
+    results = fit_without_sampling(params, out_folder, fit_kwargs={'ecclim': 0.3}, **lc_data())
     assert results.loglike(free_vector(results, params)) == REFUSED
     allowed = dict(params, ecc_p1=0.2)
     assert np.isfinite(results.loglike(free_vector(results, allowed)))
@@ -69,7 +69,7 @@ def test_loglike_refuses_eccentricities_above_the_limit(out_folder):
 @pytest.mark.parametrize('kind,parameters,data', [('lc', transit_parameters, lc_data), ('rv', rv_parameters, rv_data)])
 def test_loglike_refuses_periods_out_of_order(kind, parameters, data, out_folder):
     params = parameters(planets=(1, 2))
-    results = restore_parameters(fit_without_sampling(params, out_folder, **data()))
+    results = fit_without_sampling(params, out_folder, **data())
     assert results.loglike(free_vector(results, params)) > REFUSED
     swapped = dict(params, P_p1=params['P_p2'], P_p2=params['P_p1'])
     assert results.loglike(free_vector(results, swapped)) == REFUSED
@@ -77,7 +77,7 @@ def test_loglike_refuses_periods_out_of_order(kind, parameters, data, out_folder
 
 def test_loglike_is_minus_1e101_for_a_nan(out_folder):
     params = transit_parameters()
-    results = restore_parameters(fit_without_sampling(params, out_folder, **lc_data()))
+    results = fit_without_sampling(params, out_folder, **lc_data())
     assert results.loglike(free_vector(results, dict(params, mflux_A=np.nan))) == REFUSED
 
 
@@ -105,7 +105,7 @@ CUBE = np.linspace(0.07, 0.93, len(FREE))
 def prior_fit(out_folder, sampler):
     priors = {name: {'distribution': prior[0], 'hyperparameters': prior[1]} for name, prior in PRIORS.items()}
     values = dict(VALUES, ecc_p1=0., omega_p1=90., q2_A=0.35, mdilution_A=1.)
-    return restore_parameters(fit_without_sampling(values, out_folder, priors=priors, sampler=sampler, **lc_data()))
+    return fit_without_sampling(values, out_folder, priors=priors, sampler=sampler, **lc_data())
 
 
 def test_prior_transform_maps_the_unit_cube_through_each_prior(out_folder):
@@ -148,11 +148,11 @@ def test_every_sampler_gets_the_same_likelihood(sampler, out_folder):
 def test_joint_loglike_is_the_sum_of_the_datasets(out_folder):
     lc_params, rv_params = transit_parameters(('A',)), rv_parameters(('R',))
     joint_params = dict(rv_params, **lc_params)
-    photometry = restore_parameters(fit_without_sampling(lc_params, out_folder + 'lc/', **lc_data(('A',))))
-    velocities = restore_parameters(fit_without_sampling(dict(rv_params, P_p1=1.7, t0_p1=2458460.5),
-                                                         out_folder + 'rv/', **rv_data(('R',))))
-    joint = restore_parameters(fit_without_sampling(joint_params, out_folder + 'joint/',
-                                                    **dict(lc_data(('A',)), **rv_data(('R',)))))
+    photometry = fit_without_sampling(lc_params, out_folder + 'lc/', **lc_data(('A',)))
+    velocities = fit_without_sampling(dict(rv_params, P_p1=1.7, t0_p1=2458460.5),
+                                                         out_folder + 'rv/', **rv_data(('R',)))
+    joint = fit_without_sampling(joint_params, out_folder + 'joint/',
+                                                    **dict(lc_data(('A',)), **rv_data(('R',))))
     total = (photometry.loglike(free_vector(photometry, joint_params)) +
              velocities.loglike(free_vector(velocities, joint_params)))
     assert joint.loglike(free_vector(joint, joint_params)) == pytest.approx(total, rel=1e-13)

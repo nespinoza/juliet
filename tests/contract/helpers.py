@@ -76,14 +76,3 @@ def fit_without_sampling(params, out_folder, fixed=(), priors=None, sampler='dyn
 
 def free_vector(results, params):
     return np.array([params[name] for name in results.paramnames], dtype=float)
-
-
-def restore_parameters(results):
-    """
-    fit() ends by replacing its dictionary of current parameter values with the results, which drops the fixed
-    parameters, so loglike raises KeyError on the object fit() returns (see test_known_bugs.py). This puts them back.
-    """
-    priors = results.data.priors
-    results.posteriors = {name: priors[name]['hyperparameters'] if priors[name]['distribution'] == 'fixed' else 0.
-                          for name in results.model_parameters}
-    return results

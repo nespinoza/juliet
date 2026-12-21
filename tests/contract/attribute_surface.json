@@ -74,6 +74,7 @@
  },
  "fit attributes": {
   "Ar": "number",
+  "current_values": "dict",
   "data": "load",
   "dynamic": "bool",
   "dynesty_bound": "str",

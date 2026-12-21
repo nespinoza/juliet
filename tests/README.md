@@ -79,9 +79,8 @@ The celerite difference appears on some Linux runners and not others with the sa
 
 ## Fits without a sampler
 
-Most contract tests need a finished fit but not a sampler. `contract/helpers.py` has `fit_without_sampling`, which writes a results file as juliet does and lets `fit()` read it. Two things to know:
+Most contract tests need a finished fit but not a sampler. `contract/helpers.py` has `fit_without_sampling`, which writes a results file as juliet does and lets `fit()` read it. One thing to know:
 
-- `fit()` ends by replacing its dictionary of current parameter values with the results, so `loglike` fails on the object it returns when a parameter is fixed (a strict xfail in `test_review_findings.py`). `restore_parameters` undoes that for tests that call `loglike`.
 - A test that leaves result files in its working directory fails, because a fit without `out_folder` reads whatever results it finds there. Always pass `out_folder`. The few tests that check this behaviour are marked `writes_to_cwd`.
 
 ## Saving and reloading a dataset

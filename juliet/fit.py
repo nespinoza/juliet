@@ -1667,30 +1667,30 @@ class fit(object):
         pcounter = 0
         for pname in self.model_parameters:
             if self.data.priors[pname]['distribution'].lower() != 'fixed':
-                self.posteriors[pname] = cube[pcounter]
+                self.current_values[pname] = cube[pcounter]
                 pcounter += 1
         # Initialize log-likelihood:
         log_likelihood = 0.0
 
         # Evaluate photometric model first:
         if self.data.t_lc is not None:
-            self.lc.generate(self.posteriors)
+            self.lc.generate(self.current_values)
             if self.lc.modelOK:
-                log_likelihood += self.lc.get_log_likelihood(self.posteriors)
+                log_likelihood += self.lc.get_log_likelihood(self.current_values)
             else:
                 return -1e101
         # Now RV model:
         if self.data.t_rv is not None:
-            self.rv.generate(self.posteriors)
+            self.rv.generate(self.current_values)
             if self.rv.modelOK:
-                log_likelihood += self.rv.get_log_likelihood(self.posteriors)
+                log_likelihood += self.rv.get_log_likelihood(self.current_values)
             else:
                 return -1e101
 
         # Evaluate any extra likelihoods:
         if self.extra_loglikelihood_boolean:
 
-            log_likelihood += self.extra_loglikelihood['loglikelihood'](self.posteriors)
+            log_likelihood += self.extra_loglikelihood['loglikelihood'](self.current_values)
 
         # This is an extra check if the log-likelihood is non-nan
         # (I found that fitting kelp inhomogeneous light curve often produces Nan likelihoods, 
@@ -1859,22 +1859,23 @@ class fit(object):
             self.sampler = 'multinest'
             self.sampler_prefix = ''
 
-        # Generate a posteriors self that will save the current values of each of the parameters. Initialization value is unimportant for nested samplers;
-        # if MCMC, this saves the initial parameter values:
-        self.posteriors = {}
+        # The current value of every parameter, fixed ones included, which loglike fills from the sampler's vector. Kept
+        # apart from self.posteriors, which fit() replaces with the results at the end. The initial value is unimportant
+        # for nested samplers; for MCMC samplers, it is the starting point:
+        self.current_values = {}
         self.model_parameters = list(self.data.priors.keys())
         self.paramnames = []
         for pname in self.model_parameters:
 
             if self.data.priors[pname]['distribution'] == 'fixed':
-                self.posteriors[pname] = self.data.priors[pname][
+                self.current_values[pname] = self.data.priors[pname][
                     'hyperparameters']
 
             else:
                 if self.sampler in mcmc_samplers:
-                    self.posteriors[pname] = self.data.starting_point[pname]
+                    self.current_values[pname] = self.data.starting_point[pname]
                 else:
-                    self.posteriors[
+                    self.current_values[
                         pname] = 0.  #self.data.priors[pname]['cvalue']
                 self.paramnames.append(pname)
         # For each of the variables in the prior that is not fixed, define an internal dictionary that will save the
@@ -2195,7 +2196,7 @@ class fit(object):
                     if self.data.priors[pname]['distribution'] != 'fixed':
 
                         initial_position = np.append(initial_position,
-                                                     self.posteriors[pname])
+                                                     self.current_values[pname])
 
                 # Perturb initial position for each of the walkers:
                 pos = initial_position + self.emcee_factor * np.random.randn(
@@ -2243,7 +2244,7 @@ class fit(object):
                 initial_position = np.array([])
                 for pname in self.model_parameters:
                     if self.data.priors[pname]['distribution'] != 'fixed':
-                        initial_position = np.append(initial_position, self.posteriors[pname])
+                        initial_position = np.append(initial_position, self.current_values[pname])
 
                 # Perturb initial position for each of the walkers:
                 pos = initial_position + self.emcee_factor * np.random.randn(self.nwalkers, len(initial_position))
@@ -2291,7 +2292,7 @@ class fit(object):
             pcounter = 0
             for pname in self.model_parameters:
                 if data.priors[pname]['distribution'] != 'fixed':
-                    self.posteriors[pname] = np.median(
+                    self.current_values[pname] = np.median(
                         posterior_samples[:, pcounter])
                     out['posterior_samples'][
                         pname] = posterior_samples[:, pcounter]
@@ -2466,9 +2467,9 @@ class fit(object):
                 for pname in out_temp.keys():
                     out['posterior_samples'][pname] = out_temp[pname]
                 # Extract parameters:
-                for pname in self.posteriors.keys():
+                for pname in self.current_values.keys():
                     if data.priors[pname]['distribution'] != 'fixed':
-                        self.posteriors[pname] = np.median(
+                        self.current_values[pname] = np.median(
                             out['posterior_samples'][pname])
                 posterior_samples = out['posterior_samples']['unnamed']
                 if 'pu' in out.keys():

@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 import juliet
-from contract.helpers import restore_parameters, write_results
+from contract.helpers import write_results
 from golden.tolerances import ARRAY_ABS_OF_LARGEST, ARRAY_REL, CATWOMAN_ARRAY_REL, CATWOMAN_LOGLIKE_REL, LOGLIKE_ABS, \
     LOGLIKE_REL
 from scientific.bundles import changed_by_fix
@@ -72,7 +72,7 @@ def fit_from_samples(name, names, values, out_folder):
     write_results(out_folder, samples, 'dynesty', **{key: fit_kwargs[key] for key in ('pl', 'pu', 'ta')
                                                       if key in fit_kwargs})
     dataset = quietly(juliet.load, out_folder=out_folder, **load_kwargs)
-    return restore_parameters(quietly(dataset.fit, sampler='dynesty', **fit_kwargs))
+    return quietly(dataset.fit, sampler='dynesty', **fit_kwargs)
 
 
 def expect_the_fix_to_change(reference, name, computed, expected, rtol, atol, what='log-likelihoods'):
