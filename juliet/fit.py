@@ -4592,8 +4592,8 @@ class model(object):
                 return self.dictionary['global_model'][
                     'noise_model'].GP.log_likelihood(residuals)
             else:
-                self.gaussian_log_likelihood(residuals,
-                                             self.model['global_variances'])
+                return self.gaussian_log_likelihood(residuals,
+                                                    self.model['global_variances'])
         else:
             log_like = 0.0
 

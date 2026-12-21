@@ -163,7 +163,7 @@ def test_components_for_an_instrument_without_a_transit():
     assert median.shape == data['t_lc']['B'].shape
 
 
-@xfail(TypeError, 'A global model with no GP has no return in get_log_likelihood, so it returns None: fit.py:4592.')
+# Fixed in 2.2.11: get_log_likelihood returned None for a global model without a GP.
 def test_global_model_without_gp_has_a_likelihood():
     params = dict(transit_parameters(('A', 'B')), theta0_lc=0.)
     _, model = build(params, 'lc', **lc_data(('A', 'B')))

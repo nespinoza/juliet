@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - An eclipse evaluated twice in a row with the same `t_secondary` was placed from `t0` instead (batman finds the time of conjunction only when `t_secondary` changes), so the stored log-likelihoods of repeated posterior samples, and models evaluated over the samples, were wrong for eclipse fits.
 - A fit with TTVs in the `T` parametrization (`T_pN_instrument_n`) for some planets, and the `dt` parametrization or no TTVs for others, raised a `KeyError`.
+- A model whose priors make it global (any parameter name with `_lc` or `_rv` as its instrument, such as `theta0_lc`) and that has no GP had no log-likelihood: `get_log_likelihood` returned `None`, so fits with such a model raised a `TypeError`.
 ### Changed results
 These fixes change the results of valid fits.
 - **Exp-sine-squared kernel (`ExpSineSquaredSEKernel`):** `GP_Gamma` is now the coefficient in `exp(-Gamma sin^2(pi tau/Prot))`, as documented. This reverts the change made in 2.2.6: the `gamma` parameter of `george`'s `ExpSine2Kernel` is not a logarithm in its parameter vector, unlike the other `george` parameters, so that change made the coefficient `ln(Gamma)`. **Who is affected:** fits with this kernel using versions 2.2.6 to 2.2.10. In those fits, a value `G` of `GP_Gamma` meant a coefficient of `ln(G)`, and any value below 1 meant a negative coefficient, which doesn't give a valid covariance in general. Priors written for those versions should be revisited. Versions up to 2.2.5 used the correct form.
