@@ -11,7 +11,6 @@ import juliet
 
 pytestmark = pytest.mark.contract
 
-ALIASED = 'load keeps user dictionaries by reference, and a failed global evaluate leaves them changed'
 
 
 def assert_same(a, b, path=''):
@@ -91,7 +90,7 @@ def test_evaluate_at_times_leaves_inputs_unmodified(kind, mode):
 @pytest.mark.parametrize('kind,mode', [
     ('rv', 'instrument'),
     ('lc', 'instrument'),
-    pytest.param('rv', 'global', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=ALIASED)),
+    ('rv', 'global'),
     ('lc', 'global'),
 ])
 def test_failed_evaluate_leaves_inputs_unmodified(kind, mode):
@@ -106,14 +105,14 @@ def test_failed_evaluate_leaves_inputs_unmodified(kind, mode):
     assert_same(data, original)
 
 
-NOT_RESTORED = 'evaluate with t= changes the model and restores only part of it'
-FAILED_STATE = 'A failed evaluate leaves the model changed, e.g. inames narrowed to one instrument'
+# Fixed in 2.2.11 (step 1.5): evaluate restores the model's configuration however it ends, so a t= call or a failed call
+# no longer leaves noise_model.X, inames, times or indexes changed, nor (for a failed global call) the user's dictionaries.
 
 
 @pytest.mark.parametrize('kind,mode', [
-    pytest.param('rv', 'instrument', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=NOT_RESTORED)),
+    ('rv', 'instrument'),
     ('rv', 'global'),
-    pytest.param('lc', 'instrument', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=NOT_RESTORED)),
+    ('lc', 'instrument'),
 ])
 def test_evaluate_at_times_restores_the_model(kind, mode):
     model, _, data = gp_model(kind, mode)
@@ -123,10 +122,10 @@ def test_evaluate_at_times_restores_the_model(kind, mode):
 
 
 @pytest.mark.parametrize('kind,mode', [
-    pytest.param('rv', 'instrument', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=FAILED_STATE)),
-    pytest.param('rv', 'global', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=FAILED_STATE)),
-    pytest.param('lc', 'instrument', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=FAILED_STATE)),
-    pytest.param('lc', 'global', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=FAILED_STATE)),
+    ('rv', 'instrument'),
+    ('rv', 'global'),
+    ('lc', 'instrument'),
+    ('lc', 'global'),
 ])
 def test_failed_evaluate_restores_the_model(kind, mode):
     model, _, data = gp_model(kind, mode)

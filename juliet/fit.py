@@ -2752,8 +2752,13 @@ class model(object):
         :param t: (optional, numpy array)
         Array with the times at which the model wants to be evaluated.
 
-        :param GPRegressors: (optional, numpy array)
-        Array containing the GP Regressors onto which to evaluate the models. Dimensions must be consistent with input `t`. If model is global, this needs to be a dictionary.
+        :param GPRegressors: (optional, numpy array or dictionary)
+        Array containing the GP Regressors onto which to evaluate the models. Dimensions must be consistent with input `t`. It can also be a dictionary:
+        ``{'lc': array}`` (or ``'rv'``) for a global GP, ``{instrument: array}`` for an instrument's GP.
+
+        .. versionchanged:: 2.2.11
+            In juliet < 2.2.11, only an array worked, although this docstring asked for a dictionary for global models. From 2.2.11,
+            both work.
 
         :param LMRegressors: (optional, numpy array or dictionary)
         If the model is not global, this is an array containing the Linear Regressors onto which to evaluate the model for the input instrument.
@@ -2771,9 +2776,93 @@ class model(object):
         :param evaluate_transit: (optional, boolean)
         If True, the function evaluates only the transit model and not the Gaussian Process or Linear Model components.
 
+        .. versionchanged:: 2.2.11
+            In juliet < 2.2.11, ``evaluate`` could fail or leave the model changed in several cases: on a global GP before any call with ``t``;
+            after a call with ``t`` on an instrument's GP (the next call used the input regressors); with ``t`` on a global photometric GP;
+            with no instrument on a global photometric model; with ``return_components`` on RVs or global photometry; and after any call
+            that failed. Single parameter values (not arrays) silently ignored ``t``. From 2.2.11, all of these work, single values are
+            evaluated as one sample (so ``t``, ``return_err`` and ``return_components`` apply), every call leaves the model as it found it,
+            and ``t`` without an instrument raises a ``ValueError`` (each instrument of a global model has its own deterministic model).
+            For a global model, ``evaluate(instrument)`` still returns every instrument's points, stacked.
+
         :returns: By default, the function returns the median model as evaluated with the posterior samples. Depending on the options chosen by the user, this can return up to 5 elements (in that order): `model_samples`, `median_model`, `upper_CI`, `lower_CI` and `components`. The first is an array with all the model samples as evaluated from the posterior. The second is the median model. The third and fourth are the uppper and lower Credibility Intervals, and the latter is a dictionary with the model components.
 
         """
+        # Evaluating changes the model's configuration (its instruments, times, regressors and model-generating objects)
+        # on the way. Save it and put it back however the evaluation ends, so that a call, failed or not, leaves the model
+        # as it was for the next call and for the likelihood. What the evaluation stores in self.model for the user
+        # (deterministic, GP and so on) is kept.
+        state = self._evaluation_state()
+        try:
+            return self._evaluate_model(instrument=instrument, parameter_values=parameter_values,
+                                        all_samples=all_samples, nsamples=nsamples, return_samples=return_samples,
+                                        t=t, GPregressors=GPregressors, LMregressors=LMregressors,
+                                        return_err=return_err, alpha=alpha, return_components=return_components,
+                                        evaluate_transit=evaluate_transit)
+        finally:
+            self._restore_evaluation_state(state)
+
+    def _evaluation_state(self):
+        """What evaluate_model may change in the model's configuration, to be put back by _restore_evaluation_state.
+        Dictionaries are copied one level deep: evaluate_model replaces their entries, it doesn't modify them."""
+        noise_models = {}
+        for key, options in self.dictionary.items():
+            if isinstance(options, dict) and 'GPDetrend' in options:
+                noise_models[key] = (options['GPDetrend'],
+                                     options['noise_model'].X if 'noise_model' in options else None)
+        generators = {}
+        for name in self.inames:
+            if isinstance(self.model.get(name), dict):
+                generators[name] = {key: self.model[name][key] for key in ('params', 'm', 'ones')
+                                    if key in self.model[name]}
+        return {'inames': list(self.inames), 'times': dict(self.times), 't': self.t,
+                'instrument_indexes': dict(self.instrument_indexes),
+                'ndatapoints_per_instrument': dict(self.ndatapoints_per_instrument),
+                'lm_arguments': dict(self.lm_arguments) if self.lm_arguments is not None else None,
+                'lm_boolean': dict(self.lm_boolean), 'log_like_calc': self.log_like_calc,
+                'noise_models': noise_models, 'generators': generators,
+                'global': self.model['global'] if 'global' in self.model else None}
+
+    def _restore_evaluation_state(self, state):
+        self.inames = state['inames']
+        self.t = state['t']
+        # In place: some of these dictionaries are shared with the load object.
+        for name in ('times', 'instrument_indexes', 'ndatapoints_per_instrument', 'lm_arguments', 'lm_boolean'):
+            current = getattr(self, name)
+            if state[name] is None or current is None:
+                setattr(self, name, state[name])
+                continue
+            current.clear()
+            current.update(state[name])
+        self.log_like_calc = state['log_like_calc']
+        for key, (gp_detrend, X) in state['noise_models'].items():
+            self.dictionary[key]['GPDetrend'] = gp_detrend
+            if X is not None:
+                self.dictionary[key]['noise_model'].X = X
+        for name, generators in state['generators'].items():
+            self.model[name].update(generators)
+        if state['global'] is not None:
+            self.model['global'] = state['global']
+
+    def _evaluate_model(self, instrument = None, parameter_values = None,
+                        all_samples = False, nsamples = 1000, return_samples = False, t = None, GPregressors = None, LMregressors = None,
+                        return_err = False, alpha = 0.68, return_components = False, evaluate_transit = False):
+        # The body of evaluate_model (see its docstring), which restores what this changes.
+
+        # GPregressors may be given as a dictionary, as the docstring describes for global models: {'lc' or 'rv': array}
+        # for a global GP, {instrument: array} for an instrument's GP. (Before 2.2.11, only an array worked.)
+        if isinstance(GPregressors, dict):
+            key = self.modeltype if self.global_model else instrument
+            if key not in GPregressors:
+                raise ValueError('GPregressors is a dictionary without the key {!r}, which this model needs.'.format(key))
+            GPregressors = GPregressors[key]
+        # Parameter values given as single numbers are one sample of the posterior. Evaluated as such, they go through the
+        # same path as samples do, which handles t, return_err and return_components. (Before 2.2.11, single values
+        # silently ignored t.)
+        if parameter_values is not None and len(parameter_values) > 0:
+            first = next(iter(parameter_values.values()))
+            if not isinstance(first, np.ndarray):
+                parameter_values = {name: np.atleast_1d(np.asarray(value, dtype=float)) for name, value in parameter_values.items()}
         if evaluate_transit:
             if self.modeltype != 'lc':
                 raise Exception(
@@ -2796,30 +2885,36 @@ class model(object):
                 raise Exception(
                     "Input error: an instrument has to be defined for non-global models in order to evaluate the model."
                 )
+            if t is not None:
+                raise ValueError('Give an instrument to evaluate a global model at new times (t): each instrument has '
+                                 'its own deterministic model (offsets, dilution, limb darkening), so the model at new '
+                                 'times is only defined for one of them.')
 
         if self.modeltype == 'lc':
 
-            nresampling = self.dictionary[instrument].get('nresampling')
-            etresampling = self.dictionary[instrument].get('exptimeresampling')
+            # (Every instrument of a global model when no instrument is given: before 2.2.11, this read dictionary[None].)
+            for instrument_name in (self.inames if instrument is None else [instrument]):
+                nresampling = self.dictionary[instrument_name].get('nresampling')
+                etresampling = self.dictionary[instrument_name].get('exptimeresampling')
 
-            if not self.dictionary[instrument]['TransitFitCatwoman']:
+                if not self.dictionary[instrument_name]['TransitFitCatwoman']:
 
-                if self.dictionary[instrument]['TransitFit']:
+                    if self.dictionary[instrument_name]['TransitFit']:
                 
-                    self.model[instrument]['params'], [self.model[instrument]['m'],_] = init_batman(self.times[instrument], self.dictionary[instrument]['ldlaw'],
-                                                                                                    nresampling=nresampling, etresampling=etresampling)
-                elif self.dictionary[instrument]['EclipseFit']:
+                        self.model[instrument_name]['params'], [self.model[instrument_name]['m'],_] = init_batman(self.times[instrument_name], self.dictionary[instrument_name]['ldlaw'],
+                                                                                                        nresampling=nresampling, etresampling=etresampling)
+                    elif self.dictionary[instrument_name]['EclipseFit']:
                 
-                    self.model[instrument]['params'], [_,self.model[instrument]['m']] = init_batman(self.times[instrument], self.dictionary[instrument]['ldlaw'],
-                                                                                                    nresampling=nresampling, etresampling=etresampling)
+                        self.model[instrument_name]['params'], [_,self.model[instrument_name]['m']] = init_batman(self.times[instrument_name], self.dictionary[instrument_name]['ldlaw'],
+                                                                                                        nresampling=nresampling, etresampling=etresampling)
                     
-                elif self.dictionary[instrument]['TranEclFit']:
+                    elif self.dictionary[instrument_name]['TranEclFit']:
                 
-                    self.model[instrument]['params'], self.model[instrument]['m'] = init_batman(self.times[instrument], self.dictionary[instrument]['ldlaw'],
+                        self.model[instrument_name]['params'], self.model[instrument_name]['m'] = init_batman(self.times[instrument_name], self.dictionary[instrument_name]['ldlaw'],
+                                                                                                        nresampling=nresampling, etresampling=etresampling)
+                else:
+                    self.model[instrument_name]['params'], self.model[instrument_name]['m'] = init_catwoman(self.times[instrument_name], self.dictionary[instrument_name]['ldlaw'],
                                                                                                     nresampling=nresampling, etresampling=etresampling)
-            else:
-                self.model[instrument]['params'], self.model[instrument]['m'] = init_catwoman(self.times[instrument], self.dictionary[instrument]['ldlaw'],
-                                                                                                nresampling=nresampling, etresampling=etresampling)
 
 
         # Save the original inames in the case of non-global models, and set self.inames to the input model. This is because if the model
@@ -2877,6 +2972,9 @@ class model(object):
                     nt = len(t)
                     # And modify the length of the output samples, which will now be a matrix with dimensions (number of samples, input times):
                     output_model_samples = np.zeros([nsamples, nt])
+                    # Every instrument is evaluated at all the input times (photometry and RVs alike):
+                    dummy_indexes = np.arange(nt)
+                    original_instrument_indexes = copy.deepcopy(self.instrument_indexes)
                     if self.global_model:
                         # If model is global, it means there is an underlying global noise model, so we have to evaluate the model in *all* the instruments
                         # because the GP component is only extractable once we have the full residuals. Because of this, we generate dictionaries that save
@@ -2903,14 +3001,15 @@ class model(object):
                             # If global model, then iterate through all the instruments of the fit. If the TransitFit or TransitFitCatwoman is true,
                             # then generate the model-generating objects for those instruments using both the input times and the model-fit times. Save
                             # those in dictionaries:
+                            # (One dictionary for all instruments: these were reset for each instrument before 2.2.11.)
+                            supersample_params, supersample_m = {}, {}
+                            sample_params, sample_m = {}, {}
                             for ginstrument in instruments:
 
                                 if self.dictionary[ginstrument]['TransitFit'] or self.dictionary[ginstrument]['TransitFitCatwoman'] or self.dictionary[ginstrument]['EclipseFit'] or self.dictionary[ginstrument]['TranEclFit']:
     
                                     nresampling = self.dictionary[ginstrument].get('nresampling')
                                     etresampling = self.dictionary[ginstrument].get('exptimeresampling')
-                                    supersample_params, supersample_m = {}, {}
-                                    sample_params, sample_m = {}, {}
             
                                     if not self.dictionary[ginstrument]['TransitFitCatwoman']:
                 
@@ -3003,27 +3102,24 @@ class model(object):
                 if return_components:
                     for i in self.numbering:
                         if self.global_model and self.modeltype == 'lc':
+                            # Each instrument's array is sized at the first sample (instruments have different lengths):
                             components['p' + str(i)] = {}
                             for ginstrument in instruments:
-                                components['p' +
-                                           str(i)][ginstrument] = np.zeros(
-                                               output_model_samples.shape)
+                                components['p' + str(i)][ginstrument] = None
                         else:
                             components['p' + str(i)] = np.zeros(
                                 output_model_samples.shape)
                     if self.global_model:
                         components['lm'] = {}
                         for ginstrument in instruments:
-                            components['lm'][ginstrument] = np.zeros(
-                                output_model_samples.shape)
+                            components['lm'][ginstrument] = None
                     else:
                         components['lm'] = np.zeros(output_model_samples.shape)
                     if self.modeltype == 'lc':
                         if self.global_model:
                             components['transit'] = {}
                             for ginstrument in instruments:
-                                components['transit'][ginstrument] = np.zeros(
-                                    output_model_samples.shape)
+                                components['transit'][ginstrument] = None
                         else:
                             components['transit'] = np.zeros(
                                 output_model_samples.shape)
@@ -3072,9 +3168,6 @@ class model(object):
                     if self.global_model:
                         original_lm_arguments = copy.deepcopy(self.lm_arguments)
                         if self.dictionary['global_model']['GPDetrend']:
-                            self.original_GPregressors = copy.deepcopy(
-                                self.dictionary['global_model']
-                                ['noise_model'].X)
                             self.dictionary['global_model'][
                                 'noise_model'].X = GPregressors
                             if GPregressors is None:
@@ -3140,6 +3233,8 @@ class model(object):
                                         ginstrument] = nt
                                     self.instrument_indexes[
                                         ginstrument] = dummy_indexes
+                                # As for RVs, the global model at the input times:
+                                self.model['global'] = np.ones(nt)
                                 original_inames = copy.deepcopy(self.inames)
                                 self.inames = [instrument]
                                 self.generate_lc_model(
@@ -3227,14 +3322,14 @@ class model(object):
                                 for ginstrument in instruments:
                                     transit = 0.
                                     for i in self.numbering:
-                                        components['p' + str(i)][ginstrument][
-                                            counter, :] = self.model[
-                                                ginstrument]['p' + str(i)]
-                                        transit += (components['p' + str(i)]
-                                                    [ginstrument][counter, :] -
-                                                    1.)
-                                    components['transit'][ginstrument][
-                                        counter, :] = 1. + transit
+                                        planet = self.model[ginstrument]['p' + str(i)]
+                                        if components['p' + str(i)][ginstrument] is None:
+                                            components['p' + str(i)][ginstrument] = np.zeros([len(output_model_samples), len(planet)])
+                                        components['p' + str(i)][ginstrument][counter, :] = planet
+                                        transit += planet - 1.
+                                    if components['transit'][ginstrument] is None:
+                                        components['transit'][ginstrument] = np.zeros([len(output_model_samples), np.size(transit)])
+                                    components['transit'][ginstrument][counter, :] = 1. + transit
                             else:
                                 transit = 0.
                                 for i in self.numbering:
@@ -3247,12 +3342,15 @@ class model(object):
                                 components['transit'][counter, :] = 1. + transit
                         else:
                           
+                            # The RV model arrays hold every instrument's times (or the input times): keep this instrument's,
+                            # unless the model is global (whose evaluate returns every instrument):
+                            rows = slice(None) if self.global_model else self.instrument_indexes[instrument]
                             for i in self.numbering:
 
-                                components['p'+str(i)][counter,:] = self.model['p'+str(i)]
+                                components['p'+str(i)][counter,:] = self.model['p'+str(i)][rows]
                                 
-                            components['trend'][counter,:] = self.model['Keplerian+Trend'] - self.model['Keplerian']
-                            components['keplerian'][counter,:] = self.model['Keplerian']
+                            components['trend'][counter,:] = (self.model['Keplerian+Trend'] - self.model['Keplerian'])[rows]
+                            components['keplerian'][counter,:] = self.model['Keplerian'][rows]
 
                             if self.global_model:
                                 for ginstrument in instruments:
@@ -3266,9 +3364,10 @@ class model(object):
                         if self.global_model:
                             for ginstrument in instruments:
                                 if self.lm_boolean[ginstrument]:
-                                    components['lm'][ginstrument][
-                                        counter, :] = self.model[ginstrument][
-                                            'LM']
+                                    if components['lm'][ginstrument] is None:
+                                        components['lm'][ginstrument] = np.zeros([len(output_model_samples),
+                                                                                  len(self.model[ginstrument]['LM'])])
+                                    components['lm'][ginstrument][counter, :] = self.model[ginstrument]['LM']
                         else:
                             if self.lm_boolean[instrument]:
                                 components['lm'][
@@ -3301,6 +3400,9 @@ class model(object):
                                         len(original_t))
                                 self.ndatapoints_per_instrument[
                                     ginstrument] = nt_original[ginstrument]
+                            if self.modeltype == 'lc':
+                                # Back to the global model at the data times (set to the input times above):
+                                self.model['global'] = np.ones(len(self.t))
                         else:
                             self.times[instrument] = original_instrument_times
                             if self.modeltype == 'lc':
@@ -3397,7 +3499,8 @@ class model(object):
                           
                             for k in components.keys():
                                 for ginstrument in instruments:
-                                    components[k][ginstrument] = np.median(components[k][ginstrument],axis=0)
+                                    if components[k][ginstrument] is not None:
+                                        components[k][ginstrument] = np.median(components[k][ginstrument],axis=0)
                                     
                         else:
                           
@@ -5205,6 +5308,9 @@ class model(object):
             # Set the model-type to M(t):
             self.evaluate = self.evaluate_model
             self.generate = self.generate_lc_model
+            # The regressors a global GP was fitted on, which evaluate conditions the GP on (also after a t= call):
+            if self.global_model and self.dictionary['global_model']['GPDetrend']:
+                self.original_GPregressors = copy.deepcopy(self.dictionary['global_model']['noise_model'].X)
 
         elif modeltype == 'rv':
             self.modeltype = 'rv'
@@ -5296,6 +5402,9 @@ class model(object):
             # Set the model-type to M(t):
             self.evaluate = self.evaluate_model
             self.generate = self.generate_rv_model
+            # The regressors a global GP was fitted on, which evaluate conditions the GP on (also after a t= call):
+            if self.global_model and self.dictionary['global_model']['GPDetrend']:
+                self.original_GPregressors = copy.deepcopy(self.dictionary['global_model']['noise_model'].X)
         else:
 
             raise Exception(
