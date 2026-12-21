@@ -1690,7 +1690,7 @@ class fit(object):
         # Evaluate any extra likelihoods:
         if self.extra_loglikelihood_boolean:
 
-            log_likelihood += extra_loglikelihood['loglikelihood']( self.posteriors )
+            log_likelihood += self.extra_loglikelihood['loglikelihood'](self.posteriors)
 
         # This is an extra check if the log-likelihood is non-nan
         # (I found that fitting kelp inhomogeneous light curve often produces Nan likelihoods, 

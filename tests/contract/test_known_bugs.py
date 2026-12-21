@@ -302,7 +302,7 @@ def test_dynesty_default_options(dynesty_call):
     assert (dynesty_call['bound'], dynesty_call['sample'], dynesty_call['nlive']) == ('multi', 'rwalk', 123)
 
 
-@xfail(NameError, 'loglike uses extra_loglikelihood, missing self.: fit.py:1693.')
+# Fixed in 2.2.11: loglike called extra_loglikelihood without self.
 def test_extra_loglikelihood(dynesty_call):
     extra = {'loglikelihood': lambda parameters: -1.5}
     with pytest.raises(StopBeforeSampling):
