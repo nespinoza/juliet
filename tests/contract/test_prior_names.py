@@ -10,7 +10,7 @@ import pytest
 from scipy import stats
 
 import juliet
-from contract.helpers import fit_without_sampling, free_vector, restore_parameters
+from contract.helpers import fit_without_sampling, free_vector
 from support.build import transit_parameters
 from support.datasets import lc_data
 
@@ -49,7 +49,7 @@ def fit_with(distribution, hyperparameters, out_folder, sampler):
     priors = {name: {'distribution': 'fixed', 'hyperparameters': value} for name, value in PARAMS.items()}
     priors['mflux_A'] = {'distribution': 'normal', 'hyperparameters': [0., 0.1]}
     priors['p_p1'] = {'distribution': distribution, 'hyperparameters': hyperparameters}
-    return restore_parameters(fit_without_sampling(PARAMS, out_folder, priors=priors, sampler=sampler, **lc_data()))
+    return fit_without_sampling(PARAMS, out_folder, priors=priors, sampler=sampler, **lc_data())
 
 
 @pytest.mark.parametrize('name,spelling', cases())

@@ -165,7 +165,7 @@ def test_components_for_an_instrument_without_a_transit():
     assert median.shape == data['t_lc']['B'].shape
 
 
-@xfail(TypeError, 'A global model with no GP has no return in get_log_likelihood, so it returns None: fit.py:4592.')
+# Fixed in 2.2.11: get_log_likelihood returned None for a global model without a GP.
 def test_global_model_without_gp_has_a_likelihood():
     params = dict(transit_parameters(('A', 'B')), theta0_lc=0.)
     _, model = build(params, 'lc', **lc_data(('A', 'B')))
@@ -305,7 +305,7 @@ def test_dynesty_default_options(dynesty_call):
     assert (dynesty_call['bound'], dynesty_call['sample'], dynesty_call['nlive']) == ('multi', 'rwalk', 123)
 
 
-@xfail(NameError, 'loglike uses extra_loglikelihood, missing self.: fit.py:1693.')
+# Fixed in 2.2.11: loglike called extra_loglikelihood without self.
 def test_extra_loglikelihood(dynesty_call):
     extra = {'loglikelihood': lambda parameters: -1.5}
     with pytest.raises(StopBeforeSampling):

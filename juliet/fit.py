@@ -112,6 +112,15 @@ log2pi = np.log(2. * np.pi)  # ln(2*pi)
 # Import all the utils functions:
 from .utils import *
 
+# What the GP solvers raise when a covariance matrix can't be factorized (for example, when it isn't positive definite
+# for the parameters tried). A likelihood evaluation that raises one of them gets a log-likelihood of -inf and is
+# counted (model.gp_failures); anything else is raised.
+GP_SOLVER_ERRORS = (np.linalg.LinAlgError,)
+try:
+    GP_SOLVER_ERRORS += (celerite.solver.LinAlgError,)
+except NameError:
+    pass
+
 __all__ = ['load', 'fit', 'gaussian_process', 'model']
 
 def _accepted_keywords(function):
@@ -300,6 +309,16 @@ class load(object):
 
     :param non_linear_functions: (optional, dict)
         Dictionary containing any non-linear functions (`non_linear_functions['function']`) and regressors (`non_linear_functions['regressor']`) that want to be fit.
+
+    :param extra_loglikelihood: (optional, dict)
+        A log-likelihood to add to juliet's, as ``extra_loglikelihood['loglikelihood']``: a function that receives a
+        dictionary with the current value of every parameter in the priors (fixed ones included) and returns a float.
+        Parameters that no light-curve or RV model uses are sampled too, and reach only this function, so it can bring in
+        data juliet doesn't model. Added in 2.2.8.
+
+        .. versionchanged:: 2.2.11
+            In juliet < 2.2.11, any fit given ``extra_loglikelihood`` raised a ``NameError``. From 2.2.11, its value is
+            added to the log-likelihood.
 
     """
 
@@ -1702,30 +1721,30 @@ class fit(object):
         pcounter = 0
         for pname in self.model_parameters:
             if self.data.priors[pname]['distribution'].lower() != 'fixed':
-                self.posteriors[pname] = cube[pcounter]
+                self.current_values[pname] = cube[pcounter]
                 pcounter += 1
         # Initialize log-likelihood:
         log_likelihood = 0.0
 
         # Evaluate photometric model first:
         if self.data.t_lc is not None:
-            self.lc.generate(self.posteriors)
+            self.lc.generate(self.current_values)
             if self.lc.modelOK:
-                log_likelihood += self.lc.get_log_likelihood(self.posteriors)
+                log_likelihood += self.lc.get_log_likelihood(self.current_values)
             else:
                 return -1e101
         # Now RV model:
         if self.data.t_rv is not None:
-            self.rv.generate(self.posteriors)
+            self.rv.generate(self.current_values)
             if self.rv.modelOK:
-                log_likelihood += self.rv.get_log_likelihood(self.posteriors)
+                log_likelihood += self.rv.get_log_likelihood(self.current_values)
             else:
                 return -1e101
 
         # Evaluate any extra likelihoods:
         if self.extra_loglikelihood_boolean:
 
-            log_likelihood += extra_loglikelihood['loglikelihood']( self.posteriors )
+            log_likelihood += self.extra_loglikelihood['loglikelihood'](self.current_values)
 
         # This is an extra check if the log-likelihood is non-nan
         # (I found that fitting kelp inhomogeneous light curve often produces Nan likelihoods, 
@@ -1896,22 +1915,23 @@ class fit(object):
             self.sampler = 'multinest'
             self.sampler_prefix = ''
 
-        # Generate a posteriors self that will save the current values of each of the parameters. Initialization value is unimportant for nested samplers;
-        # if MCMC, this saves the initial parameter values:
-        self.posteriors = {}
+        # The current value of every parameter, fixed ones included, which loglike fills from the sampler's vector. Kept
+        # apart from self.posteriors, which fit() replaces with the results at the end. The initial value is unimportant
+        # for nested samplers; for MCMC samplers, it is the starting point:
+        self.current_values = {}
         self.model_parameters = list(self.data.priors.keys())
         self.paramnames = []
         for pname in self.model_parameters:
 
             if self.data.priors[pname]['distribution'] == 'fixed':
-                self.posteriors[pname] = self.data.priors[pname][
+                self.current_values[pname] = self.data.priors[pname][
                     'hyperparameters']
 
             else:
                 if self.sampler in mcmc_samplers:
-                    self.posteriors[pname] = self.data.starting_point[pname]
+                    self.current_values[pname] = self.data.starting_point[pname]
                 else:
-                    self.posteriors[
+                    self.current_values[
                         pname] = 0.  #self.data.priors[pname]['cvalue']
                 self.paramnames.append(pname)
         # For each of the variables in the prior that is not fixed, define an internal dictionary that will save the
@@ -2213,7 +2233,7 @@ class fit(object):
                     if self.data.priors[pname]['distribution'] != 'fixed':
 
                         initial_position = np.append(initial_position,
-                                                     self.posteriors[pname])
+                                                     self.current_values[pname])
 
                 # Perturb initial position for each of the walkers:
                 pos = initial_position + self.emcee_factor * np.random.randn(
@@ -2261,7 +2281,7 @@ class fit(object):
                 initial_position = np.array([])
                 for pname in self.model_parameters:
                     if self.data.priors[pname]['distribution'] != 'fixed':
-                        initial_position = np.append(initial_position, self.posteriors[pname])
+                        initial_position = np.append(initial_position, self.current_values[pname])
 
                 # Perturb initial position for each of the walkers:
                 pos = initial_position + self.emcee_factor * np.random.randn(self.nwalkers, len(initial_position))
@@ -2309,7 +2329,7 @@ class fit(object):
             pcounter = 0
             for pname in self.model_parameters:
                 if data.priors[pname]['distribution'] != 'fixed':
-                    self.posteriors[pname] = np.median(
+                    self.current_values[pname] = np.median(
                         posterior_samples[:, pcounter])
                     out['posterior_samples'][
                         pname] = posterior_samples[:, pcounter]
@@ -2484,9 +2504,9 @@ class fit(object):
                 for pname in out_temp.keys():
                     out['posterior_samples'][pname] = out_temp[pname]
                 # Extract parameters:
-                for pname in self.posteriors.keys():
+                for pname in self.current_values.keys():
                     if data.priors[pname]['distribution'] != 'fixed':
-                        self.posteriors[pname] = np.median(
+                        self.current_values[pname] = np.median(
                             out['posterior_samples'][pname])
                 posterior_samples = out['posterior_samples']['unnamed']
                 if 'pu' in out.keys():
@@ -2495,6 +2515,16 @@ class fit(object):
                     self.Ar = (self.pu - self.pl) / (2. + self.pl + self.pu)
                 if 'ta' in out.keys():
                     self.ta = out['ta']
+
+        # Likelihood evaluations whose GP covariance the solver couldn't factorize got -inf. Count them (only those of
+        # this process: with nthreads, the other processes' evaluations aren't counted):
+        gp_failures = sum(model.gp_failures for model in (getattr(self, 'lc', None), getattr(self, 'rv', None))
+                          if model is not None)
+        if gp_failures > 0:
+            warnings.warn('The GP solver could not compute the likelihood of {} of the parameter sets tried (the GP '
+                          'covariance matrix could not be factorized), so they were given a log-likelihood of -inf. '
+                          'A few are expected near the edges of wide GP priors; many suggest priors that allow '
+                          'covariances that are not positive definite.'.format(gp_failures))
 
         # Either fit done or extracted. If doesn't exist, create the posteriors.dat file:
         if self.out_folder is not None:
@@ -2665,8 +2695,8 @@ class model(object):
                 self.dictionary['global_model']['noise_model'].compute_GP(
                     X=self.original_GPregressors)
                 # Return mean signal plus GP model:
-                self.model['GP'] = self.dictionary['global_model']['noise_model'].GP.predict(self.residuals, self.dictionary['global_model']['noise_model'].X, \
-                                                                                                   return_var=False, return_cov=False)
+                self.model['GP'] = self.dictionary['global_model']['noise_model'].predict(
+                    self.residuals, self.dictionary['global_model']['noise_model'].X)
                 return self.model['global'], self.model[
                     'GP'], self.model['global'] + self.model['GP']
             else:
@@ -2676,8 +2706,8 @@ class model(object):
                 #residuals = self.residuals#self.data[instrument] - self.model[instrument]['deterministic']
                 self.dictionary[instrument]['noise_model'].set_parameter_vector(
                     parameter_values)
-                self.model[instrument]['GP'] = self.dictionary[instrument]['noise_model'].GP.predict(self.residuals,self.dictionary[instrument]['noise_model'].X, \
-                                               return_var=False, return_cov=False)
+                self.model[instrument]['GP'] = self.dictionary[instrument]['noise_model'].predict(
+                    self.residuals, self.dictionary[instrument]['noise_model'].X)
                 return self.model[instrument]['deterministic'], self.model[
                     instrument]['GP'], self.model[instrument][
                         'deterministic'] + self.model[instrument]['GP']
@@ -4606,12 +4636,16 @@ class model(object):
                     'noise_model'].set_parameter_vector(parameter_values)
                 self.dictionary['global_model']['noise_model'].yerr = np.sqrt(
                     self.model['global_variances'])
-                self.dictionary['global_model']['noise_model'].compute_GP()
-                return self.dictionary['global_model'][
-                    'noise_model'].GP.log_likelihood(residuals)
+                try:
+                    self.dictionary['global_model']['noise_model'].compute_GP()
+                    return self.dictionary['global_model'][
+                        'noise_model'].GP.log_likelihood(residuals)
+                except GP_SOLVER_ERRORS:
+                    self.gp_failures += 1
+                    return -np.inf
             else:
-                self.gaussian_log_likelihood(residuals,
-                                             self.model['global_variances'])
+                return self.gaussian_log_likelihood(residuals,
+                                                    self.model['global_variances'])
         else:
             log_like = 0.0
 
@@ -4625,7 +4659,8 @@ class model(object):
                     try:
                         log_like += self.dictionary[instrument][
                             'noise_model'].GP.log_likelihood(residuals)
-                    except:
+                    except GP_SOLVER_ERRORS:
+                        self.gp_failures += 1
                         log_like = -np.inf
                         break
                 else:
@@ -4704,6 +4739,8 @@ class model(object):
 
         # Save the log_like_calc boolean:
         self.log_like_calc = log_like_calc
+        # How many likelihood evaluations the GP solver couldn't compute (see GP_SOLVER_ERRORS):
+        self.gp_failures = 0
         # Define variable that at each iteration defines if the model is OK or not (not OK means something failed in terms of the
         # parameter space being explored):
         self.modelOK = True
@@ -5337,6 +5374,43 @@ class gaussian_process(object):
                     self.GP = george.GP(self.kernel, mean = 0.0, fit_mean = False, white_noise = jitter_term,\
                                         fit_white_noise = True)
         self.compute_GP()
+
+    def predict(self, residuals, X):
+        """
+        The GP's mean prediction at X, conditioned on the residuals at the regressors the GP was computed on.
+
+        celerite's predict (0.4) overflows when the regressor jumps between two consecutive data points by more than
+        about 709 / c, with c the decay rate of a term, and returns inf or NaN from there on. Across a gap where even the
+        slowest term has decayed by more than e^-700, the data on either side are independent to double precision. So
+        the data are split at those gaps, and each prediction point is conditioned on the block of data nearest to it
+        (it is zero if even that block is farther than the same limit). Without such gaps, celerite predicts as before.
+        """
+        if not self.use_celerite:
+            return self.GP.predict(residuals, X, return_var=False, return_cov=False)
+        coefficients = self.GP.kernel.coefficients
+        rates = np.concatenate([coefficients[1], coefficients[4]])
+        t = np.ravel(self.GP._t)
+        X = np.ravel(X)
+        if len(rates) == 0 or np.min(rates) <= 0. or len(t) < 2:
+            return self.GP.predict(residuals, X, return_var=False, return_cov=False)
+        independent = 700. / np.min(rates)
+        starts = np.concatenate([[0], np.where(np.diff(t) > independent)[0] + 1])
+        if len(starts) == 1:
+            return self.GP.predict(residuals, X, return_var=False, return_cov=False)
+        ends = np.concatenate([starts[1:], [len(t)]])
+        # Distance from each prediction point to each block of data (0 inside a block):
+        distance = np.maximum(t[starts][None, :] - X[:, None], X[:, None] - t[ends - 1][None, :]).clip(min=0.)
+        nearest = np.argmin(distance, axis=1)
+        prediction = np.zeros(len(X))
+        yerr = np.ravel(self.GP._yerr)
+        for block, (start, end) in enumerate(zip(starts, ends)):
+            points = np.where((nearest == block) & (distance[:, block] <= independent))[0]
+            if len(points) == 0:
+                continue
+            gp = celerite.GP(self.GP.kernel, mean=0.0)
+            gp.compute(t[start:end], yerr[start:end])
+            prediction[points] = gp.predict(np.asarray(residuals)[start:end], X[points], return_cov=False)
+        return prediction
 
     def compute_GP(self, X=None):
         if self.yerr is not None:

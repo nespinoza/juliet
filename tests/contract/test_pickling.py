@@ -7,7 +7,7 @@ import pickle
 import numpy as np
 import pytest
 
-from contract.helpers import fit_without_sampling, free_vector, restore_parameters
+from contract.helpers import fit_without_sampling, free_vector
 from support.build import rv_parameters, transit_parameters
 from support.datasets import lc_data, rv_data, stack
 from support.kernels import gp_parameters
@@ -67,7 +67,7 @@ def other_point(params):
 @pytest.mark.parametrize('sampler', ['dynesty', 'emcee'])
 def test_loglike_survives_pickling(case, sampler, out_folder):
     params, data = CASES[case]()
-    results = restore_parameters(fit_without_sampling(params, out_folder, sampler=sampler, **data))
+    results = fit_without_sampling(params, out_folder, sampler=sampler, **data)
     theta, other = free_vector(results, params), free_vector(results, other_point(params))
     expected, expected_other = results.loglike(theta), results.loglike(other)
     assert np.isfinite(expected) and expected != expected_other
@@ -81,10 +81,10 @@ def test_loglike_survives_pickling(case, sampler, out_folder):
 @pytest.mark.parametrize('case', ['lc_celerite_gp', 'rv_george_global_gp'])
 def test_logprob_and_prior_transform_survive_pickling(case, out_folder):
     params, data = CASES[case]()
-    mcmc = restore_parameters(fit_without_sampling(params, out_folder + 'mcmc/', sampler='emcee', **data))
+    mcmc = fit_without_sampling(params, out_folder + 'mcmc/', sampler='emcee', **data)
     theta = free_vector(mcmc, params)
     assert pickle.loads(pickle.dumps(mcmc.logprob))(theta) == mcmc.logprob(theta)
-    nested = restore_parameters(fit_without_sampling(params, out_folder + 'nested/', sampler='dynesty', **data))
+    nested = fit_without_sampling(params, out_folder + 'nested/', sampler='dynesty', **data)
     cube = np.linspace(0.2, 0.8, len(theta))
     np.testing.assert_array_equal(pickle.loads(pickle.dumps(nested.prior_transform_r))(cube),
                                   nested.prior_transform_r(cube))

@@ -74,6 +74,7 @@
  },
  "fit attributes": {
   "Ar": "number",
+  "current_values": "dict",
   "data": "load",
   "dynamic": "bool",
   "dynesty_bound": "str",
@@ -200,6 +201,7 @@
   "fp_iname": "dict",
   "generate": "method",
   "global_model": "bool",
+  "gp_failures": "number",
   "inames": "list",
   "instrument_indexes": "dict",
   "instruments": "array of str [80]",
@@ -257,6 +259,7 @@
   "evaluate": "method",
   "generate": "method",
   "global_model": "bool",
+  "gp_failures": "number",
   "inames": "list",
   "instrument_indexes": "dict",
   "instruments": "array of str [55]",
