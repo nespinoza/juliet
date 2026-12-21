@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import os
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +25,15 @@ from scientific.datasets import DATASETS, ROOT, arguments
 
 REFERENCES = Path(os.environ.get('JULIET_REFERENCES', ROOT / 'validation' / 'references'))
 CATWOMAN = ('S6',)
+# Stored log-likelihoods that juliet got wrong when the reference was made, with the right value and why. The test
+# checks these samples against the right value, and warns that the stored one differs.
+# (reference, dataset): {sample: (right log-likelihood, why)}
+EXPLAINED = {
+    ('ref-2.2.10', 'S2'): {132: (7094.708644472422,
+                                 'a repeated posterior sample of an eclipse fit: batman placed the eclipse from t0 instead of '
+                                 't_secondary when the same t_secondary came twice in a row (fixed in 2.2.11, '
+                                 'tests/unit/test_eclipse_repeated_sample.py)')},
+}
 
 
 def bundles():
@@ -72,7 +82,21 @@ def test_loglike_of_the_stored_samples(reference, name, tmp_path):
     columns = [names.index(parameter) for parameter in results.paramnames]
     computed = np.array([results.loglike(values[i, columns]) for i in range(len(values))])
     rtol = CATWOMAN_LOGLIKE_REL if name in CATWOMAN else LOGLIKE_REL
+    expected = np.array(expected, dtype=float)
+    for i, (right, why) in EXPLAINED.get((reference.name, name), {}).items():
+        warnings.warn('{} {}: sample {} was stored with log-likelihood {:.6f}, which should be {:.6f}: {}.'.format(
+            reference.name, name, i, expected[i], right, why))
+        expected[i] = right
     np.testing.assert_allclose(computed, expected, rtol=rtol, atol=LOGLIKE_ABS)
+
+
+def test_explained_samples_differ_from_what_was_stored():
+    for (reference, name), samples in EXPLAINED.items():
+        if not (REFERENCES / reference / name / 'replay.npz').exists():
+            continue
+        with np.load(REFERENCES / reference / name / 'replay.npz') as replay:
+            for i, (right, _) in samples.items():
+                assert abs(replay['loglike'][i] - right) > LOGLIKE_ABS, (reference, name, i)
 
 
 @pytest.mark.parametrize('reference, name', bundles())
