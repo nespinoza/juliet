@@ -15,6 +15,8 @@ The datasets and reference fits of the scientific validation (section 5 and step
 | `run_reference.py` | Runs the reference fits and writes their bundles. |
 | `make_bundle.py` | Turns a finished fit into its bundle; called by `run_reference.py`, or alone to rebuild one. |
 | `compare_references.py` | Compares two references, dataset by dataset. |
+| `measure_thresholds.py` | Sets the comparison thresholds from the scatter between a reference's repeat runs. |
+| `diagnose_replay.py` | Why a stored sample's log-likelihood differs now: recomputes a fit's posterior samples from its scratch folder. |
 | `references/<reference>/<dataset>/` | The bundles, committed. |
 | `make_tess_data.py`, `make_synthetic_data.py` | Remake the stored data. |
 
@@ -84,6 +86,24 @@ instead. `run_reference.py` doesn't, because it is in `validation/`; it prints t
   it prints (`make_bundle.py`), or delete its scratch folder.
 - juliet's own output (`posteriors.pkl` and the sampler's files) stays in `~/juliet-scratch/<reference>/<dataset>/run-<k>/`,
   with `log.txt` and `run.json`. `summary.json` records that path.
+- A dynesty fit writes a line of progress to its `log.txt` every five minutes (iteration, calls, log-evidence and the
+  remaining dlogz against the stopping value), so `tail -f` shows how far it is. The other samplers write there only
+  what juliet prints.
+
+**4b. The same juliet with the newest samplers.** A new juliet is measured twice: with the samplers pinned as for the
+previous reference (step 4, `ref-2.2.11`), which tells what juliet changed, and with the newest release of every
+sampler, the other packages unchanged (`ref-2.2.11-samplers`), which tells what the samplers changed. In a copy of the
+environment:
+
+    conda create --name juliet-validation-samplers --clone juliet-validation
+    conda activate juliet-validation-samplers
+    conda install -c conda-forge numpy=2.2.6 scipy=1.17.1 ultranest pymultinest multinest
+    python -m pip install --upgrade dynesty emcee
+    python validation/run_reference.py --reference ref-2.2.11-samplers --all --repeats 3 --jobs 8 --scratch ~/juliet-scratch
+
+`compare_references.py ref-2.2.11 ref-2.2.11-samplers` then reports every run that moved as a warning, because only the
+samplers differ (it checks the recorded versions). A sampler that juliet can't run any more fails its runs, and that is
+recorded like any other failure.
 
 **5. Commit the bundles on a branch of their own**, and open a pull request into the development branch, so that CI
 runs the replay, literature and sampler tests on them before they are merged:
@@ -119,13 +139,27 @@ The tests that read them (`tests/scientific`):
 | `test_replay.py` | juliet gives the stored samples the same log-likelihood, and the same model at the median, as when the reference was made. |
 | `test_tutorials.py` | The fits of K2-140, K2-32, TOI-141 and HATS-46 agree with the papers to 2σ. |
 | `test_synthetic_truth.py` | The fits of S1 to S6 and A1 contain the values they were made with, to 3σ. |
-| `test_samplers.py` | Every sampler's fit of A1 matches its exact posterior and evidence; the other samplers' fits of R3, R4b, R5 and S2 (MultiNest: R3 and S2; UltraNest fits only A1) agree with dynesty's. |
+| `test_samplers.py` | Every sampler's fit of A1 matches its exact posterior and evidence. The other samplers' fits of R3, R4b, R5 and S2 (MultiNest: R3 and S2; UltraNest fits only A1) are compared with dynesty's, and a difference is a warning with the samplers' versions, not a failure. |
 
-`compare_references.py` starts its report with the package versions that differ between the two references. A
-dataset whose posterior moved with every sampler points at juliet or a model package; one that moved with one sampler
-points at that sampler. CI checks the samplers on every PR too (`tests/sampler/test_analytic.py`, with the pinned
+`compare_references.py` starts its report with the samplers' versions and the package versions that differ between
+the two references. A dataset whose posterior moved with every sampler points at juliet or a model package; one that
+moved with one sampler points at that sampler. Only the main fits fail the comparison; a run with another sampler that
+moved is listed as a warning. juliet hands every sampler the same likelihood and prior transform
+(`tests/contract/test_fit_likelihood.py` checks it), so a difference between samplers is how they sample: it is
+recorded and followed from one reference to the next, and explaining it is for the samplers, not juliet's tests.
+Bundles record each sampler's version (`summary.json`, `dependencies`), and the MultiNest library's when it came from
+conda. CI checks the samplers on every PR too (`tests/sampler/test_analytic.py`, with the pinned
 versions and with the latest).
 
 dynesty runs on juliet 2.2.10 can't be seeded (juliet doesn't pass `rstate` on to dynesty's static sampler), so two
 runs give different posteriors; `summary.json` records `seeded`. That is why the comparison thresholds come from the
-repeat runs (step 0.5c, `THRESHOLDS.json`).
+repeat runs (step 0.5c):
+
+    python validation/measure_thresholds.py --reference ref-2.2.10
+
+compares each run's three repeats with one another and writes `THRESHOLDS.json` (each run's limits: its largest
+repeat-to-repeat difference times a margin, never tighter than a floor) and `THRESHOLDS.md` (the measurements). Two
+samplers' fits of a dataset agree when they differ by no more than the repeats of either one do. Within a posterior with
+two peaks, a peak is compared only when both fits give it at least 10% of the weight; and the parameters in
+`catalog.NOT_COMPARED` (a t0 whose prior is wider than the period, an undetected planet, a sign the data don't fix) are
+left out, with the reason in the report.

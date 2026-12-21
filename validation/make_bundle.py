@@ -57,8 +57,8 @@ NSAMPLES = 1000
 NREPLAY = 200
 NGRID = 2000
 THINNING_SEED = 0
-DEPENDENCIES = ['numpy', 'scipy', 'batman-package', 'dynesty', 'emcee', 'ultranest', 'pymultinest', 'celerite',
-                'george', 'catwoman', 'astropy', 'matplotlib']
+DEPENDENCIES = ['numpy', 'scipy', 'batman-package', 'dynesty', 'emcee', 'ultranest', 'pymultinest', 'zeus-mcmc',
+                'celerite', 'george', 'catwoman', 'astropy', 'matplotlib']
 # Parameters drawn in the corner plot, by the part of their name before the first underscore:
 PHYSICAL = ('P', 't0', 'r1', 'r2', 'p', 'b', 'a', 'rho', 'K', 'ecc', 'omega', 'fp', 'T', 'dt', 'phaseoffset')
 MAX_CORNER = 8
@@ -121,6 +121,12 @@ def juliet_commit():
         return None
 
 
+def multinest_version():
+    """The MultiNest library's version: pymultinest is only its Python interface. Known when it came from conda."""
+    found = sorted(Path(sys.prefix, 'conda-meta').glob('multinest-*.json'))
+    return json.loads(found[-1].read_text()).get('version') if found else None
+
+
 def environment():
     import juliet
     versions = {}
@@ -129,6 +135,7 @@ def environment():
             versions[name] = metadata.version(name)
         except metadata.PackageNotFoundError:
             versions[name] = None
+    versions['multinest'] = multinest_version()
     return {'juliet': {'version': juliet.__version__, 'commit': juliet_commit(), 'file': juliet.__file__},
             'dependencies': versions, 'python': platform.python_version(), 'platform': platform.platform()}
 

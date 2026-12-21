@@ -130,10 +130,19 @@ def test_logprior_and_logprob_for_mcmc(out_folder):
     assert results.logprob(outside) == -np.inf
 
 
-def test_nested_and_mcmc_fits_share_the_likelihood(out_folder):
-    nested, mcmc = prior_fit(out_folder + 'nested/', 'dynesty'), prior_fit(out_folder + 'mcmc/', 'emcee')
-    theta = free_vector(nested, VALUES)
-    assert nested.loglike(theta) == mcmc.loglike(theta)
+SAMPLERS = ['dynesty', 'dynamic_dynesty', 'multinest', 'ultranest', 'emcee', 'zeus']
+
+
+@pytest.mark.parametrize('sampler', SAMPLERS[1:])
+def test_every_sampler_gets_the_same_likelihood(sampler, out_folder):
+    # Every sampler is handed the same fit.loglike (fit.py: dynesty, dynamic dynesty, MultiNest and UltraNest directly,
+    # emcee and zeus through logprob = logprior + loglike), and the nested samplers the same prior transform (the
+    # MultiNest one in place, test_prior_transform_maps_the_unit_cube_through_each_prior). So a difference between two
+    # samplers' fits of a dataset is the samplers', not juliet's (tests/scientific/test_samplers.py).
+    reference, other = prior_fit(out_folder + 'dynesty/', 'dynesty'), prior_fit(out_folder + sampler + '/', sampler)
+    theta = free_vector(reference, VALUES)
+    assert other.paramnames == reference.paramnames
+    assert other.loglike(theta) == reference.loglike(theta)
 
 
 def test_joint_loglike_is_the_sum_of_the_datasets(out_folder):
