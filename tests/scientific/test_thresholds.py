@@ -62,3 +62,17 @@ def test_every_run_with_repeats_has_thresholds():
             assert set(thresholds[run]) == set(measure_thresholds.FLOOR), run
     assert set(thresholds['default']) == set(measure_thresholds.FLOOR)
     json.dumps(thresholds)
+
+
+def test_a_sampler_upgrade_alone_is_told_apart(tmp_path):
+    def reference(name, dynesty, numpy='2.2.6'):
+        folder = tmp_path / name
+        folder.mkdir()
+        environment = {'juliet': {'version': '2.2.11', 'commit': 'abc'}, 'python': '3.12',
+                       'dependencies': {'dynesty': dynesty, 'numpy': numpy}}
+        (folder / 'reference.json').write_text(json.dumps({'environment': environment}))
+        return folder
+    pinned, upgraded = reference('pinned', '2.1.5'), reference('upgraded', '3.2.0')
+    assert compare_references.only_samplers_differ(pinned, upgraded)
+    assert not compare_references.only_samplers_differ(pinned, reference('same', '2.1.5'))
+    assert not compare_references.only_samplers_differ(pinned, reference('numpy', '3.2.0', numpy='2.3.0'))
