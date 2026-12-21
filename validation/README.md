@@ -16,6 +16,7 @@ The datasets and reference fits of the scientific validation (section 5 and step
 | `make_bundle.py` | Turns a finished fit into its bundle; called by `run_reference.py`, or alone to rebuild one. |
 | `compare_references.py` | Compares two references, dataset by dataset. |
 | `measure_thresholds.py` | Sets the comparison thresholds from the scatter between a reference's repeat runs. |
+| `diagnose_replay.py` | Why a stored sample's log-likelihood differs now: recomputes a fit's posterior samples from its scratch folder. |
 | `references/<reference>/<dataset>/` | The bundles, committed. |
 | `make_tess_data.py`, `make_synthetic_data.py` | Remake the stored data. |
 
