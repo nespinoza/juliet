@@ -6,9 +6,10 @@ covariance and evidence are known in closed form. A fit that misses them points 
 it, and not at juliet's models. CI runs this with the pinned versions and with the latest ones, so that a new release
 of a sampler that changes its posteriors shows up here before it reaches the reference fits.
 
-Fewer live points and steps than the reference fits (validation/settings.py), to take seconds. dynesty's static
-sampler can't be seeded through juliet 2.2 (issue #138); the tolerances leave room for that.
+Fewer live points and steps than the reference fits (validation/settings.py), to take seconds. The dynesty fits are
+seeded through rstate, which juliet forwards from 2.2.11 (issue #138).
 """
+import numpy as np
 import pytest
 
 import juliet
@@ -24,6 +25,7 @@ SETTINGS = {
     'multinest': dict(n_live_points=300),
     'emcee': dict(nwalkers=32, nsteps=1500, nburnin=1000),
 }
+SEED = 138
 
 
 @pytest.mark.parametrize('sampler,module', [
@@ -39,7 +41,9 @@ def test_sampler_finds_the_exact_posterior(sampler, module, out_folder):
     # MultiNest stops the process when a path is too long; tests run in their own temporary directory (see
     # test_recovery.py):
     folder = 'fit/' if sampler == 'multinest' else out_folder
-    results = juliet.load(out_folder=folder, **load_kwargs).fit(sampler=sampler, **SETTINGS[sampler], **fit_kwargs)
+    seed = {'rstate': np.random.default_rng(SEED)} if 'dynesty' in sampler else {}
+    results = juliet.load(out_folder=folder, **load_kwargs).fit(sampler=sampler, **SETTINGS[sampler], **seed,
+                                                                **fit_kwargs)
     posteriors = results.posteriors
     assert analytic.discrepancies(posteriors['posterior_samples'], posteriors.get('lnZ'),
                                   posteriors.get('lnZerr')) == {}

@@ -1,4 +1,4 @@
-"""Real fits with each installed sampler. Needs --run-sampler. Seeds can't be set for dynesty yet (issue #138)."""
+"""Real fits with each installed sampler. Needs --run-sampler. The dynesty fits are seeded (rstate, issue #138)."""
 import importlib
 
 import pytest
