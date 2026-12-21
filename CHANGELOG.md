@@ -28,6 +28,7 @@ These fixes change the results of valid fits.
 Earlier changes that were badly documented, corrected in 2.2.11:
 - The 2.2.6 entry "Fixed `Gamma` parameter on the Exp-sine-squared kernel, for which `juliet` was actually fitting log(`Gamma`)" was wrong: `juliet` was fitting `Gamma`, and that change made it fit log(`Gamma`). It is reverted under "Changed results" above (#118).
 - `CeleriteDoubleSHOKernel` (in the code since January 2021) was not in the user docs. It is now in the table of kernels in "Priors and parameters", with its equations.
+- `extra_loglikelihood`, an argument of `load` added in 2.2.8, had no CHANGELOG entry and no documentation. It is now in the docstring of `load` (and it works: see "Fixed" above).
 - The 2.2.5 entry "Bug of multi-planet TTV fits (issues #110 and #97)" fixed which parametrization (`dt` or `T`) each planet's TTVs were recorded with (PR #111). Multi-planet TTV fits stayed wrong until 2.2.11 (#135, under "Changed results" above).
 
 ## [2.2.10] - 2026-02-16

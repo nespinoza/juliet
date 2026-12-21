@@ -310,6 +310,16 @@ class load(object):
     :param non_linear_functions: (optional, dict)
         Dictionary containing any non-linear functions (`non_linear_functions['function']`) and regressors (`non_linear_functions['regressor']`) that want to be fit.
 
+    :param extra_loglikelihood: (optional, dict)
+        A log-likelihood to add to juliet's, as ``extra_loglikelihood['loglikelihood']``: a function that receives a
+        dictionary with the current value of every parameter in the priors (fixed ones included) and returns a float.
+        Parameters that no light-curve or RV model uses are sampled too, and reach only this function, so it can bring in
+        data juliet doesn't model. Added in 2.2.8.
+
+        .. versionchanged:: 2.2.11
+            In juliet < 2.2.11, any fit given ``extra_loglikelihood`` raised a ``NameError``. From 2.2.11, its value is
+            added to the log-likelihood.
+
     """
 
     def data_preparation(self, times, instruments, linear_regressors, non_linear_functions):
