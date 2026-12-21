@@ -162,6 +162,13 @@ again, for usage details, please check out the :ref:`gps` tutorial:
 
 **Exp-sine-squared kernel**
 
+Its covariance is :math:`k(\tau) = \sigma^2 \exp(-\alpha \tau^2/2) \exp\left[-\Gamma \sin^2(\pi\tau/P_{rot})\right]`.
+
+.. versionchanged:: 2.2.11
+   In juliet 2.2.6 to 2.2.10, the kernel used :math:`\ln \Gamma` instead of :math:`\Gamma` in this expression, so values of ``GP_Gamma``
+   below 1 gave a negative coefficient. From 2.2.11, ``GP_Gamma`` is the coefficient :math:`\Gamma` itself, as in versions up to 2.2.5.
+   If you fitted this kernel with 2.2.6 to 2.2.10, revisit your priors on ``GP_Gamma`` (see the changelog).
+
 +------------------------------+-------------------------------------------------------------------------------------+
 | Hyperparameters              |           Description                                                               |
 +==============================+=====================================================================================+
@@ -169,7 +176,7 @@ again, for usage details, please check out the :ref:`gps` tutorial:
 +------------------------------+-------------------------------------------------------------------------------------+
 | ``GP_alpha``                 |          Inverse (squared) length-scale of the external parameter                   |
 +------------------------------+-------------------------------------------------------------------------------------+
-| ``GP_Gamma``                 |                   Amplitude of the sine-part of the kernel                          |
+| ``GP_Gamma``                 |     Coefficient of the sine-part of the kernel (dimensionless, greater than 0)      |
 +------------------------------+-------------------------------------------------------------------------------------+
 | ``GP_Prot``                  |                   Period of the quasi-periodic kernel                               |
 +------------------------------+-------------------------------------------------------------------------------------+
@@ -198,6 +205,33 @@ again, for usage details, please check out the :ref:`gps` tutorial:
 | ``GP_omega0``                |                        Characteristic frequency of the SHO                          |
 +------------------------------+-------------------------------------------------------------------------------------+
 |         ``GP_Q``             |                              Quality factor of the SHO                              |
++------------------------------+-------------------------------------------------------------------------------------+
+
+**celerite double SHO (rotation) kernel**
+
+The sum of two SHOs, at the rotation period and half of it. It's the same parametrization as the `RotationTerm of celerite2 
+<https://celerite2.readthedocs.io/en/latest/api/python/#celerite2.terms.RotationTerm>`_. With :math:`Q_1 = 1/2 + Q_0 + \delta Q` and 
+:math:`Q_2 = 1/2 + Q_0`, the oscillators have frequencies :math:`\omega_1 = 4\pi Q_1 / (P\sqrt{4Q_1^2 - 1})` and 
+:math:`\omega_2 = 8\pi Q_2 / (P\sqrt{4Q_2^2 - 1})`, and powers :math:`S_1 = \sigma^2 / [(1 + f)\omega_1 Q_1]` and 
+:math:`S_2 = f\sigma^2 / [(1 + f)\omega_2 Q_2]`. 
+
+.. versionchanged:: 2.2.11
+   In juliet < 2.2.11, :math:`\omega_2` used :math:`Q_1` instead of :math:`Q_2`, unlike celerite2's ``RotationTerm``. From 2.2.11, it uses
+   :math:`Q_2`. The two are identical for :math:`\delta Q = 0`, and ``GP_Q0`` must now be greater than 0. This kernel was not in these
+   docs before 2.2.11.
+
++------------------------------+-------------------------------------------------------------------------------------+
+| Hyperparameters              |           Description                                                               |
++==============================+=====================================================================================+
+| ``GP_sigma``                 |      Standard deviation of the GP (in the units of the data, **not** in ppm)        |
++------------------------------+-------------------------------------------------------------------------------------+
+| ``GP_Q0``                    |  Quality factor of the secondary oscillator, minus 1/2 (must be greater than 0)     |
++------------------------------+-------------------------------------------------------------------------------------+
+| ``GP_period``                |                                 Rotation period                                     |
++------------------------------+-------------------------------------------------------------------------------------+
+| ``GP_f``                     |              Fractional amplitude of the secondary oscillator                       |
++------------------------------+-------------------------------------------------------------------------------------+
+| ``GP_dQ``                    |            Difference between the two oscillators' quality factors                  |
 +------------------------------+-------------------------------------------------------------------------------------+
 
 **celerite (approximate) Matern kernel**
