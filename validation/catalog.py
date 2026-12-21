@@ -305,6 +305,16 @@ DATASETS = {
 # dataset: (parameter, {peak name: (low, high)}).
 TOI_141_C_ALIAS = ('P_p2', {'P_p2 near 4.760': (4.740, 4.772), 'P_p2 near 4.785': (4.772, 4.800)})
 MODES = {name: TOI_141_C_ALIAS for name in ('R4b', 'R4c', 'R5', 'R8a', 'R8b')}
+# Parameters whose posterior a median and a width can't describe, so that comparing them between fits says nothing
+# about juliet: they are left out of compare_references.py, with the reason, and reported as left out.
+TOI_141_C_T0 = ('the prior on t0_p2 (2458325 to 2458330) is wider than the period (4.76 d), so the same orbit is '
+                'found at t0 and at t0 - P, and fits split between the two')
+NOT_COMPARED = {name: {'t0_p2': TOI_141_C_T0} for name in ('R4b', 'R4c', 'R5', 'R8a', 'R8b')}
+for _name in ('P_p3', 't0_p3', 'K_p3'):
+    NOT_COMPARED['R4c'][_name] = ('the third planet is not detected: its posterior spans the prior (P from 1 to '
+                                  '40 d), and repeats find it anywhere from 6 to 31 d')
+NOT_COMPARED['S6'] = {'phi_p1': 'the light curve fixes |phi| but not its sign: the posterior has two peaks, near '
+                                '+40 and -40 degrees, weighed differently by each fit (the true value is 30)'}
 
 
 # The synthetic folder each S dataset reads, for its truth.json:
