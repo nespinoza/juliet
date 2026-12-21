@@ -15,6 +15,8 @@ The datasets and reference fits of the scientific validation (section 5 and step
 | `run_reference.py` | Runs the reference fits and writes their bundles. |
 | `make_bundle.py` | Turns a finished fit into its bundle; called by `run_reference.py`, or alone to rebuild one. |
 | `compare_references.py` | Compares two references, dataset by dataset. |
+| `measure_thresholds.py` | Sets the comparison thresholds from the scatter between a reference's repeat runs. |
+| `diagnose_replay.py` | Why a stored sample's log-likelihood differs now: recomputes a fit's posterior samples from its scratch folder. |
 | `references/<reference>/<dataset>/` | The bundles, committed. |
 | `make_tess_data.py`, `make_synthetic_data.py` | Remake the stored data. |
 
@@ -131,4 +133,13 @@ versions and with the latest).
 
 dynesty runs on juliet 2.2.10 can't be seeded (juliet doesn't pass `rstate` on to dynesty's static sampler), so two
 runs give different posteriors; `summary.json` records `seeded`. That is why the comparison thresholds come from the
-repeat runs (step 0.5c, `THRESHOLDS.json`).
+repeat runs (step 0.5c):
+
+    python validation/measure_thresholds.py --reference ref-2.2.10
+
+compares each run's three repeats with one another and writes `THRESHOLDS.json` (each run's limits: its largest
+repeat-to-repeat difference times a margin, never tighter than a floor) and `THRESHOLDS.md` (the measurements). Two
+samplers' fits of a dataset agree when they differ by no more than the repeats of either one do. Within a posterior with
+two peaks, a peak is compared only when both fits give it at least 10% of the weight; and the parameters in
+`catalog.NOT_COMPARED` (a t0 whose prior is wider than the period, an undetected planet, a sign the data don't fix) are
+left out, with the reason in the report.

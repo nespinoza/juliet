@@ -1,0 +1,64 @@
+"""
+The comparison thresholds (validation/measure_thresholds.py, step 0.5c) and the rules compare_references.py compares
+by. No fitting.
+"""
+import json
+
+from scientific.bundles import references  # (puts validation/ on sys.path)
+import compare_references  # noqa: E402  validation/compare_references.py
+import measure_thresholds  # noqa: E402  validation/measure_thresholds.py
+from catalog import NOT_COMPARED  # noqa: E402
+
+
+def row(median, width=1.):
+    return {'median': median, 'lower': width, 'upper': width, 'free': True}
+
+
+def test_limits_widen_the_measured_scatter_and_keep_the_floor():
+    measured = {'shift_sigma': 1., 'width_ratio_low': 0.8, 'width_ratio_high': 1.25, 'lnZ_sigma': 4.}
+    limits = measure_thresholds.limits_from(measured)
+    assert limits['shift_sigma'] == measure_thresholds.MARGIN * 1.
+    assert limits['width_ratio_low'] == 0.8 ** measure_thresholds.MARGIN
+    assert limits['width_ratio_high'] == 1.25 ** measure_thresholds.MARGIN
+    tiny = measure_thresholds.limits_from({'shift_sigma': 0., 'width_ratio_low': 1., 'width_ratio_high': 1.,
+                                           'lnZ_sigma': 0.})
+    assert tiny == measure_thresholds.FLOOR
+
+
+def test_two_runs_get_the_loosest_of_their_limits():
+    a = {'shift_sigma': 1., 'width_ratio_low': 0.9, 'width_ratio_high': 1.5, 'lnZ_sigma': 2.}
+    b = {'shift_sigma': 0.5, 'width_ratio_low': 0.7, 'width_ratio_high': 1.2, 'lnZ_sigma': 3.}
+    assert measure_thresholds.loosest(a, b) == {'shift_sigma': 1., 'width_ratio_low': 0.7, 'width_ratio_high': 1.5,
+                                                'lnZ_sigma': 3.}
+
+
+def test_a_peak_is_compared_only_when_both_fits_weigh_it():
+    def fit(weight):
+        return {'dataset': 'R4b', 'parameters': {},
+                'modes': {'big': {'weight': 1. - weight, 'parameters': {'K_p1': row(5.)}},
+                          'small': {'weight': weight, 'parameters': {'K_p1': row(5.)}}}}
+    names = [name for name, _, _ in compare_references.parameter_pairs(fit(0.5), fit(0.003))]
+    assert names == ['K_p1 [big]']
+    names = [name for name, _, _ in compare_references.parameter_pairs(fit(0.5), fit(0.3))]
+    assert names == ['K_p1 [big]', 'K_p1 [small]']
+
+
+def test_parameters_not_compared_are_left_out():
+    assert 't0_p2' in NOT_COMPARED['R4b']
+    fit = {'dataset': 'R4b', 'parameters': {'t0_p2': row(1.), 'K_p2': row(2.)}}
+    assert [name for name, _, _ in compare_references.parameter_pairs(fit, fit)] == ['K_p2']
+
+
+def test_every_run_with_repeats_has_thresholds():
+    thresholds = compare_references.load_thresholds()
+    if thresholds is None:
+        return
+    for reference in references():
+        if reference.name != thresholds['reference']:
+            continue
+        measured = measure_thresholds.measure(reference)
+        assert sorted(set(measured) - set(thresholds)) == []
+        for run in measured:
+            assert set(thresholds[run]) == set(measure_thresholds.FLOOR), run
+    assert set(thresholds['default']) == set(measure_thresholds.FLOOR)
+    json.dumps(thresholds)

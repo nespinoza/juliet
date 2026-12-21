@@ -11,8 +11,10 @@ validation/reports/A_vs_B/README.md, a table per run, and per run an overlay of 
 bundle, of the two median models.
 
 For a dataset whose posterior has two peaks (catalog.MODES: TOI-141 c's period and its alias), the parameters are
-compared within each peak that both fits sampled, as '<parameter> [<peak>]'. How the samples split between the peaks
-changes from fit to fit, so the weights are reported and not judged.
+compared within each peak that both fits give at least MIN_PEAK_WEIGHT of their samples, as '<parameter> [<peak>]'.
+How the samples split between the peaks changes from fit to fit, so the weights are reported and not judged. (The
+samples are drawn with the weights, so a peak with a fraction of a per cent of the weight repeats a few points many
+times, and its widths say nothing.)
 
 The report starts with the packages whose versions differ between A and B. A dataset that moved with every sampler
 points at juliet or a modelling package; one that moved with one sampler only points at that sampler.
@@ -28,8 +30,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import make_bundle  # noqa: E402
+from catalog import NOT_COMPARED  # noqa: E402
 
 THRESHOLDS = HERE / 'THRESHOLDS.json'
+MIN_PEAK_WEIGHT = 0.1
 
 
 def load_thresholds(path=THRESHOLDS):
@@ -48,15 +52,19 @@ def half_width(row):
 
 
 def parameter_pairs(a, b):
-    """[(row name, row of A, row of B)]: per peak when both summaries have the same peaks, else the whole posterior."""
+    """[(row name, row of A, row of B)]: per peak when both summaries have the same peaks (each peak both give at least
+    MIN_PEAK_WEIGHT), else the whole posterior. The parameters of catalog.NOT_COMPARED are left out."""
+    skip = NOT_COMPARED.get(a.get('dataset'), {})
     if a.get('modes') and b.get('modes') and set(a['modes']) == set(b['modes']):
         pairs = []
         for mode in sorted(a['modes']):
-            rows_a, rows_b = a['modes'][mode]['parameters'], b['modes'][mode]['parameters']
-            if rows_a and rows_b:
-                pairs += [('{} [{}]'.format(name, mode), row, rows_b.get(name)) for name, row in sorted(rows_a.items())]
+            mode_a, mode_b = a['modes'][mode], b['modes'][mode]
+            rows_a, rows_b = mode_a['parameters'], mode_b['parameters']
+            if rows_a and rows_b and min(mode_a['weight'], mode_b['weight']) >= MIN_PEAK_WEIGHT:
+                pairs += [('{} [{}]'.format(name, mode), row, rows_b.get(name)) for name, row in sorted(rows_a.items())
+                          if name not in skip]
         return pairs
-    return [(name, row, b['parameters'].get(name)) for name, row in sorted(a['parameters'].items())]
+    return [(name, row, b['parameters'].get(name)) for name, row in sorted(a['parameters'].items()) if name not in skip]
 
 
 def mode_weights(a, b):
@@ -98,6 +106,8 @@ def markdown(dataset, description, rows, lnz, limits, weights=()):
     lines = ['## {}: {}'.format(dataset, description), '']
     if limits is None:
         lines += ['No thresholds yet (validation/THRESHOLDS.json, step 0.5c).', '']
+    for name, reason in sorted(NOT_COMPARED.get(dataset.split('@')[0], {}).items()):
+        lines += ['`{}` is not compared: {}.'.format(name, reason), '']
     if weights:
         lines += ['Samples in each peak (reported, not judged): ' + '; '.join(
             '{} {:.0%} in A, {} in B'.format(mode, weight_a, 'none' if weight_b is None else '{:.0%}'.format(weight_b))
