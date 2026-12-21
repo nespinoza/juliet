@@ -1,5 +1,5 @@
 {
- "bundle_bytes": 683580,
+ "bundle_bytes": 697895,
  "complete": true,
  "dataset": "R4c",
  "dependencies": {
@@ -24,9 +24,9 @@
   "plots/rv_CORALIE14_time.png": 81178,
   "plots/rv_FEROS_time.png": 54471,
   "plots/rv_HARPS_time.png": 62356,
-  "plots/rv_phase_p1.png": 28397,
-  "plots/rv_phase_p2.png": 32071,
-  "plots/rv_phase_p3.png": 27602,
+  "plots/rv_phase_p1.png": 33164,
+  "plots/rv_phase_p2.png": 36512,
+  "plots/rv_phase_p3.png": 32709,
   "posteriors.dat": 1281,
   "priors.dat": 1449,
   "replay.npz": 30287,

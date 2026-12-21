@@ -1,5 +1,5 @@
 {
- "bundle_bytes": 192647,
+ "bundle_bytes": 195497,
  "complete": true,
  "dataset": "S5",
  "dependencies": {
@@ -22,7 +22,7 @@
   "plots/corner.png": 15563,
   "plots/rv_A_time.png": 18420,
   "plots/rv_B_time.png": 16798,
-  "plots/rv_phase_p1.png": 22472,
+  "plots/rv_phase_p1.png": 25322,
   "posteriors.dat": 929,
   "priors.dat": 882,
   "replay.npz": 21520,

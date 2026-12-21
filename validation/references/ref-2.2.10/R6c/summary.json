@@ -1,5 +1,5 @@
 {
- "bundle_bytes": 518211,
+ "bundle_bytes": 538017,
  "complete": true,
  "dataset": "R6c",
  "dependencies": {
@@ -23,7 +23,7 @@
   "plots/lc_LCOGT_time.png": 28107,
   "plots/lc_SWOPE_time.png": 25518,
   "plots/lc_TESS_time.png": 28007,
-  "plots/lc_phase_p1.png": 32326,
+  "plots/lc_phase_p1.png": 52132,
   "posteriors.dat": 1359,
   "priors.dat": 1386,
   "replay.npz": 31995,

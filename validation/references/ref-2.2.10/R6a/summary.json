@@ -1,5 +1,5 @@
 {
- "bundle_bytes": 353369,
+ "bundle_bytes": 367935,
  "complete": true,
  "dataset": "R6a",
  "dependencies": {
@@ -21,7 +21,7 @@
   "model.npz": 181057,
   "plots/corner.png": 29343,
   "plots/lc_TESS_time.png": 28343,
-  "plots/lc_phase_p1.png": 26582,
+  "plots/lc_phase_p1.png": 41148,
   "posteriors.dat": 786,
   "priors.dat": 756,
   "replay.npz": 18598,

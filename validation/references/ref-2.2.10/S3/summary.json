@@ -1,5 +1,5 @@
 {
- "bundle_bytes": 201139,
+ "bundle_bytes": 237242,
  "complete": true,
  "dataset": "S3",
  "dependencies": {
@@ -21,7 +21,8 @@
   "model.npz": 11040,
   "plots/corner.png": 41327,
   "plots/lc_SIM_time.png": 27142,
-  "plots/lc_phase_p1.png": 27732,
+  "plots/lc_phase_p1.png": 29504,
+  "plots/lc_phase_p1_full.png": 34331,
   "posteriors.dat": 781,
   "priors.dat": 819,
   "replay.npz": 17787,

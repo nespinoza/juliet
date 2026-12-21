@@ -1,5 +1,5 @@
 {
- "bundle_bytes": 900406,
+ "bundle_bytes": 984972,
  "complete": true,
  "dataset": "R5",
  "dependencies": {
@@ -21,13 +21,13 @@
   "model.npz": 246258,
   "plots/corner.png": 64854,
   "plots/lc_TESS_time.png": 38047,
-  "plots/lc_phase_p1.png": 23207,
+  "plots/lc_phase_p1.png": 98331,
   "plots/rv_CORALIE07_time.png": 61026,
   "plots/rv_CORALIE14_time.png": 83658,
   "plots/rv_FEROS_time.png": 53490,
   "plots/rv_HARPS_time.png": 61148,
-  "plots/rv_phase_p1.png": 28034,
-  "plots/rv_phase_p2.png": 30526,
+  "plots/rv_phase_p1.png": 33076,
+  "plots/rv_phase_p2.png": 34926,
   "posteriors.dat": 1707,
   "priors.dat": 1638,
   "replay.npz": 44825,
