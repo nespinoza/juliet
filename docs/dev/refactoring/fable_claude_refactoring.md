@@ -492,6 +492,28 @@ This step has three parts, because the fits run on the maintainer's server and n
 
 Every step here is a minimal edit inside the existing functions. **No code moves and nothing is renamed.** Each fix gets a test that fails before it and passes after, and each removes its strict xfail.
 
+**Scope (decided by the maintainer, 2026-12-21):** 2.2.11 is the cleanest "before" of the refactor, and ships before it starts. Every bug that gives wrong numbers, crashes, or changes the user's data is fixed here, so that `ref-2.2.11` → 3.0 compares the refactor alone. The limit "only where the fix is a few lines" of step 1.5 is lifted for the crashes of `evaluate`: they are fixed inside the existing functions, so that phase 5 reproduces working behaviour rather than xfails. Left for 3.0: behaviour that works as designed (a global `evaluate` after `t=` returns every instrument stacked, section 6 of the report), missing features (shared RV instrument parameters, `non_linear_functions` for RVs: 2.2.11 raises a clear error or warns), juliet's default of 500 live points, and the samplers' own behaviour (UltraNest pauses, MultiNest disk use: documented only).
+
+**Every fix documents itself (decided by the maintainer).** For each fix:
+
+1. Search the documentation (`docs/user`, `docs/tutorials`, `README.md`, docstrings, `CHANGELOG.md`) for what it touches, and correct every place that describes the old behaviour or never described it.
+2. Where the behaviour changes, the page says so with a versioned note, in this form: "In juliet < 2.2.11, X. From 2.2.11, Y." Use Sphinx's `.. versionchanged:: 2.2.11` directive, so the notes look the same everywhere and can be searched.
+3. Where an earlier change was badly documented (the CHANGELOG claims a fix the code doesn't have, a feature never reached the docs, or the docs give the wrong units), say so in the 2.2.11 CHANGELOG under "Documentation", and in the step's PR.
+
+Found so far (step 0.5c, 2026-12-21):
+
+| What | Where | Badly documented how |
+|---|---|---|
+| GP units | `priorsnparameters.rst`, `gps.rst` | Every GP table says `GP_sigma` is in ppm for photometry. Only the george kernels use ppm. The celerite Matérn's `GP_sigma` is an amplitude in relative flux; the celerite exponential and Matérn × exponential kernels take `GP_sigma` as a variance in relative flux and `GP_timescale` as a rate (1/time), not a time-scale. (K2-32's priors were wrong because of this, 0.5b.) Check every kernel, including the quasi-periodic `GP_B` and the SHO `GP_S0`. |
+| ExpSine2 `Gamma` | CHANGELOG 2.2.6, `priorsnparameters.rst` | 2.2.6 says it fixed juliet fitting log(Gamma); the code still puts ln(Gamma) in the kernel (`test_exp_sine_squared_gamma_is_the_documented_coefficient`). Find what 2.2.6 changed before fixing it again (step 1.1). |
+| Multi-planet TTVs | CHANGELOG 2.2.5 | Says #110 and #97 were fixed; #135 shows every planet still takes the last planet's times (step 1.2). |
+| `CeleriteDoubleSHOKernel` | nowhere | Not in the user docs; its docstring cites celerite2's RotationTerm, which it doesn't follow (step 1.1). |
+| Eclipses, phase curves, light-travel delay, `fp`, `t_secondary`, `phaseoffset` | nowhere | In the code since 2.2.0–2.2.9 (CHANGELOG), never in the user docs. `phaseoffset` has no effect on an eclipse-only model. |
+| `non_linear_functions`, `extra_loglikelihood`, the u1/u2 and c1–c4 limb-darkening coefficients, `dynesty_save_states`/`dynesty_resume`, `ecclim`, `starting_point`, catwoman's `phi`, kelp | nowhere | In the CHANGELOG or the code, never in the user docs. |
+| `evaluate` with `nsamples` | `transitfits.rst`, `rvfits.rst` | Both say 1000 samples are used by default; with fewer posterior samples the median is taken over empty rows (step 1.5.6). |
+| `get_quantiles`, `bin_data` | `transitfits.rst`, `jointfits.rst` | Used in the tutorials; their numbers change with the fixes of step 1.6. |
+| MultiNest `out_folder` | `quicktest.rst` | The warning gives 69 characters; check MultiNest's actual limit when giving the clear error of step 1.7. |
+
 #### Step 1.1: the two kernel fixes
 
 - **Category:** C. **Depends on:** 0.2. **Status:** written (`8399ef6`).
@@ -526,17 +548,21 @@ Every step here is a minimal edit inside the existing functions. **No code moves
   1. `get_log_likelihood`: add the missing `return` for a global model without a GP.
   2. `fit.loglike`: `extra_loglikelihood['loglikelihood']` becomes `self.extra_loglikelihood[...]`. Add a test with an extra likelihood that reads a parameter no model uses, which is the pattern step 9.0 relies on.
   3. Global GP likelihood: return `-inf` when the GP solver raises, as the per-instrument path does, catching the specific linear-algebra exceptions and counting them. This is Opus decision 4 and needs approval.
+  4. `fit()` ends by replacing its dictionary of parameter values with the results, which drops the fixed parameters, so `loglike` raises KeyError on the object `fit()` returns (`restore_parameters` in the tests works around it).
+  5. R8b: the CORALIE14 likelihood is NaN (0.5c). Find why before fixing.
 
-#### Step 1.5: minimal evaluation fixes
+#### Step 1.5: evaluation fixes
 
 - **Category:** B. **Depends on:** 0.3.
-- **Do**, one commit each, **and only where the fix is a few lines.** Anything that needs restructuring stays a strict xfail for phase 5.
+- **Do**, one commit each, inside the existing functions (the scope at the top of phase 1 lifts the earlier limit to fixes of a few lines). Only what the scope leaves for 3.0 stays a strict xfail.
   1. Set `original_GPregressors` when the model is built, so `evaluate(inst)` works on a global GP before any `t=` call (#125 and the first row of the Opus matrix).
   2. Restore `noise_model.X` after a per-instrument `t=` evaluation, so a later `evaluate(inst)` works.
   3. Wrap the body of `evaluate_model` in `try/finally` so `self.inames` and the instrument times are restored after an exception.
   4. Review and merge PR #137 for #132, keeping its author's credit.
   5. Make the RV linear model work with `t=` (the rest of #128).
   6. **Category C, with approval:** when the posterior has fewer samples than `nsamples`, use the number available, so `evaluate()` no longer returns a median over zero rows (section 2.6). The CHANGELOG entry says who is affected: anyone who called `evaluate` without `all_samples=True` on a posterior of fewer than 1000 samples, mostly short emcee runs.
+  7. Also fixed here (scope above): the t= path of global photometric GPs (it uses variables only the RV path defines); `return_components` for an instrument without a transit, and RV components sized for one instrument; `evaluate()` with no instrument (`dictionary[None]`); a regressor dictionary, which the docstring asks for, against the array the code needs; replacing the non-linear function's regressor at evaluation; the RV `t=` path and `ndatapoints_per_instrument`; scalar `parameter_values` that silently ignore `t=` (raise, at least); `sort_GP` with a one-dimensional regressor; a shared `sigma_w_A_B` with a GP; `phaseoffset` on an eclipse-only model; an instrument named like a GP parameter (B, C, L, Q...).
+  8. `load` keeps the user's dictionaries by reference, and a global celerite GP sorts them in place: work on copies.
 - **Done when:** the matching xfails are removed, and the count of the remaining ones is reported.
 
 #### Step 1.6: small utilities and prior names
@@ -550,6 +576,8 @@ Every step here is a minimal edit inside the existing functions. **No code moves
   5. `writepp`: convert `omega` to radians in the two branches where only one of `ecc` and `omega` is free, so `inc_pN` in `posteriors.dat` is right. Only the derived `inc` line changes.
   6. `readpriors` skips blank lines and lines of whitespace.
   7. The `Exponential` prior (decision D12, decided): keep what it computes, a Gamma distribution of shape `a` and scale 1, and say so in the docs and the docstring. Return a scalar in place of the one-element array, checking that no sampled value changes.
+  8. `save_priorfile` writes an exponential prior's single hyperparameter.
+  9. Check the file round trip: `load(out_folder=...)` doesn't write one argument, so a reload falls back to the default (`test_file_round_trip.py`). Fix it if the fix is small.
 
 #### Step 1.7: packaging hotfix and input warnings
 
@@ -562,6 +590,9 @@ Every step here is a minimal edit inside the existing functions. **No code moves
   4. `load.save()` copies files with `shutil.copyfile` in place of `os.system('cp ...')`. Same for the `rm -r` in `get_all_TESS_data`.
   5. Add `import pickle` to `fit.py`, so it no longer depends on the star import from `utils`.
   6. Warn at `load` when an instrument name contains `_`, or contains `-` while `ld_laws` names instruments. Both are certain to be misread today (section 2.6).
+  7. Name the parameter in the error for an unknown GP parameter name (today "KeyError: None").
+  8. A clear error when the MultiNest output path is longer than MultiNest accepts, in place of its own failure.
+  9. Warn when `non_linear_functions` is given for RVs, which ignore it, and raise a clear error for shared RV instrument parameters (`sigma_w_A_B`), which only photometry supports.
 - **Don't:** add any check that could reject an input that runs today.
 
 #### Step 1.7b: guard against stale results
@@ -593,13 +624,19 @@ Every step here is a minimal edit inside the existing functions. **No code moves
   7. The literature test marks these differences in `EXPLAINED` (`tests/scientific/test_tutorials.py`). Once the tutorials change, the next reference fits them as the tutorials do; remove those entries when the new fits agree.
 - **Done when:** the tutorials' text and code use the new values, and the tutorial replay test (`tests/contract/test_tutorial_replay.py`) passes.
 
+#### Step 1.7d: document what never reached the docs
+
+- **Category:** documentation. **Depends on:** 1.1 to 1.7c (each fix has already corrected the pages it touches).
+- **Do:** write the user documentation of the features in the table at the top of phase 1 that are in the code but not in the docs: eclipses, phase curves and light-travel delay (`fp`, `t_secondary`, `phaseoffset`), `non_linear_functions`, `extra_loglikelihood`, the u1/u2 and c1–c4 limb-darkening coefficients, `dynesty_save_states` and `dynesty_resume`, `ecclim`, `starting_point`, catwoman and kelp, `CeleriteDoubleSHOKernel`. Each says what it does in 2.2.11 and since which version it exists, and its units. Fix the GP tables of `priorsnparameters.rst` kernel by kernel, with a `.. versionchanged:: 2.2.11` note where only the documentation changed ("Before 2.2.11 this page gave X; the code has always used Y").
+- **Done when:** every row of that table is documented or struck through with the reason, and the tutorial replay test passes.
+
 #### Step 1.8: release 2.2.11
 
-- **Category:** none. **Depends on:** 1.1 to 1.7c.
+- **Category:** none. **Depends on:** 1.1 to 1.7d.
 - **Do:**
-  1. The maintainer runs `validation/run_reference.py --reference ref-2.2.11 --all --repeats 3` on the server with `dev-2.2.11` installed, and pushes the bundles.
+  1. The maintainer runs `validation/run_reference.py --reference ref-2.2.11 --all --repeats 3` on the server with `dev-2.2.11` installed, and pushes the bundles. Then `ref-2.2.11-samplers`, the same juliet with the newest release of every sampler (`validation/README.md`, step 4b).
   2. Run `validation/compare_references.py ref-2.2.10 ref-2.2.11`. Every difference beyond the thresholds must be explained by a phase 1 fix. Report the table and the overlay plots.
-  3. Finish the CHANGELOG. Merge `dev-2.2.11` into `dev` and run the code suite and the replay test there.
+  3. Finish the CHANGELOG, with a "Documentation" section listing what earlier versions documented badly (the table at the top of phase 1). Merge `dev-2.2.11` into `dev` and run the code suite and the replay test there.
   4. Merge `dev` into `master` and tag `v.2.2.11`. The maintainer publishes.
   5. Create `dev-3.0` from the `v.2.2.11` tag, and set its version to `3.0.0.dev0`.
 - **Done when:** the maintainer has published, and the open issues fixed here have draft replies.
@@ -890,7 +927,7 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
 ## 8. Sequence and risks
 
 ```text
-0.1 → 0.2 → 0.3 ─┬→ 0.5a → 0.5b (server) → 0.5c → 1.1 … 1.7b → 1.8 (2.2.11, then cut dev-3.0)
+0.1 → 0.2 → 0.3 ─┬→ 0.5a → 0.5b (server) → 0.5c → 1.1 … 1.7d → 1.8 (2.2.11, then cut dev-3.0)
       0.4 ───────┘         │
       0.6                  ├→ 9.0 (astrometry bridge, needs 1.4 and 2.1)
                            ↓
