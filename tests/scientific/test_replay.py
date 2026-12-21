@@ -21,6 +21,7 @@ import juliet
 from contract.helpers import restore_parameters, write_results
 from golden.tolerances import ARRAY_ABS_OF_LARGEST, ARRAY_REL, CATWOMAN_ARRAY_REL, CATWOMAN_LOGLIKE_REL, LOGLIKE_ABS, \
     LOGLIKE_REL
+from scientific.bundles import changed_by_fix
 from scientific.datasets import DATASETS, ROOT, arguments
 
 REFERENCES = Path(os.environ.get('JULIET_REFERENCES', ROOT / 'validation' / 'references'))
@@ -74,6 +75,19 @@ def fit_from_samples(name, names, values, out_folder):
     return restore_parameters(quietly(dataset.fit, sampler='dynesty', **fit_kwargs))
 
 
+def expect_the_fix_to_change(reference, name, computed, expected, rtol, atol, what='log-likelihoods'):
+    """For a dataset fitted before a fix that changes its results (CHANGED_BY_FIXES in validation/settings.py): the fix must change what
+    was stored, and the test warns instead of comparing. Returns whether that was the case."""
+    why = changed_by_fix(reference, name)
+    if why is None:
+        return False
+    assert not np.allclose(computed, expected, rtol=rtol, atol=atol), \
+        '{} {}: expected the fix to change the stored {}, which it does not ({})'.format(reference.name, name, what, why)
+    warnings.warn('{} {}: the stored {} differ from juliet\'s now, as expected: {}.'.format(
+        reference.name, name, what, why))
+    return True
+
+
 @pytest.mark.parametrize('reference, name', bundles())
 def test_loglike_of_the_stored_samples(reference, name, tmp_path):
     with stored(reference, name) as replay:
@@ -83,6 +97,8 @@ def test_loglike_of_the_stored_samples(reference, name, tmp_path):
     computed = np.array([results.loglike(values[i, columns]) for i in range(len(values))])
     rtol = CATWOMAN_LOGLIKE_REL if name in CATWOMAN else LOGLIKE_REL
     expected = np.array(expected, dtype=float)
+    if expect_the_fix_to_change(reference, name, computed, expected, rtol, LOGLIKE_ABS):
+        return
     for i, (right, why) in EXPLAINED.get((reference.name, name), {}).items():
         warnings.warn('{} {}: sample {} was stored with log-likelihood {:.6f}, which should be {:.6f}: {}.'.format(
             reference.name, name, i, expected[i], right, why))
@@ -112,5 +128,8 @@ def test_model_at_the_stored_median(reference, name, tmp_path):
     for key, expected in models.items():
         kind, instrument, _ = key.split('/')
         computed = quietly(getattr(results, kind).evaluate, instrument, parameter_values=median, all_samples=True)
+        if expect_the_fix_to_change(reference, name, computed, expected, rtol,
+                                    ARRAY_ABS_OF_LARGEST * np.nanmax(np.abs(expected)), key):
+            continue
         np.testing.assert_allclose(computed, expected, rtol=rtol, atol=ARRAY_ABS_OF_LARGEST * np.nanmax(np.abs(expected)),
                                    err_msg=key)

@@ -32,16 +32,15 @@ def ttv_model(**dts):
     return model
 
 
-@xfail(AssertionError, 'Issue #135. All planets use the last planet\'s TTV shifts, because dummy_time is overwritten '
-                       'in one loop and used in another: fit.py:3649. Fixing this is a science change.')
 def test_ttv_shift_of_a_planet_moves_that_planet():
+    # Fixed in 2.2.11 (#135): every planet used the last planet's shifted times. See tests/unit/test_multiplanet_ttvs.py.
     base = {'dt_p1_A_0': 0., 'dt_p1_A_1': 0., 'dt_p2_A_0': 0.}
     moved = ttv_model(**dict(base, dt_p1_A_0=0.02)).model['A']['p1']
     assert np.max(np.abs(moved - ttv_model(**base).model['A']['p1'])) > 1e-4
 
 
-@xfail(AssertionError, 'Issue #135: same cause as test_ttv_shift_of_a_planet_moves_that_planet.')
 def test_ttv_shift_of_a_planet_leaves_other_planets_alone():
+    # Fixed in 2.2.11 (#135).
     base = {'dt_p1_A_0': 0., 'dt_p1_A_1': 0., 'dt_p2_A_0': 0.}
     moved = ttv_model(**dict(base, dt_p2_A_0=0.02)).model['A']['p1']
     np.testing.assert_array_equal(moved, ttv_model(**base).model['A']['p1'])
@@ -73,10 +72,8 @@ def test_phase_offset_changes_an_eclipse_only_model():
     assert np.max(np.abs(results[0] - results[1])) > 1e-6
 
 
-@xfail(AssertionError, 'CeleriteDoubleSHOKernel says it follows celerite2\'s RotationTerm, where '
-                       'omega2 = 8 pi Q2 / (P sqrt(4 Q2^2 - 1)). juliet uses Q1 in that expression: fit.py:5452. '
-                       'Fixing this is a science change.')
 def test_double_sho_matches_celerite2_rotation_term():
+    # Fixed in 2.2.11: omega2 was computed from Q1, and it should be Q2.
     p = KERNELS['CeleriteDoubleSHOKernel']['rv']
     params = rv_parameters()
     for name, value in p.items():
@@ -92,13 +89,13 @@ def test_double_sho_matches_celerite2_rotation_term():
     assert noise.parameter_vector[5] == pytest.approx(np.log(expected_omega2))
 
 
-@xfail(AssertionError, 'george\'s ExpSine2Kernel gamma is linear, but juliet sets it to log(GP_Gamma), so the '
-                       'coefficient in the kernel is ln(Gamma): fit.py:5379. A Gamma below 1 gives a negative one. '
-                       'Fixing this is a science change, and would invalidate existing priors.')
-def test_exp_sine_squared_gamma_is_the_documented_coefficient():
+@pytest.mark.parametrize('gamma', [0.5, 2.])
+def test_exp_sine_squared_gamma_is_the_documented_coefficient(gamma):
+    # Fixed in 2.2.11: from 2.2.6 to 2.2.10 the coefficient was ln(Gamma), as george's gamma isn't a logarithm.
     params = rv_parameters()
     for name, value in KERNELS['ExpSineSquaredSEKernel']['rv'].items():
         params['GP_{}_A'.format(name)] = value
+    params['GP_Gamma_A'] = gamma
     data = rv_data()
     data['GP_regressors_rv'] = {'A': data['t_rv']['A']}
     dataset, model = build(params, 'rv', **data)
@@ -199,7 +196,7 @@ def shared_jitter_gp(mode):
     return params, data
 
 
-@pytest.mark.parametrize('mode,line', [('instrument', 'fit.py:5411'), ('global', 'fit.py:4573')])
+@pytest.mark.parametrize('mode,line', [('instrument', 'fit.py:5412'), ('global', 'fit.py:4573')])
 @xfail(KeyError, 'A shared sigma_w_A_B is not understood once a GP is involved.')
 def test_shared_jitter_with_gp(mode, line):
     params, data = shared_jitter_gp(mode)
@@ -236,7 +233,7 @@ def unknown_gp_input():
     return params, data
 
 
-@xfail(AssertionError, 'Unknown GP parameter names give "KeyError: None" instead of naming the problem: fit.py:5624.')
+@xfail(AssertionError, 'Unknown GP parameter names give "KeyError: None" instead of naming the problem: fit.py:5625.')
 def test_unknown_gp_parameter_has_a_useful_message():
     params, data = unknown_gp_input()
     with pytest.raises(Exception, match='nonsense'):
@@ -244,7 +241,7 @@ def test_unknown_gp_parameter_has_a_useful_message():
 
 
 @xfail(KeyError, 'An instrument named like a GP parameter (B, C, L, Q...) is mistaken for it, because get_kernel_name '
-                 'looks for the instrument anywhere in the prior name: fit.py:5624.')
+                 'looks for the instrument anywhere in the prior name: fit.py:5625.')
 def test_instrument_named_like_a_gp_parameter():
     params = rv_parameters(('A', 'B'))
     for name in ('A', 'B'):

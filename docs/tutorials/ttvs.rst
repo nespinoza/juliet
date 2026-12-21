@@ -32,6 +32,12 @@ Within `juliet`, the transit times are defined through the parameter ``T_p1_inst
 ``TESS``), ``n`` the transit epoch and, in this case, we are fitting the transit-times to planet ``p1``; ``juliet`` is able to handle different perturbations for different planets 
 in the system. 
 
+.. versionchanged:: 2.2.11
+   In juliet < 2.2.11, a fit with TTVs for two or more planets gave every planet the TTVs of the last one (issue #135), so only that
+   planet's TTVs were fitted correctly, and mixing the ``T`` parametrization for some planets with ``dt`` or no TTVs for others raised
+   an error. From 2.2.11, each planet uses its own TTVs, and the parametrizations can be mixed. Fits with TTVs for a single planet are
+   unchanged.
+
 Let's try finding how big the perturbations are on the HATS-46 b TESS dataset. For this, we use the same priors used in section :ref:`transitfit`, but we remove the priors 
 on :math:`t_0` and :math:`P` (i.e., ``t0_p1`` and ``P_p1``), and add the priors for each time of transit. We will assume normal, zero-mean gaussian priors with a standard deviation 
 of 0.1 days (i.e., about 2.4 hours) for the planet. We define these along the other priors previously defined for HATS-46 b as follows:

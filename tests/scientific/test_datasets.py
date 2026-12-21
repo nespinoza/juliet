@@ -115,10 +115,8 @@ def is_number(text):
     return True
 
 
-TTV_BUG = pytest.mark.xfail(strict=True, raises=AssertionError,
-                            reason='Issue #135: with TTVs, every planet uses the last planet\'s shifted times '
-                                   '(dummy_time is overwritten in the loop over planets). See test_known_bugs.py.')
-AGREEMENT = [pytest.param('S1a', marks=TTV_BUG), pytest.param('S1b', marks=TTV_BUG), 'S2', 'S3', 'S4', 'S5',
+# S1a and S1b agree from 2.2.11, which fixed issue #135 (every planet took the last planet's TTV shifts).
+AGREEMENT = ['S1a', 'S1b', 'S2', 'S3', 'S4', 'S5',
              pytest.param('S6', marks=NEEDS_CATWOMAN), 'A1']
 
 

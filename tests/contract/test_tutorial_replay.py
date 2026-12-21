@@ -43,9 +43,9 @@ FAILING = {
         618: SUBPLOT_STRING + ' It also needs the results of the block at line 570.',
     },
     'tutorials/ttvs': {
-        84: 'Uses np, but the tutorial never imports numpy.',
-        135: 'Uses np, but the tutorial never imports numpy.',
-        208: 'Uses n_live_points, which is never defined, and the priors of the block at line 135.',
+        90: 'Uses np, but the tutorial never imports numpy.',
+        141: 'Uses np, but the tutorial never imports numpy.',
+        214: 'Uses n_live_points, which is never defined, and the priors of the block at line 141.',
     },
 }
 
