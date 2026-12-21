@@ -84,6 +84,18 @@ def init_batman(t, ld_law, nresampling=None, etresampling=None):
 
      return params,m
 
+def batman_light_curve(m, params):
+    """
+    m.light_curve(params), for a transit or an eclipse model. For an eclipse, batman finds the time of conjunction
+    from params.t_secondary only when t_secondary differs from its previous call; otherwise it keeps the t0 that juliet
+    has just set, which ignores t_secondary. So evaluating the same sample twice in a row gave two different eclipses
+    (and the stored log-likelihoods of the repeated posterior samples were wrong). Setting the time of conjunction here
+    gives the same model whatever was evaluated before.
+    """
+    if getattr(m, 'transittype', 1) == 2:
+        params.t0 = m.get_t_conjunction(params)
+    return m.light_curve(params)
+
 def init_catwoman(t, ld_law, nresampling = None, etresampling = None):
     """  
     This function initializes the catwoman code.
