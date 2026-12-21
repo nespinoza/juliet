@@ -64,3 +64,65 @@ def test_extra_loglikelihood_reads_a_parameter_no_model_uses(sampler, out_folder
         vector = free_vector(with_extra, dict(params, astro_x=x))
         np.testing.assert_allclose(with_extra.loglike(vector) - without.loglike(vector),
                                    astrometry({'astro_x': x}), rtol=1e-12, atol=1e-9)
+
+
+# ---------------------------------------------------------------- GP solver failures
+# A GP covariance matrix the solver can't factorize gives a log-likelihood of -inf, on both GP paths, and is counted.
+# Only the solvers' linear-algebra errors are caught: before 2.2.11, the per-instrument path caught every exception
+# (hiding juliet's own errors as -inf), and the global path none (so one bad parameter set ended the fit).
+celerite = pytest.importorskip('celerite')
+from contract.helpers import gp_inputs  # noqa: E402
+
+SOLVER_ERRORS = [np.linalg.LinAlgError('not positive definite'), celerite.solver.LinAlgError('failed to factorize')]
+
+
+def gp_model_raising(mode, error, monkeypatch):
+    params, data = gp_inputs('lc', mode)
+    _, model = build(params, 'lc', **data)
+    noise_models = ([model.dictionary['global_model']['noise_model']] if mode == 'global' else
+                    [model.dictionary[name]['noise_model'] for name in model.inames])
+
+    def fail(*args, **kwargs):
+        raise error
+
+    for noise_model in noise_models:
+        monkeypatch.setattr(noise_model.GP, 'log_likelihood', fail)
+    model.generate(params)
+    return model, params
+
+
+@pytest.mark.parametrize('mode', ['global', 'instrument'])
+@pytest.mark.parametrize('error', SOLVER_ERRORS, ids=['numpy', 'celerite'])
+def test_a_gp_solver_failure_gives_minus_infinity_and_is_counted(mode, error, monkeypatch):
+    model, params = gp_model_raising(mode, error, monkeypatch)
+    assert model.gp_failures == 0
+    assert model.get_log_likelihood(params) == -np.inf
+    assert model.get_log_likelihood(params) == -np.inf
+    assert model.gp_failures == 2
+
+
+@pytest.mark.parametrize('mode', ['global', 'instrument'])
+def test_other_errors_in_a_gp_likelihood_are_raised(mode, monkeypatch):
+    model, params = gp_model_raising(mode, KeyError('a bug in juliet'), monkeypatch)
+    with pytest.raises(KeyError, match='a bug in juliet'):
+        model.get_log_likelihood(params)
+
+
+def test_a_fit_warns_with_the_number_of_gp_failures(monkeypatch, out_folder):
+    """The count is reported when fit() ends. The model level above checks how it is counted; this checks the report,
+    with a likelihood that fails as a GP solver would for half of the prior."""
+    import juliet
+    from sampler.recovery import fit_priors, synthetic_transit
+    original = juliet.model.get_log_likelihood
+
+    def sometimes_failing(self, parameter_values):
+        if parameter_values['p_p1'] > 0.12:
+            self.gp_failures += 1
+            return -np.inf
+        return original(self, parameter_values)
+
+    monkeypatch.setattr(juliet.model, 'get_log_likelihood', sometimes_failing)
+    t, y, yerr = synthetic_transit()
+    dataset = juliet.load(priors=fit_priors(), t_lc=t, y_lc=y, yerr_lc=yerr, out_folder=out_folder)
+    with pytest.warns(UserWarning, match=r'could not compute the likelihood of \d+ of the parameter sets'):
+        dataset.fit(sampler='dynesty', n_live_points=30, maxiter=200, rstate=np.random.default_rng(3))

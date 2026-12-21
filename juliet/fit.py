@@ -112,6 +112,15 @@ log2pi = np.log(2. * np.pi)  # ln(2*pi)
 # Import all the utils functions:
 from .utils import *
 
+# What the GP solvers raise when a covariance matrix can't be factorized (for example, when it isn't positive definite
+# for the parameters tried). A likelihood evaluation that raises one of them gets a log-likelihood of -inf and is
+# counted (model.gp_failures); anything else is raised.
+GP_SOLVER_ERRORS = (np.linalg.LinAlgError,)
+try:
+    GP_SOLVER_ERRORS += (celerite.solver.LinAlgError,)
+except NameError:
+    pass
+
 __all__ = ['load', 'fit', 'gaussian_process', 'model']
 
 def _accepted_keywords(function):
@@ -2497,6 +2506,16 @@ class fit(object):
                 if 'ta' in out.keys():
                     self.ta = out['ta']
 
+        # Likelihood evaluations whose GP covariance the solver couldn't factorize got -inf. Count them (only those of
+        # this process: with nthreads, the other processes' evaluations aren't counted):
+        gp_failures = sum(model.gp_failures for model in (getattr(self, 'lc', None), getattr(self, 'rv', None))
+                          if model is not None)
+        if gp_failures > 0:
+            warnings.warn('The GP solver could not compute the likelihood of {} of the parameter sets tried (the GP '
+                          'covariance matrix could not be factorized), so they were given a log-likelihood of -inf. '
+                          'A few are expected near the edges of wide GP priors; many suggest priors that allow '
+                          'covariances that are not positive definite.'.format(gp_failures))
+
         # Either fit done or extracted. If doesn't exist, create the posteriors.dat file:
         if self.out_folder is not None:
             if not os.path.exists(self.out_folder + 'posteriors.dat'):
@@ -4607,9 +4626,13 @@ class model(object):
                     'noise_model'].set_parameter_vector(parameter_values)
                 self.dictionary['global_model']['noise_model'].yerr = np.sqrt(
                     self.model['global_variances'])
-                self.dictionary['global_model']['noise_model'].compute_GP()
-                return self.dictionary['global_model'][
-                    'noise_model'].GP.log_likelihood(residuals)
+                try:
+                    self.dictionary['global_model']['noise_model'].compute_GP()
+                    return self.dictionary['global_model'][
+                        'noise_model'].GP.log_likelihood(residuals)
+                except GP_SOLVER_ERRORS:
+                    self.gp_failures += 1
+                    return -np.inf
             else:
                 return self.gaussian_log_likelihood(residuals,
                                                     self.model['global_variances'])
@@ -4626,7 +4649,8 @@ class model(object):
                     try:
                         log_like += self.dictionary[instrument][
                             'noise_model'].GP.log_likelihood(residuals)
-                    except:
+                    except GP_SOLVER_ERRORS:
+                        self.gp_failures += 1
                         log_like = -np.inf
                         break
                 else:
@@ -4705,6 +4729,8 @@ class model(object):
 
         # Save the log_like_calc boolean:
         self.log_like_calc = log_like_calc
+        # How many likelihood evaluations the GP solver couldn't compute (see GP_SOLVER_ERRORS):
+        self.gp_failures = 0
         # Define variable that at each iteration defines if the model is OK or not (not OK means something failed in terms of the
         # parameter space being explored):
         self.modelOK = True
