@@ -1,8 +1,11 @@
 """
 The reference fits with each sampler (validation/settings.py): what a sampler does, apart from juliet's models.
 
-- A1 has a posterior and evidence known exactly (validation/analytic.py). Every sampler's fit of it must match them:
-  a failure there is a failure to find a known answer through juliet's prior transforms and likelihood.
+- A1 has a posterior and evidence known exactly (validation/analytic.py). Every sampler's fit of it must match them,
+  and a miss fails, always: this is a golden check of juliet. Which of two samplers is right on real data is not
+  juliet's to decide, but a sampler that misses a known answer most likely got something wrong from juliet (its prior
+  transform, its likelihood, or the way juliet reads its results), so it is investigated, not recorded (decided by the
+  maintainer, step 0.5c).
 - R3, R4b, R5 and S2 are also fitted with dynamic dynesty, and R3 and S2 with MultiNest (SAMPLER_DATASETS in
   validation/settings.py; UltraNest fits only A1, because it takes days on the others). Each of those fits is compared
   with the main (static dynesty) fit of the same dataset in the same reference, and a difference is a warning, with the
