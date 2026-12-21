@@ -99,6 +99,8 @@ import sys
 import copy
 import numpy as np
 # Useful imports for parallelization:
+import inspect
+import warnings
 import multiprocessing as mp
 from multiprocessing import Pool
 import contextlib
@@ -111,6 +113,29 @@ log2pi = np.log(2. * np.pi)  # ln(2*pi)
 from .utils import *
 
 __all__ = ['load', 'fit', 'gaussian_process', 'model']
+
+def _accepted_keywords(function):
+    """The names of the keyword arguments a function, method or class accepts.
+
+    Read with inspect, which works for dynesty's samplers whatever the version: dynesty 2 and 3 build
+    NestedSampler in __new__, with no __init__ of its own, and a function's __code__.co_varnames also lists its local
+    variables. Before 2.2.11, juliet read them that way and dropped the keywords meant for dynesty's NestedSampler.
+    """
+    try:
+        parameters = inspect.signature(function).parameters
+    except (TypeError, ValueError):
+        return set()
+    return {name for name, parameter in parameters.items()
+            if parameter.kind in (parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY)}
+
+
+def _warn_unused_keywords(kwargs, used, sampler):
+    """Warn once for each keyword given to fit that the sampler's functions don't accept."""
+    unused = sorted(set(kwargs) - set(used))
+    if unused:
+        warnings.warn('These keywords were given to fit but are not accepted by {}, so they are ignored: {}.'.format(
+            sampler, ', '.join(unused)))
+
 
 class load(object):
     """
@@ -1549,6 +1574,16 @@ class fit(object):
 
     - ...the ``ultranest`` sampler, see the docstring for `ultranest.integrationr.ReactiveNestedSampler` in `ultranest's documentation <https://johannesbuchner.github.io/UltraNest/ultranest.html#ultranest.integrator.ReactiveNestedSampler>`_
 
+    .. versionchanged:: 2.2.11
+       In juliet 2.2.3 to 2.2.10, the keywords for ``dynesty``'s ``NestedSampler`` (``bound``, ``sample``, ``walks``,
+       ``slices``, ``rstate``...) were dropped without a warning, so static ``dynesty`` fits always used
+       ``bound='multi'`` and ``sample='rwalk'`` and could not be seeded, and the keywords for ``run_nested`` were dropped
+       in 2.2.3 to 2.2.5. The ``dynesty_*`` arguments below worked only together with ``use_dynesty=True``. From
+       2.2.11, the keywords reach ``dynesty``, a keyword that no ``dynesty`` function accepts raises a warning, the
+       ``dynesty_*`` arguments also work with ``sampler='dynesty'``, and a fit given ``rstate`` (a
+       ``numpy.random.Generator``) draws its equal-weight posterior samples from it, so that it can be repeated
+       exactly (issue #138).
+
     Finally, since ``juliet`` version 2.0.26, the following keywords have been deprecated, and are recommended to be removed from code using ``juliet`` as they
     will be removed sometime in the future:
 
@@ -1779,7 +1814,9 @@ class fit(object):
             if self.dynamic:
                 self.sampler = 'dynamic_dynesty'
                 print(ws1 + 'dynamic' + ws2 + '"sampler" string' + ws3)
-            # Add the other deprecated flags to the kwargs:
+        # Add the other deprecated flags to the kwargs. Before 2.2.11, this was done only with use_dynesty = True, so
+        # the documented dynesty_* arguments were ignored with sampler = 'dynesty':
+        if 'dynesty' in self.sampler:
             if self.dynesty_bound != 'multi':
                 print(ws1 + 'dynesty_bound' + ws2 + '"bound" argument' + ws3)
                 # kwargs take presedence:
@@ -2037,14 +2074,8 @@ class fit(object):
                 # To run dynesty, we do it a little bit different depending if we are doing multithreading or not:
                 if self.nthreads is None:
 
-                    # As with the other samplers, first extract list of possible args (try-except for back-compatibility with prior dynesty versions):
-                    try:
-
-                        args = vars(DynestySampler)['__init__'].__code__.co_varnames
-
-                    except:
-
-                        args = vars(DynestySampler).keys()
+                    # As with the other samplers, first extract list of possible args:
+                    args = _accepted_keywords(DynestySampler)
 
                     d_args = {}
 
@@ -2068,13 +2099,7 @@ class fit(object):
                         sampler = DynestySampler.restore(self.out_folder + self.sampler_prefix + '_checkpoint.pkl')
 
                     # Now do the same for the actual sampler:
-                    try:
-
-                        args = sampler.run_nested.__func__.__code__.co_varnames
-
-                    except:
-
-                        args = vars(sampler).keys()
+                    args = _accepted_keywords(sampler.run_nested)
 
                     ds_args = {}
 
@@ -2082,6 +2107,8 @@ class fit(object):
                     for arg in args:
                         if arg in kwargs:
                             ds_args[arg] = kwargs[arg]
+
+                    _warn_unused_keywords(kwargs, list(d_args) + list(ds_args), 'dynesty')
 
                     ### NOTE: If the user wants to save and resume dynesty runs, they need to provide one additional keyword to juliet.fit: checkpoint_every 
                     ### (sampler state will be saved every checkpoint_every seconds); we will automatically save the checkpoint file in the output directory location
@@ -2097,15 +2124,8 @@ class fit(object):
 
                 else:
 
-                    # Before running the whole multithread magic, match kwargs with functional arguments (try-except 
-                    # for back-compatibility with prior dynesty versions):
-                    try: 
-
-                        args = vars(DynestySampler)['__init__'].__code__.co_varnames
-
-                    except:
-
-                        args = vars(DynestySampler).keys()
+                    # Before running the whole multithread magic, match kwargs with functional arguments:
+                    args = _accepted_keywords(DynestySampler)
 
                     d_args = {}
 
@@ -2124,13 +2144,7 @@ class fit(object):
                                                   self.prior_transform_r,
                                                   self.data.nparams, **d_args)
                     # Extract args:
-                    try:
-
-                        args = mock_sampler.run_nested.__func__.__code__.co_varnames
-
-                    except:
-
-                        args = vars(mock_sampler).keys()
+                    args = _accepted_keywords(mock_sampler.run_nested)
 
                     ds_args = {}
 
@@ -2138,6 +2152,8 @@ class fit(object):
                     for arg in args:
                         if arg in kwargs:
                             ds_args[arg] = kwargs[arg]
+
+                    _warn_unused_keywords(kwargs, list(d_args) + list(ds_args), 'dynesty')
                     
                     ### NOTE: If the user wants to save and resume dynesty runs, they need to provide one additional keyword to juliet.fit: checkpoint_every 
                     ### (sampler state will be saved every checkpoint_every seconds); we will automatically save the checkpoint file in the output directory location
@@ -2181,7 +2197,9 @@ class fit(object):
 
                 # Get weighted posterior:
                 weights = np.exp(results['logwt'] - results['logz'][-1])
-                posterior_samples = resample_equal(results.samples, weights)
+                # With the user's rstate, so that a seeded run gives the same samples (before 2.2.11, the resampling
+                # drew from a new, unseeded generator):
+                posterior_samples = resample_equal(results.samples, weights, rstate=d_args.get('rstate'))
 
                 # Get lnZ:
                 out['lnZ'] = results.logz[-1]

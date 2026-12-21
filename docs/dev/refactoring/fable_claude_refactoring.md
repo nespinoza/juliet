@@ -533,7 +533,8 @@ Found so far (step 0.5c, 2026-12-21):
 
 #### Step 1.3: dynesty keywords and seeding (#138)
 
-- **Category:** C (for users who pass keywords that were being dropped). **Depends on:** 0.3.
+- **Category:** C (for users who pass keywords that were being dropped). **Depends on:** 0.3. **Status:** PR open from `p1/dynesty-keywords` (2026-12-21).
+- **What was found (2026-12-21):** the bug isn't specific to dynesty 3. dynesty 2.1.5, pinned for ref-2.2.10, has no `NestedSampler.__init__` either, so static dynesty has dropped every constructor keyword since juliet 2.2.3 (#93 replaced `DynestySampler.__code__.co_varnames`, which worked on dynesty 1's function, with `vars(DynestySampler).keys()`); 2.2.6 (#109) looked up `__init__`, which fixed dynamic dynesty only. `run_nested`'s keywords were dropped in 2.2.3 to 2.2.5 and passed from 2.2.6, read from `co_varnames`, which also lists its local variables. A seeded run was still not repeatable: `resample_equal` drew the equal-weight samples from a new unseeded generator, so juliet now passes it the user's `rstate`. ref-2.2.10's static dynesty fits weren't seeded (`run_reference.py` recorded `seeded: false`), and the `ref-2.2.11` ones will be (`dynesty_forwards_rstate` detects the fix). The unanswered comment on #118 (a squared-exponential GP fit that diverges from 2.2.6 on) can't come from these keywords unless that user passed some to `fit`; 2.2.6 also added the multiprocessing pool, so ask whether the fit used `nthreads`.
 - **Do:**
   1. Replace the `vars(DynestySampler)['__init__'].__code__.co_varnames` lookups, in the single-thread and pool branches, with `inspect.signature` on the sampler class and on `run_nested`. It must work on dynesty 2.x and 3.x.
   2. Pass `rstate` through, and warn once for every keyword that no sampler function accepts.

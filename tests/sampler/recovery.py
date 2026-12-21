@@ -35,11 +35,13 @@ def fit_priors():
     return juliet.utils.generate_priors(names, distributions, hyperparameters)
 
 
-def sigmas_from_truth(sampler, out_folder):
-    """Fits, and returns how many posterior standard deviations each parameter is from its true value."""
+def sigmas_from_truth(sampler, out_folder, seed=138):
+    """Fits, and returns how many posterior standard deviations each parameter is from its true value. dynesty is
+    seeded through rstate; seed=None leaves it unseeded."""
     t, y, yerr = synthetic_transit()
     # (starting_point is only used by the MCMC samplers, which require it)
     start = {name: value + 1e-4 for name, value in TRUTH.items()}
     dataset = juliet.load(priors=fit_priors(), starting_point=start, t_lc=t, y_lc=y, yerr_lc=yerr, out_folder=out_folder)
-    samples = dataset.fit(sampler=sampler, **SETTINGS[sampler]).posteriors['posterior_samples']
+    seeded = {'rstate': np.random.default_rng(seed)} if 'dynesty' in sampler and seed is not None else {}
+    samples = dataset.fit(sampler=sampler, **SETTINGS[sampler], **seeded).posteriors['posterior_samples']
     return {name: abs(np.median(samples[name]) - value) / np.std(samples[name]) for name, value in TRUTH.items()}
