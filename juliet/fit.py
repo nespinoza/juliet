@@ -5375,8 +5375,9 @@ class gaussian_process(object):
                  self.sigma_factor)**2.)
             self.parameter_vector[base_index + 1] = np.log(
                 1. / (parameter_values['GP_alpha_' + self.input_instrument[1]]))
-            self.parameter_vector[base_index + 2] = np.log( 
-                parameter_values['GP_Gamma_' + self.input_instrument[2]])
+            # Unlike the others, george's ExpSine2Kernel gamma is not a logarithm in the parameter vector:
+            self.parameter_vector[base_index + 2] = parameter_values[
+                'GP_Gamma_' + self.input_instrument[2]]
             self.parameter_vector[base_index + 3] = np.log(
                 parameter_values['GP_Prot_' + self.input_instrument[3]])
         elif self.kernel_name == 'CeleriteQPKernel':
@@ -5449,7 +5450,7 @@ class gaussian_process(object):
             S1 = sigma**2 / ((1 + f) * omega1 * Q1)
 
             Q2 = 1 / 2 + Q0
-            omega2 = 8 * np.pi * Q1 / (P * np.sqrt(4 * Q1**2 - 1))
+            omega2 = 8 * np.pi * Q2 / (P * np.sqrt(4 * Q2**2 - 1))
             S2 = f * sigma**2 / ((1 + f) * omega2 * Q2)
 
             self.parameter_vector[0] = np.log(S1)

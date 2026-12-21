@@ -35,8 +35,7 @@ def m32(tau, p, kind, eps):
 
 def exp_sine_squared_se(tau, p, kind, eps):
     amplitude = p['sigma'] * (1e-6 if kind == 'lc' else 1.)
-    # juliet passes log(Gamma), but george's gamma isn't a logarithm, so the coefficient is ln(Gamma). See CONVENTIONS.md.
-    return amplitude**2 * np.exp(-0.5 * p['alpha'] * tau**2) * np.exp(-np.log(p['Gamma']) * np.sin(np.pi * tau / p['Prot'])**2)
+    return amplitude**2 * np.exp(-0.5 * p['alpha'] * tau**2) * np.exp(-p['Gamma'] * np.sin(np.pi * tau / p['Prot'])**2)
 
 
 def celerite_qp(tau, p, kind, eps):
@@ -60,11 +59,10 @@ def celerite_sho(tau, p, kind, eps):
 
 
 def celerite_double_sho(tau, p, kind, eps):
-    # omega2 is computed from Q1 here, as in juliet today. celerite2's RotationTerm, which juliet's comment says it
-    # follows, uses Q2. See tests/golden/CONVENTIONS.md.
+    # The same as celerite2's RotationTerm.
     Q1, Q2 = 0.5 + p['Q0'] + p['dQ'], 0.5 + p['Q0']
     w1 = 4. * np.pi * Q1 / (p['period'] * np.sqrt(4. * Q1**2 - 1.))
-    w2 = 8. * np.pi * Q1 / (p['period'] * np.sqrt(4. * Q1**2 - 1.))
+    w2 = 8. * np.pi * Q2 / (p['period'] * np.sqrt(4. * Q2**2 - 1.))
     S1 = p['sigma']**2 / ((1. + p['f']) * w1 * Q1)
     S2 = p['f'] * p['sigma']**2 / ((1. + p['f']) * w2 * Q2)
     return _sho(tau, S1, Q1, w1) + _sho(tau, S2, Q2, w2)
