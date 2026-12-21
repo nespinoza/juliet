@@ -128,7 +128,7 @@ def test_rv_linear_model_at_new_times():
 LTT = {'light_travel_delay': True, 'stellar_radius': 1.2}
 
 
-@xfail(ValueError, 'Light-travel correction uses self.times, not the times given: fit.py:4104. Related to issue #132.')
+# Fixed in 2.2.11 (#132, PR #137): with t=, the light-travel correction and the TTV shifts started from the data times.
 def test_light_travel_delay_at_new_times():
     params = {k: v for k, v in transit_parameters().items()}
     params['fp_p1'] = 5e-4
@@ -136,15 +136,18 @@ def test_light_travel_delay_at_new_times():
     _, model = build(params, 'lc', posterior=True, model_kwargs=LTT, **data)
     t = np.linspace(data['t_lc']['A'][0], data['t_lc']['A'][-1], 37)
     assert model.evaluate('A', t=t, all_samples=True).shape == t.shape
+    np.testing.assert_allclose(model.evaluate('A', t=data['t_lc']['A'], all_samples=True),
+                               model.evaluate('A', all_samples=True), rtol=1e-12)
 
 
-@xfail(ValueError, 'TTV time shifts start from self.times, not the times given: fit.py:4394. Related to issue #132.')
 def test_ttvs_at_new_times():
     params = dict(transit_parameters(), dt_p1_A_0=0.002)
     data = lc_data()
     _, model = build(params, 'lc', posterior=True, **data)
     t = np.linspace(data['t_lc']['A'][0], data['t_lc']['A'][-1], 37)
     assert model.evaluate('A', t=t, all_samples=True).shape == t.shape
+    np.testing.assert_allclose(model.evaluate('A', t=data['t_lc']['A'], all_samples=True),
+                               model.evaluate('A', all_samples=True), rtol=1e-12)
 
 
 @xfail(ValueError, 'The non-linear function\'s regressor can\'t be replaced at evaluation: fit.py:4560.')
