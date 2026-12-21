@@ -21,6 +21,8 @@ posterior is known exactly (validation/analytic.py), is fitted with every sample
 - bundle: 'full', or 'light' (summary, samples and juliet's posteriors.dat and priors.dat; no models or plots) for the
   sampler runs, which are compared by their posteriors only and would otherwise not fit in a reference's budget.
 """
+import re
+
 
 DATASET_IDS = ['R1', 'R2', 'R3', 'R4a', 'R4b', 'R4c', 'R4d', 'R5', 'R6a', 'R6b', 'R6c', 'R7', 'R8a', 'R8b', 'R9a', 'R9b',
                'R9c', 'S1a', 'S1b', 'S2', 'S3', 'S4', 'S5', 'S6', 'A1']
@@ -85,3 +87,29 @@ def settings(run, quick=False, repeat=0):
             out['sampler_kwargs'].update(QUICK_EMCEE)
     out['seed'] += REPEAT_SEED_STEP * repeat
     return out
+
+
+# Fixes that change the results of a dataset's fits: dataset: (juliet version of the fix, why). A reference made with an
+# earlier juliet was fitted with the bug, so its fits of the dataset are expected to change: the replay and synthetic
+# tests expect it (tests/scientific/bundles.py), and compare_references.py reports such runs apart, not as failures.
+TTV_FIX = "issue #135: with TTVs, juliet's model for every planet used the last planet's shifted times " \
+          "(tests/unit/test_multiplanet_ttvs.py)"
+CHANGED_BY_FIXES = {'S1a': ('2.2.11', TTV_FIX), 'S1b': ('2.2.11', TTV_FIX)}
+
+
+def version_tuple(text):
+    """'2.2.11', '2.2.11.dev0' or '2.2.11+abc' as (2, 2, 11)."""
+    return tuple(int(part) for part in re.match(r'(\d+)\.(\d+)\.(\d+)', str(text)).groups())
+
+
+def changed_by_fix(dataset, version_a, version_b=None):
+    """Why a fit of the dataset made with juliet version_a (a str) is expected to differ from one made with version_b
+    (default: any version with every fix), or None."""
+    if dataset not in CHANGED_BY_FIXES:
+        return None
+    fixed_in, why = CHANGED_BY_FIXES[dataset]
+    if version_tuple(version_a) < version_tuple(fixed_in) and (version_b is None or
+                                                               version_tuple(version_b) >= version_tuple(fixed_in)):
+        return 'fitted with juliet {} before a fix of {}: {}'.format(version_a, fixed_in, why)
+    return None
+

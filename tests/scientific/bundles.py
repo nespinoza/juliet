@@ -35,3 +35,17 @@ def summary(reference, run):
     if not out.get('complete'):
         pytest.skip('{} has no complete bundle for {}.'.format(reference.name, run))
     return out
+
+
+
+def juliet_version(reference):
+    """The juliet version a reference was made with, from its reference.json."""
+    return json.loads((reference / 'reference.json').read_text())['juliet_version']
+
+
+def changed_by_fix(reference, dataset):
+    """Why the dataset's fits in this reference were made with a bug that juliet has fixed since, or None
+    (validation/settings.py, CHANGED_BY_FIXES)."""
+    if reference is None or not (reference / 'reference.json').exists():
+        return None
+    return reference_settings.changed_by_fix(dataset, juliet_version(reference))

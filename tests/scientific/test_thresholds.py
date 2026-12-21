@@ -7,6 +7,7 @@ import json
 from scientific.bundles import references  # (puts validation/ on sys.path)
 import compare_references  # noqa: E402  validation/compare_references.py
 import measure_thresholds  # noqa: E402  validation/measure_thresholds.py
+import settings  # noqa: E402  validation/settings.py
 from catalog import NOT_COMPARED  # noqa: E402
 
 
@@ -76,3 +77,13 @@ def test_a_sampler_upgrade_alone_is_told_apart(tmp_path):
     assert compare_references.only_samplers_differ(pinned, upgraded)
     assert not compare_references.only_samplers_differ(pinned, reference('same', '2.1.5'))
     assert not compare_references.only_samplers_differ(pinned, reference('numpy', '3.2.0', numpy='2.3.0'))
+
+
+def test_a_fix_that_changes_results_is_expected_only_across_it():
+    why = settings.changed_by_fix('S1a', '2.2.10', '2.2.11')
+    assert why and '#135' in why
+    assert settings.changed_by_fix('S1a', '2.2.10') == why
+    assert settings.changed_by_fix('S1a', '2.2.11', '2.2.12') is None
+    assert settings.changed_by_fix('S1a', '2.2.10', '2.2.10') is None
+    assert settings.changed_by_fix('S2', '2.2.10', '2.2.11') is None
+    assert settings.changed_by_fix('S1b', '2.2.11.dev0') is None

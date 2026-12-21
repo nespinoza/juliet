@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 
 ### Fixed
 - An eclipse evaluated twice in a row with the same `t_secondary` was placed from `t0` instead (batman finds the time of conjunction only when `t_secondary` changes), so the stored log-likelihoods of repeated posterior samples, and models evaluated over the samples, were wrong for eclipse fits.
+- A fit with TTVs in the `T` parametrization (`T_pN_instrument_n`) for some planets, and the `dt` parametrization or no TTVs for others, raised a `KeyError`.
+### Changed results
+- **Multi-planet TTVs (#135):** each planet's light curve now uses the times shifted by its own TTVs. Before, the shifted times were kept in one array that every planet with TTVs overwrote, so every planet took the shifts of the last planet with TTVs (in the order of their numbers). **Who is affected:** fits with TTVs (`dt_pN_instrument_n` or `T_pN_instrument_n`) for two or more planets, with every version since TTVs were added (2020). Those fits constrain the TTVs of every planet but the last poorly or wrongly (in #135, the inner planets' transit times came out as wide as their priors). Fits with TTVs for one planet only are not affected.
+### Documentation
+Earlier changes that were badly documented, corrected in 2.2.11:
+- The 2.2.5 entry "Bug of multi-planet TTV fits (issues #110 and #97)" fixed which parametrization (`dt` or `T`) each planet's TTVs were recorded with (PR #111). Multi-planet TTV fits stayed wrong until 2.2.11 (#135, under "Changed results" above).
 
 ## [2.2.10] - 2026-02-16
 ### Fixed
