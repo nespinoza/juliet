@@ -1,0 +1,78 @@
+{
+ "dataset": "A1",
+ "dependencies": {
+  "astropy": "7.2.2",
+  "batman-package": "2.5.3",
+  "catwoman": "1.1.0",
+  "celerite": "0.4.3",
+  "dynesty": "2.1.5",
+  "emcee": "3.1.6",
+  "george": "0.4.4",
+  "matplotlib": "3.11.1",
+  "numpy": "2.2.6",
+  "pymultinest": "2.12",
+  "scipy": "1.17.1",
+  "ultranest": "4.5.0"
+ },
+ "description": "Synthetic: a linear model with a Gaussian likelihood, whose posterior and evidence are known exactly (validation/analytic.py)",
+ "finished": "2026-12-05T02:59:38+00:00",
+ "fit_kwargs": {},
+ "inputs": {
+  "priors": "3648c97eeaf15def071fbce32909d881aa5836ff4d7b0d00a6e222edc8b513da",
+  "rvfilename": "ad9ea62bf0a3ef89debef7879e8276723229726599d0890cf4fb3788ea3873f3",
+  "starting_point": "91278c8bbd4c18d53eaf127f4a93b712c3976a7d0276235f639adb6f2c4c714e"
+ },
+ "juliet": {
+  "commit": null,
+  "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
+  "version": "2.2.10"
+ },
+ "lnZ": -63.335764706316326,
+ "lnZerr": 0.08579782444818125,
+ "nposterior": 16498,
+ "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.10/A1@dynamic_dynesty/run-2",
+ "parameters": {
+  "mu_A": {
+   "free": true,
+   "lower": 0.15933126754809246,
+   "median": 1.872161176509015,
+   "upper": 0.16041208656050077
+  },
+  "theta0_A": {
+   "free": true,
+   "lower": 0.5935162300761263,
+   "median": 3.3197759223903756,
+   "upper": 0.6049005906984526
+  },
+  "theta1_A": {
+   "free": true,
+   "lower": 0.5604909182945454,
+   "median": -2.0186673861811704,
+   "upper": 0.5462916974093979
+  },
+  "theta2_A": {
+   "free": true,
+   "lower": 0.26346729907492206,
+   "median": 0.8599587031235977,
+   "upper": 0.2704075948743728
+  }
+ },
+ "platform": "Linux-5.14.0-741.22.1.el9_9.x86_64-x86_64-with-glibc2.34",
+ "python": "3.12.16",
+ "quick": false,
+ "reference": "ref-2.2.10",
+ "repeat": 2,
+ "run": "A1@dynamic_dynesty",
+ "runtime_seconds": 201.4,
+ "seeded": true,
+ "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
+ "settings": {
+  "bundle": "light",
+  "n_live_points": 500,
+  "nthreads": null,
+  "sampler": "dynamic_dynesty",
+  "sampler_kwargs": {},
+  "seed": 2204
+ },
+ "started": "2026-12-05T02:56:16+00:00"
+}
