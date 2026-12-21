@@ -2685,8 +2685,8 @@ class model(object):
                 self.dictionary['global_model']['noise_model'].compute_GP(
                     X=self.original_GPregressors)
                 # Return mean signal plus GP model:
-                self.model['GP'] = self.dictionary['global_model']['noise_model'].GP.predict(self.residuals, self.dictionary['global_model']['noise_model'].X, \
-                                                                                                   return_var=False, return_cov=False)
+                self.model['GP'] = self.dictionary['global_model']['noise_model'].predict(
+                    self.residuals, self.dictionary['global_model']['noise_model'].X)
                 return self.model['global'], self.model[
                     'GP'], self.model['global'] + self.model['GP']
             else:
@@ -2696,8 +2696,8 @@ class model(object):
                 #residuals = self.residuals#self.data[instrument] - self.model[instrument]['deterministic']
                 self.dictionary[instrument]['noise_model'].set_parameter_vector(
                     parameter_values)
-                self.model[instrument]['GP'] = self.dictionary[instrument]['noise_model'].GP.predict(self.residuals,self.dictionary[instrument]['noise_model'].X, \
-                                               return_var=False, return_cov=False)
+                self.model[instrument]['GP'] = self.dictionary[instrument]['noise_model'].predict(
+                    self.residuals, self.dictionary[instrument]['noise_model'].X)
                 return self.model[instrument]['deterministic'], self.model[
                     instrument]['GP'], self.model[instrument][
                         'deterministic'] + self.model[instrument]['GP']
@@ -5364,6 +5364,43 @@ class gaussian_process(object):
                     self.GP = george.GP(self.kernel, mean = 0.0, fit_mean = False, white_noise = jitter_term,\
                                         fit_white_noise = True)
         self.compute_GP()
+
+    def predict(self, residuals, X):
+        """
+        The GP's mean prediction at X, conditioned on the residuals at the regressors the GP was computed on.
+
+        celerite's predict (0.4) overflows when the regressor jumps between two consecutive data points by more than
+        about 709 / c, with c the decay rate of a term, and returns inf or NaN from there on. Across a gap where even the
+        slowest term has decayed by more than e^-700, the data on either side are independent to double precision. So
+        the data are split at those gaps, and each prediction point is conditioned on the block of data nearest to it
+        (it is zero if even that block is farther than the same limit). Without such gaps, celerite predicts as before.
+        """
+        if not self.use_celerite:
+            return self.GP.predict(residuals, X, return_var=False, return_cov=False)
+        coefficients = self.GP.kernel.coefficients
+        rates = np.concatenate([coefficients[1], coefficients[4]])
+        t = np.ravel(self.GP._t)
+        X = np.ravel(X)
+        if len(rates) == 0 or np.min(rates) <= 0. or len(t) < 2:
+            return self.GP.predict(residuals, X, return_var=False, return_cov=False)
+        independent = 700. / np.min(rates)
+        starts = np.concatenate([[0], np.where(np.diff(t) > independent)[0] + 1])
+        if len(starts) == 1:
+            return self.GP.predict(residuals, X, return_var=False, return_cov=False)
+        ends = np.concatenate([starts[1:], [len(t)]])
+        # Distance from each prediction point to each block of data (0 inside a block):
+        distance = np.maximum(t[starts][None, :] - X[:, None], X[:, None] - t[ends - 1][None, :]).clip(min=0.)
+        nearest = np.argmin(distance, axis=1)
+        prediction = np.zeros(len(X))
+        yerr = np.ravel(self.GP._yerr)
+        for block, (start, end) in enumerate(zip(starts, ends)):
+            points = np.where((nearest == block) & (distance[:, block] <= independent))[0]
+            if len(points) == 0:
+                continue
+            gp = celerite.GP(self.GP.kernel, mean=0.0)
+            gp.compute(t[start:end], yerr[start:end])
+            prediction[points] = gp.predict(np.asarray(residuals)[start:end], X[points], return_cov=False)
+        return prediction
 
     def compute_GP(self, X=None):
         if self.yerr is not None:

@@ -21,7 +21,7 @@ import juliet
 from contract.helpers import write_results
 from golden.tolerances import ARRAY_ABS_OF_LARGEST, ARRAY_REL, CATWOMAN_ARRAY_REL, CATWOMAN_LOGLIKE_REL, LOGLIKE_ABS, \
     LOGLIKE_REL
-from scientific.bundles import changed_by_fix
+from scientific.bundles import changed_by_fix, juliet_version, reference_settings
 from scientific.datasets import DATASETS, ROOT, arguments
 
 REFERENCES = Path(os.environ.get('JULIET_REFERENCES', ROOT / 'validation' / 'references'))
@@ -115,6 +115,27 @@ def test_explained_samples_differ_from_what_was_stored():
                 assert abs(replay['loglike'][i] - right) > LOGLIKE_ABS, (reference, name, i)
 
 
+# Before 2.2.11, evaluate() returned NaN where a celerite GP's prediction crossed a gap much longer than the GP's time
+# scale (celerite's predict overflows there; tests/unit/test_gp_predict_gaps.py). Fits weren't affected, since the
+# likelihood doesn't use predict, but stored models have NaN points (R8b's CORALIE14 and CORALIE07 in ref-2.2.10).
+NAN_MODELS_FIXED_IN = (2, 2, 11)
+
+
+def without_stored_nans(reference, name, key, computed, expected):
+    """(computed, expected) at the points where the stored model is finite. Stored NaN points are accepted only from
+    references made before the fix, and juliet's model must be finite there."""
+    stored_nan = ~np.isfinite(expected)
+    if not stored_nan.any():
+        return computed, expected
+    assert reference_settings.version_tuple(juliet_version(reference)) < NAN_MODELS_FIXED_IN, \
+        '{} {} {}: the stored model has NaN points'.format(reference.name, name, key)
+    assert np.all(np.isfinite(computed[stored_nan])), '{} {} {}: juliet\'s model has NaN points'.format(
+        reference.name, name, key)
+    warnings.warn('{} {} {}: {} stored NaN points, from celerite\'s prediction across long gaps before 2.2.11, are '
+                  'finite now; the other points are compared.'.format(reference.name, name, key, int(stored_nan.sum())))
+    return computed[~stored_nan], expected[~stored_nan]
+
+
 @pytest.mark.parametrize('reference, name', bundles())
 def test_model_at_the_stored_median(reference, name, tmp_path):
     with stored(reference, name) as replay:
@@ -128,6 +149,7 @@ def test_model_at_the_stored_median(reference, name, tmp_path):
     for key, expected in models.items():
         kind, instrument, _ = key.split('/')
         computed = quietly(getattr(results, kind).evaluate, instrument, parameter_values=median, all_samples=True)
+        computed, expected = without_stored_nans(reference, name, key, np.asarray(computed, dtype=float), expected)
         if expect_the_fix_to_change(reference, name, computed, expected, rtol,
                                     ARRAY_ABS_OF_LARGEST * np.nanmax(np.abs(expected)), key):
             continue
