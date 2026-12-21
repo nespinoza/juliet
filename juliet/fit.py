@@ -3971,15 +3971,15 @@ class model(object):
 
                                     if not self.dictionary[instrument]['TranEclFit']:
 
-                                        self.model[instrument]['M'] += self.model[instrument]['m'].light_curve(self.model[instrument]['params']) - 1.
+                                        self.model[instrument]['M'] += batman_light_curve(self.model[instrument]['m'], self.model[instrument]['params']) - 1.
 
                                     else:
 
                                         # In combined transit + eclipse models, assume either (a) by default any phase-curve variations are being modelled externally 
                                         # (by, e.g., systematics models, phase-curve variations added later, etc.). To this end, note batman has out-of-eclipse 
                                         # model variations 1 + fp --- with in-eclipse always being 1. Subtract fp then::
-                                        transit_model = self.model[instrument]['m'][0].light_curve(self.model[instrument]['params'])
-                                        eclipse_model = self.model[instrument]['m'][1].light_curve(self.model[instrument]['params']) 
+                                        transit_model = batman_light_curve(self.model[instrument]['m'][0], self.model[instrument]['params'])
+                                        eclipse_model = batman_light_curve(self.model[instrument]['m'][1], self.model[instrument]['params']) 
 
                                         # Now, figure out if a phase-curve model is being fit or not:
                                         if (not self.dictionary[instrument]['PhaseCurveFit']) and (not self.dictionary[instrument]['CowanAgolPCFit']) and (not self.dictionary[instrument]['LambertPCFit']) and ( not self.dictionary[instrument]['KelpHomoPCFit'] ) and (not self.dictionary[instrument]['KelpThmPCFit']) and (not self.dictionary[instrument]['KelpInhomoPCFit']):
@@ -4100,7 +4100,7 @@ class model(object):
 
                                     if not self.dictionary[instrument]['TranEclFit']:
 
-                                        self.model[instrument]['p'+str(i)] = self.model[instrument]['m'].light_curve(self.model[instrument]['params'])
+                                        self.model[instrument]['p'+str(i)] = batman_light_curve(self.model[instrument]['m'], self.model[instrument]['params'])
                                         self.model[instrument]['M'] += self.model[instrument]['p'+str(i)] - 1.
 
                                     else:
@@ -4108,8 +4108,8 @@ class model(object):
                                         # In combined transit + eclipse models, assume by default any phase-curve variations are being modelled externally 
                                         # by default (by, e.g., systematics models, phase-curve variations added later, etc.). To this end, note batman has out-of-eclipse 
                                         # model variations 1 + fp --- with in-eclipse always being 1. Subtract fp then::
-                                        transit_model = self.model[instrument]['m'][0].light_curve(self.model[instrument]['params'])
-                                        eclipse_model = self.model[instrument]['m'][1].light_curve(self.model[instrument]['params']) 
+                                        transit_model = batman_light_curve(self.model[instrument]['m'][0], self.model[instrument]['params'])
+                                        eclipse_model = batman_light_curve(self.model[instrument]['m'][1], self.model[instrument]['params']) 
 
                                         # Now, figure out if a phase-curve model is being fit or not:
                                         if (not self.dictionary[instrument]['PhaseCurveFit']) and (not self.dictionary[instrument]['CowanAgolPCFit']) and (not self.dictionary[instrument]['LambertPCFit']) and (not self.dictionary[instrument]['KelpHomoPCFit']) and (not self.dictionary[instrument]['KelpThmPCFit']) and (not self.dictionary[instrument]['KelpInhomoPCFit']):
@@ -4265,15 +4265,15 @@ class model(object):
                                   
                                     if not self.dictionary[instrument]['TranEclFit']:
 
-                                        self.model[instrument]['M'] += m.light_curve(self.model[instrument]['params']) - 1. 
+                                        self.model[instrument]['M'] += batman_light_curve(m, self.model[instrument]['params']) - 1. 
 
                                     else:
 
                                         # In combined transit + eclipse models, assume by default any phase-curve variations are being modelled externally 
                                         # by default (by, e.g., systematics models, phase-curve variations added later, etc.). To this end, note batman has out-of-eclipse 
                                         # model variations 1 + fp --- with in-eclipse always being 1. Subtract fp then::
-                                        transit_model = m[0].light_curve(self.model[instrument]['params'])
-                                        eclipse_model = m[1].light_curve(self.model[instrument]['params'])
+                                        transit_model = batman_light_curve(m[0], self.model[instrument]['params'])
+                                        eclipse_model = batman_light_curve(m[1], self.model[instrument]['params'])
 
                                         # Now, figure out if a phase-curve model is being fit or not:
                                         if (not self.dictionary[instrument]['PhaseCurveFit']) and (not self.dictionary[instrument]['CowanAgolPCFit']) and (not self.dictionary[instrument]['LambertPCFit']) and (not self.dictionary[instrument]['KelpHomoPCFit']) and (not self.dictionary[instrument]['KelpThmPCFit']) and (not self.dictionary[instrument]['KelpInhomoPCFit']):
@@ -4390,7 +4390,7 @@ class model(object):
                                   
                                     if not self.dictionary[instrument]['TranEclFit']:
 
-                                        self.model[instrument]['p'+str(i)] = m.light_curve(self.model[instrument]['params'])
+                                        self.model[instrument]['p'+str(i)] = batman_light_curve(m, self.model[instrument]['params'])
                                         self.model[instrument]['M'] += self.model[instrument]['p'+str(i)] - 1. 
 
                                     else:
@@ -4398,8 +4398,8 @@ class model(object):
                                         # In combined transit + eclipse models, assume by default any phase-curve variations are being modelled externally 
                                         # by default (by, e.g., systematics models, phase-curve variations added later, etc.). To this end, note batman has out-of-eclipse 
                                         # model variations 1 + fp --- with in-eclipse always being 1. Subtract fp then:
-                                        transit_model = m[0].light_curve(self.model[instrument]['params'])
-                                        eclipse_model = m[1].light_curve(self.model[instrument]['params'])
+                                        transit_model = batman_light_curve(m[0], self.model[instrument]['params'])
+                                        eclipse_model = batman_light_curve(m[1], self.model[instrument]['params'])
 
                                         # Now, figure out if a phase-curve model is being fit or not:
                                         if (not self.dictionary[instrument]['PhaseCurveFit']) and (not self.dictionary[instrument]['CowanAgolPCFit']) and (not self.dictionary[instrument]['LambertPCFit']) and (not self.dictionary[instrument]['KelpHomoPCFit']) and (not self.dictionary[instrument]['KelpThmPCFit']) and (not self.dictionary[instrument]['KelpInhomoPCFit']):

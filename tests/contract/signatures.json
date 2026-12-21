@@ -12,6 +12,7 @@
  "juliet.model.generate_rv_model": "(self, parameter_values, evaluate_global_errors=True)",
  "juliet.model.get_log_likelihood": "(self, parameter_values)",
  "juliet.model.set_posterior_samples": "(self, posterior_samples)",
+ "juliet.utils.batman_light_curve": "(m, params)",
  "juliet.utils.bin_data": "(x, y, n_bin, yerr=None, method='median')",
  "juliet.utils.convert_ld_coeffs": "(ld_law, coeff1, coeff2)",
  "juliet.utils.convert_time": "(conv_string, t)",
