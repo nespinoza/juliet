@@ -63,7 +63,21 @@ EXPLAINED = {
                 'Crossfield et al. (2016) within 0.6 sigma; Espinoza et al. (2019) and Heller et al. (2019) are lower, '
                 'as for p_p1.',
     },
+    'R5': {
+        'sigma_w_TESS': 'Espinoza et al. (2020, Section 2) remove BJD - 2457000 1347.5 to 1349.3 (increased pointing '
+                        'jitter) and the data after 1352 (a drop in flux); the tutorial keeps the whole sector. Those '
+                        'cuts lower the maximum-likelihood jitter of the light curve by 16 ppm (137 to 122), the '
+                        'difference between the fit (127) and the paper (111). The tutorial should make the same cuts '
+                        '(plan, step 1.7c).',
+    },
 }
+HATS_46_A_R = ('Brahm et al. (2018), Louden & Hartman (2021), Patel & Espinoza (2022) and Ahrer et al. (2023) agree on '
+               'a/R* (12.7 to 13.9). The fit has one TESS sector (R6c adds the LCOGT and SWOPE light curves of '
+               'transitfits.rst) and no stellar density prior, so b and a/R* trade off: b is 0.35 +/- 0.2 against 0.60 '
+               'to 0.69 published, and the posterior of a/R* has a long tail toward the published values, which fall '
+               'in its outer 2 to 10 per cent. R7 (sector 1, with a GP) agrees with all four within 0.7 sigma. The '
+               'tutorial should add a density prior (plan, step 1.7c).')
+EXPLAINED.update({name: {'aR_p1': HATS_46_A_R} for name in ('R6a', 'R6b', 'R6c')})
 
 
 def bundles():
