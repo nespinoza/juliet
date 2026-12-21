@@ -115,7 +115,7 @@ def test_rv_linear_model_at_data_times_works():
     assert model.evaluate('A', all_samples=True).shape == data['t_rv']['A'].shape
 
 
-@xfail(ValueError, 'The RV t= path does not update ndatapoints_per_instrument: fit.py:2623.')
+# Fixed in 2.2.11 (the rest of #128): the RV t= path didn't set the number of points to that of the input times.
 def test_rv_linear_model_at_new_times():
     params = dict(rv_parameters(), theta0_A=1.)
     data = rv_data()
@@ -123,6 +123,10 @@ def test_rv_linear_model_at_new_times():
     _, model = build(params, 'rv', posterior=True, **data)
     t = np.linspace(data['t_rv']['A'][0], data['t_rv']['A'][-1], 37)
     assert model.evaluate('A', t=t, LMregressors=np.ones((37, 1)), all_samples=True).shape == t.shape
+    # At the data times, with the data's regressors, the same as the plain call:
+    np.testing.assert_allclose(model.evaluate('A', t=data['t_rv']['A'], LMregressors=data['linear_regressors_rv']['A'],
+                                              all_samples=True),
+                               model.evaluate('A', all_samples=True), rtol=1e-12)
 
 
 LTT = {'light_travel_delay': True, 'stellar_radius': 1.2}

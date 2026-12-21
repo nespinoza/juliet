@@ -3277,6 +3277,7 @@ class model(object):
                                     self.times[ginstrument] = t
                                     self.instrument_indexes[
                                         ginstrument] = dummy_indexes
+                                    self.ndatapoints_per_instrument[ginstrument] = nt
                                 # Generate RV model only for the instrument under consideration:
                                 original_inames = copy.deepcopy(self.inames)
                                 self.inames = [instrument]
@@ -3288,6 +3289,7 @@ class model(object):
                                 self.times[instrument] = t
                                 self.instrument_indexes[
                                     instrument] = dummy_indexes
+                                self.ndatapoints_per_instrument[instrument] = nt
                                 if self.lm_boolean[instrument]:
                                     self.lm_arguments[instrument] = LMregressors
                                 # Generate RV model:
@@ -3390,16 +3392,15 @@ class model(object):
                                     if self.dictionary[ginstrument]['TransitFit'] or self.dictionary[ginstrument]['TransitFitCatwoman'] or self.dictionary[ginstrument]['EclipseFit'] or self.dictionary[ginstrument]['TranEclFit']:
                                         self.model[ginstrument]['params'], self.model[ginstrument]['m'] = sample_params[ginstrument],sample_m[ginstrument]
 
-                                    if self.lm_boolean[ginstrument]:
-                                        self.lm_arguments[
-                                            ginstrument] = original_lm_arguments[
-                                                ginstrument]
                                     self.model[ginstrument]['ones'] = np.ones(
                                         nt_original[ginstrument])
                                 else:
                                     self.t = original_t
                                     self.model['global'] = np.ones(
                                         len(original_t))
+                                # The data's linear regressors (photometry and RVs alike):
+                                if self.lm_boolean[ginstrument]:
+                                    self.lm_arguments[ginstrument] = original_lm_arguments[ginstrument]
                                 self.ndatapoints_per_instrument[
                                     ginstrument] = nt_original[ginstrument]
                             if self.modeltype == 'lc':
@@ -3412,9 +3413,6 @@ class model(object):
                                 if self.dictionary[instrument]['TransitFit'] or self.dictionary[instrument]['EclipseFit'] or self.dictionary[instrument]['TranEclFit']:
                                     self.model[instrument]['params'], self.model[instrument]['m'] = sample_params,sample_m
 
-                                if self.lm_boolean[instrument]:
-                                    self.lm_arguments[
-                                        instrument] = original_lm_arguments
                                 self.model[instrument]['ones'] = np.ones(
                                     nt_original)
                             else:
@@ -3423,6 +3421,9 @@ class model(object):
                                 self.instrument_indexes[instrument] = original_instrument_index
                                 
                             self.ndatapoints_per_instrument[instrument] = nt_original
+                            # The data's linear regressors (photometry and RVs alike):
+                            if self.lm_boolean[instrument]:
+                                self.lm_arguments[instrument] = original_lm_arguments
 
                     counter += 1
                 # If return_error is on, return upper and lower sigma (alpha x 100% CI) of the model(s):
