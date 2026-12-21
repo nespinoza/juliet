@@ -14,7 +14,7 @@ import warnings
 
 import pytest
 
-from scientific.bundles import RUN_IDS, cases, dataset_of, summary
+from scientific.bundles import RUN_IDS, cases, changed_by_fix, dataset_of, summary
 from scientific.datasets import SYNTHETIC_FOLDERS, truth
 
 MAX_SIGMA_FROM_TRUTH = 3.
@@ -24,17 +24,23 @@ EXPLAINED = {
                    "A's light curve to q1 and q2, it alone gives a delta chi2 of 23.9 (a chance of 6.5e-6). With it "
                    "and any GP draw, fitting q1_A and q2_A alone gains 11 to 13 in lnL over the truth, against at most "
                    "2.5 for 25 other seeds. juliet's posterior is right for these data."},
+    'S1b': {'T_p1_SIM_3': "The noise drawn around planet 1's transit 3 favours an earlier time: with every other "
+                          "parameter at its true value, the likelihood of these data peaks 0.0016 d before the true "
+                          "time, 2.9 sigma of its profile (a gain of 4.2 in lnL). S1a (the same data, dt "
+                          "parametrization) puts that transit's TTV, once the linear ephemeris is removed, 3.5 sigma "
+                          "early too. Checked with the fix of #135 (2.2.11); juliet's posterior is right for these "
+                          "data."},
 }
 
-TTV_BUG = pytest.mark.xfail(strict=False, reason="Issue #135: with TTVs, juliet's model for every planet uses the last "
-                                                "planet's shifted times, so the fit can be biased.")
-
-
 def parametrized():
+    """A reference fitted before a fix that changes the dataset's results (CHANGED_BY_FIXES in validation/settings.py) may miss the
+    truth: those cases are non-strict xfails."""
     out = []
     for case in cases([run for run in RUN_IDS if dataset_of(run) in SYNTHETIC_FOLDERS]):
-        run = case.values[1]
-        out.append(pytest.param(*case.values, id=case.id, marks=TTV_BUG if dataset_of(run) in ('S1a', 'S1b') else ()))
+        reference, run = case.values
+        why = changed_by_fix(reference, dataset_of(run))
+        out.append(pytest.param(*case.values, id=case.id,
+                                marks=pytest.mark.xfail(strict=False, reason=why) if why else ()))
     return out
 
 

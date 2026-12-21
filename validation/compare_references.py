@@ -23,6 +23,9 @@ main fits fail the comparison: every sampler gets the same likelihood from julie
 says why), so how they sample is the samplers' to explain. When the only packages that differ between A and B are
 samplers (the same juliet, refitted with upgraded samplers: ref-2.2.11 against ref-2.2.11-samplers), every run that
 moved is a warning.
+
+A run of a dataset whose results a fix changed on purpose (settings.CHANGED_BY_FIXES), when A predates the fix and B
+has it, is expected to move: it is listed apart, with the fix, and is not a failure.
 """
 import argparse
 import json
@@ -35,6 +38,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import make_bundle  # noqa: E402
+import settings  # noqa: E402
 from catalog import NOT_COMPARED  # noqa: E402
 
 THRESHOLDS = HERE / 'THRESHOLDS.json'
@@ -142,6 +146,12 @@ def versions(reference_folder):
     return out
 
 
+def juliet_version(reference_folder):
+    """The juliet version a reference was made with (its reference.json), or None."""
+    path = Path(reference_folder) / 'reference.json'
+    return json.loads(path.read_text()).get('juliet_version') if path.exists() else None
+
+
 def only_samplers_differ(folder_a, folder_b):
     """True when A and B were made with the same juliet and packages, apart from the samplers."""
     a, b = versions(folder_a), versions(folder_b)
@@ -220,8 +230,9 @@ def main():
     thresholds = load_thresholds(args.thresholds)
     lines = ['# {} (A) against {} (B)'.format(args.a, args.b), '']
     lines += version_lines(references / args.a, references / args.b)
-    failed, moved, missing = [], [], []
+    failed, moved, fixed, missing = [], [], [], []
     samplers_only = only_samplers_differ(references / args.a, references / args.b)
+    version_a, version_b = juliet_version(references / args.a), juliet_version(references / args.b)
     if samplers_only:
         lines += ['Only the samplers differ: every run that moved is reported as a warning.', '']
     for dataset_folder in sorted((references / args.a).iterdir()):
@@ -240,8 +251,15 @@ def main():
         if a.get('settings', {}).get('sampler'):
             description += ' [{}]'.format(a['settings']['sampler'])
         lines += markdown(dataset, description, rows, lnz, limits, mode_weights(a, b))
+        why = (settings.changed_by_fix(settings.dataset_of(dataset), version_a, version_b)
+               if version_a and version_b else None)
+        if why:
+            lines += ['Expected to change: ' + why, '']
         if not passed:
-            (moved if samplers_only or '@' in dataset else failed).append(dataset)
+            if why:
+                fixed.append(dataset)
+            else:
+                (moved if samplers_only or '@' in dataset else failed).append(dataset)
         if not args.no_plots:
             overlay_plots(folder, dataset, dataset_folder, bundle_b, args.a, args.b)
     if missing:
@@ -250,6 +268,8 @@ def main():
         lines += ['Outside the thresholds: ' + (', '.join(failed) if failed else 'none'), '']
         lines += ['Runs that moved with the samplers (warnings, not failures): ' +
                   (', '.join(moved) if moved else 'none'), '']
+        lines += ['Runs that moved because of a fix that changes their results (expected): ' +
+                  (', '.join(fixed) if fixed else 'none'), '']
     (folder / 'README.md').write_text('\n'.join(lines))
     print('\n'.join(lines))
     print('Written to', folder)

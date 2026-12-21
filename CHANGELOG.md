@@ -9,15 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 
 ### Fixed
 - An eclipse evaluated twice in a row with the same `t_secondary` was placed from `t0` instead (batman finds the time of conjunction only when `t_secondary` changes), so the stored log-likelihoods of repeated posterior samples, and models evaluated over the samples, were wrong for eclipse fits.
+- A fit with TTVs in the `T` parametrization (`T_pN_instrument_n`) for some planets, and the `dt` parametrization or no TTVs for others, raised a `KeyError`.
 ### Changed results
-These two fixes change the results of valid fits. Fits using other kernels are not affected.
+These fixes change the results of valid fits.
 - **Exp-sine-squared kernel (`ExpSineSquaredSEKernel`):** `GP_Gamma` is now the coefficient in `exp(-Gamma sin^2(pi tau/Prot))`, as documented. This reverts the change made in 2.2.6: the `gamma` parameter of `george`'s `ExpSine2Kernel` is not a logarithm in its parameter vector, unlike the other `george` parameters, so that change made the coefficient `ln(Gamma)`. **Who is affected:** fits with this kernel using versions 2.2.6 to 2.2.10. In those fits, a value `G` of `GP_Gamma` meant a coefficient of `ln(G)`, and any value below 1 meant a negative coefficient, which doesn't give a valid covariance in general. Priors written for those versions should be revisited. Versions up to 2.2.5 used the correct form.
 - **Double SHO kernel (`CeleriteDoubleSHOKernel`):** the frequency of the second oscillator is now `omega2 = 8 pi Q2 / (P sqrt(4 Q2^2 - 1))`, as in the `celerite2` `RotationTerm` this kernel follows. It used `Q1` before. **Who is affected:** fits with this kernel using versions before 2.2.11 and with `GP_dQ` not close to 0. The kernels are identical for `GP_dQ = 0`, and the difference shrinks as `GP_Q0` grows. `GP_Q0` must now be greater than 0, since `omega2` diverges at `GP_Q0 = 0`.
+- **Multi-planet TTVs (#135):** each planet's light curve now uses the times shifted by its own TTVs. Before, the shifted times were kept in one array that every planet with TTVs overwrote, so every planet took the shifts of the last planet with TTVs (in the order of their numbers). **Who is affected:** fits with TTVs (`dt_pN_instrument_n` or `T_pN_instrument_n`) for two or more planets, with every version since TTVs were added (2020). Those fits constrain the TTVs of every planet but the last poorly or wrongly (in #135, the inner planets' transit times came out as wide as their priors). Fits with TTVs for one planet only are not affected.
 
 ### Documentation
 Earlier changes that were badly documented, corrected in 2.2.11:
 - The 2.2.6 entry "Fixed `Gamma` parameter on the Exp-sine-squared kernel, for which `juliet` was actually fitting log(`Gamma`)" was wrong: `juliet` was fitting `Gamma`, and that change made it fit log(`Gamma`). It is reverted under "Changed results" above (#118).
 - `CeleriteDoubleSHOKernel` (in the code since January 2021) was not in the user docs. It is now in the table of kernels in "Priors and parameters", with its equations.
+- The 2.2.5 entry "Bug of multi-planet TTV fits (issues #110 and #97)" fixed which parametrization (`dt` or `T`) each planet's TTVs were recorded with (PR #111). Multi-planet TTV fits stayed wrong until 2.2.11 (#135, under "Changed results" above).
 
 ## [2.2.10] - 2026-02-16
 ### Fixed

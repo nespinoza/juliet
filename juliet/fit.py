@@ -3627,6 +3627,9 @@ class model(object):
                 # in the next round of iteration (see below). If it is, depending on the parametrization, either shift the time-indexes accordingly (see below
                 # comments for details).
                 cP, ct0 = {}, {}
+                # Times shifted by each planet's TTVs, one array per planet (before 2.2.11, a single array was overwritten by
+                # every planet, so all planets took the last planet's shifts; issue #135):
+                dummy_times = {}
 
                 for i in self.numbering:
 
@@ -3646,7 +3649,7 @@ class model(object):
                         # will be derived from there from the least-squares slope and intercept, respectively, to the T's. Compute transit
                         # model assuming that time-of-transit; repeat for all the transits. Generally users will not do TTV analyses, so set this latter
                         # case to be the most common one by default in the if-statement:
-                        dummy_time = np.copy(self.times[instrument])
+                        dummy_time = dummy_times[i] = np.copy(self.times[instrument])
 
                         if self.dictionary[instrument]['TTVs'][i][
                                 'parametrization'] == 'dt':
@@ -4229,34 +4232,34 @@ class model(object):
                                 if not self.dictionary[instrument]['TransitFitCatwoman']:
                                     if self.dictionary[instrument]['resampling']:
                                         if self.dictionary[instrument]['TransitFit']:
-                                            pm, [m,_] = init_batman(dummy_time, self.dictionary[instrument]['ldlaw'], \
+                                            pm, [m,_] = init_batman(dummy_times[i], self.dictionary[instrument]['ldlaw'], \
                                                                     nresampling = self.dictionary[instrument]['nresampling'], \
                                                                     etresampling = self.dictionary[instrument]['exptimeresampling'])
                                         elif self.dictionary[instrument]['EclipseFit']:
-                                            pm, [_,m] = init_batman(dummy_time, self.dictionary[instrument]['ldlaw'],\
+                                            pm, [_,m] = init_batman(dummy_times[i], self.dictionary[instrument]['ldlaw'],\
                                                                     nresampling = self.dictionary[instrument]['nresampling'], \
                                                                     etresampling = self.dictionary[instrument]['exptimeresampling'])
                                         elif self.dictionary[instrument]['TranEclFit']:
-                                            pm, m = init_batman(dummy_time, self.dictionary[instrument]['ldlaw'],\
+                                            pm, m = init_batman(dummy_times[i], self.dictionary[instrument]['ldlaw'],\
                                                                     nresampling = self.dictionary[instrument]['nresampling'], \
                                                                     etresampling = self.dictionary[instrument]['exptimeresampling'])
                                     else:
                                         if self.dictionary[instrument]['TransitFit']:
-                                            pm, [m,_] = init_batman(dummy_time, self.dictionary[instrument]['ldlaw'])
+                                            pm, [m,_] = init_batman(dummy_times[i], self.dictionary[instrument]['ldlaw'])
                                         elif self.dictionary[instrument]['EclipseFit']:
-                                            pm, [_,m] = init_batman(dummy_time, self.dictionary[instrument]['ldlaw'])
+                                            pm, [_,m] = init_batman(dummy_times[i], self.dictionary[instrument]['ldlaw'])
                                         elif self.dictionary[instrument]['TranEclFit']:
-                                            pm, m = init_batman(dummy_time, self.dictionary[instrument]['ldlaw'])
+                                            pm, m = init_batman(dummy_times[i], self.dictionary[instrument]['ldlaw'])
 
                                 else:
                                     if self.dictionary[instrument][
                                             'resampling']:
-                                        pm, m = init_catwoman(dummy_time, self.dictionary[instrument]['ldlaw'], \
+                                        pm, m = init_catwoman(dummy_times[i], self.dictionary[instrument]['ldlaw'], \
                                                                  nresampling = self.dictionary[instrument]['nresampling'], \
                                                                  etresampling = self.dictionary[instrument]['exptimeresampling'])
                                     else:
                                         pm, m = init_catwoman(
-                                            dummy_time,
+                                            dummy_times[i],
                                             self.dictionary[instrument]
                                             ['ldlaw'])
 
@@ -4786,6 +4789,9 @@ class model(object):
             self.Tparametrization = {}
             for pi in self.numbering:
                 self.N_TTVs[pi] = 0.
+                # Every planet needs an entry: before 2.2.11 only planets with T-parametrized TTVs had one, so a fit
+                # mixing them with planets that have dt or no TTVs raised a KeyError.
+                self.Tparametrization[pi] = False
 
             for instrument in self.inames:
                 for pi in self.numbering:

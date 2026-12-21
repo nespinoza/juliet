@@ -30,16 +30,15 @@ def ttv_model(**dts):
     return model
 
 
-@xfail(AssertionError, 'Issue #135. All planets use the last planet\'s TTV shifts, because dummy_time is overwritten '
-                       'in one loop and used in another: fit.py:3649. Fixing this is a science change.')
 def test_ttv_shift_of_a_planet_moves_that_planet():
+    # Fixed in 2.2.11 (#135): every planet used the last planet's shifted times. See tests/unit/test_multiplanet_ttvs.py.
     base = {'dt_p1_A_0': 0., 'dt_p1_A_1': 0., 'dt_p2_A_0': 0.}
     moved = ttv_model(**dict(base, dt_p1_A_0=0.02)).model['A']['p1']
     assert np.max(np.abs(moved - ttv_model(**base).model['A']['p1'])) > 1e-4
 
 
-@xfail(AssertionError, 'Issue #135: same cause as test_ttv_shift_of_a_planet_moves_that_planet.')
 def test_ttv_shift_of_a_planet_leaves_other_planets_alone():
+    # Fixed in 2.2.11 (#135).
     base = {'dt_p1_A_0': 0., 'dt_p1_A_1': 0., 'dt_p2_A_0': 0.}
     moved = ttv_model(**dict(base, dt_p2_A_0=0.02)).model['A']['p1']
     np.testing.assert_array_equal(moved, ttv_model(**base).model['A']['p1'])
