@@ -51,11 +51,16 @@ def now():
 def dynesty_forwards_rstate(sampler):
     """Whether juliet passes an rstate keyword on to dynesty's sampler.
 
-    juliet 2.2.10 forwards a keyword when it is an argument of the sampler class's own __init__. dynesty.NestedSampler
-    has no __init__ of its own (it dispatches in __new__), so a static dynesty run isn't seeded through rstate.
+    From 2.2.11 (issue #138), juliet reads the keywords dynesty accepts with inspect (juliet.fit._accepted_keywords),
+    and forwards rstate to both samplers and to the equal-weight resampling. juliet 2.2.10 forwards a keyword when it
+    is an argument of the sampler class's own __init__. dynesty.NestedSampler has no __init__ of its own (it
+    dispatches in __new__), so a static dynesty run isn't seeded through rstate.
     """
     if 'dynesty' not in sampler:
         return False
+    import importlib
+    if hasattr(importlib.import_module('juliet.fit'), '_accepted_keywords'):
+        return True
     import dynesty
     cls = dynesty.DynamicNestedSampler if sampler == 'dynamic_dynesty' else dynesty.NestedSampler
     try:

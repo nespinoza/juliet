@@ -4,6 +4,8 @@ Verified defects outside the evaluation matrix, each stated as the correct behav
 To fix one: fix it, watch its test turn into a failure (XPASS), and remove the marker. See tests/README.md.
 Sections refer to claude_refactoring.md.
 """
+import functools
+
 import numpy as np
 import pytest
 
@@ -266,6 +268,8 @@ def dynesty_call(monkeypatch):
     """Stops juliet.fit at the moment it creates the sampler, and records what the sampler was given."""
     seen = {}
 
+    # With the original's signature, which juliet reads to know what the sampler accepts:
+    @functools.wraps(dynesty.NestedSampler.__new__)
     def record(cls, loglikelihood, prior_transform, ndim, **kwargs):
         seen.update(kwargs, loglikelihood=loglikelihood)
         raise StopBeforeSampling
@@ -279,17 +283,16 @@ def small_fit(**load_kwargs):
     return build(params, 'lc', **dict(lc_data(), **load_kwargs))[0]
 
 
-@xfail(AssertionError, 'Issue #138: arguments are matched against vars(DynestySampler)["__init__"], which doesn\'t '
-                       'exist on NestedSampler, so nothing matches: fit.py:2043. No seeded dynesty run is possible.')
 @pytest.mark.parametrize('name,value', [('bound', 'single'), ('sample', 'unif'), ('walks', 7)])
 def test_dynesty_keywords_reach_the_sampler(dynesty_call, name, value):
+    # Fixed in 2.2.11 (#138): the keywords were read from NestedSampler's __init__, which it doesn't have.
     with pytest.raises(StopBeforeSampling):
         small_fit().fit(sampler='dynesty', **{name: value})
     assert dynesty_call.get(name) == value
 
 
-@xfail(AssertionError, 'Issue #138: see test_dynesty_keywords_reach_the_sampler.')
 def test_dynesty_rstate_reaches_the_sampler(dynesty_call):
+    # Fixed in 2.2.11 (#138).
     rstate = np.random.default_rng(1)
     with pytest.raises(StopBeforeSampling):
         small_fit().fit(sampler='dynesty', rstate=rstate)

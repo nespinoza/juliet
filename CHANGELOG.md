@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 
 ### Fixed
 - An eclipse evaluated twice in a row with the same `t_secondary` was placed from `t0` instead (batman finds the time of conjunction only when `t_secondary` changes), so the stored log-likelihoods of repeated posterior samples, and models evaluated over the samples, were wrong for eclipse fits.
+- **dynesty keywords (#138):** keywords given to `fit` for dynesty's `NestedSampler` (`bound`, `sample`, `walks`, `slices`, `rstate`...) reach it. Since 2.2.3 (dynesty 2 builds `NestedSampler` in `__new__`, and juliet looked for its `__init__`) they were dropped without a warning, so every static dynesty fit used `bound='multi'` and `sample='rwalk'`; the keywords of `run_nested` were dropped in 2.2.3 to 2.2.5. juliet now reads them with `inspect`, for dynesty 2 and 3, and warns about any keyword no dynesty function accepts.
+- The documented `dynesty_bound`, `dynesty_sample`, `dynesty_nthreads`, `dynesty_n_effective`, `dynesty_use_stop` and `dynesty_use_pool` arguments of `fit` were applied only together with the deprecated `use_dynesty=True`; they now also work with `sampler='dynesty'` or `'dynamic_dynesty'`.
+- A dynesty fit given `rstate` can be repeated exactly: the equal-weight posterior samples are now drawn with it, not from a new unseeded generator.
 - A fit with TTVs in the `T` parametrization (`T_pN_instrument_n`) for some planets, and the `dt` parametrization or no TTVs for others, raised a `KeyError`.
 ### Changed results
 These fixes change the results of valid fits.
