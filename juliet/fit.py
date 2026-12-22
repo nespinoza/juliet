@@ -4733,7 +4733,7 @@ class model(object):
                     instrument]] = self.model[instrument]['deterministic']
                 if evaluate_global_errors:
                     self.model['global_variances'][self.instrument_indexes[instrument]] = self.yerr[self.instrument_indexes[instrument]]**2 + \
-                                                                                          (parameter_values['sigma_w_'+instrument]*1e-6)**2
+                                                                                          (parameter_values['sigma_w_' + self.sigmaw_iname[instrument]]*1e-6)**2
 
     def gaussian_log_likelihood(self, residuals, variances):
 
@@ -5450,7 +5450,8 @@ class gaussian_process(object):
         variables_that_match = []
         for pname in priors.keys():
             vec = pname.split('_')
-            if (vec[0] == 'GP') and (self.instrument in vec):
+            # (The instrument is looked for after the variable name, which may be the same: B, C, L, Q...)
+            if (vec[0] == 'GP') and (self.instrument in vec[2:]):
                 variables_that_match = variables_that_match + [vec[1]]
         # Now we have all the variables that match the current instrument in variables_that_match. Check which of the
         # implemented GP models gives a perfect match to all the variables; that will give us the name of the kernel:
@@ -5551,9 +5552,7 @@ class gaussian_process(object):
             GPvariable = self.variables[i]
             for pnames in input_variables.keys():
                 vec = pnames.split('_')
-                if (vec[0] == 'GP') and (GPvariable
-                                         in vec[1]) and (self.instrument
-                                                         in vec):
+                if (vec[0] == 'GP') and (GPvariable == vec[1]) and (self.instrument in vec[2:]):
                     self.input_instrument.append('_'.join(vec[2:]))
 
     def set_parameter_vector(self, parameter_values):
@@ -5569,7 +5568,7 @@ class gaussian_process(object):
                                                 == 'M32Kernel'):
             if not self.global_GP:
                 self.parameter_vector[base_index] = np.log(
-                    (parameter_values['sigma_w_' + self.instrument] *
+                    (parameter_values['sigma_w_' + self.jitter_instrument] *
                      self.sigma_factor)**2)
                 base_index += 1
             self.parameter_vector[base_index] = np.log(
@@ -5583,7 +5582,7 @@ class gaussian_process(object):
         elif self.kernel_name == 'ExpSineSquaredSEKernel':
             if not self.global_GP:
                 self.parameter_vector[base_index] = np.log(
-                    (parameter_values['sigma_w_' + self.instrument] *
+                    (parameter_values['sigma_w_' + self.jitter_instrument] *
                      self.sigma_factor)**2)
                 base_index += 1
             self.parameter_vector[base_index] = np.log(
@@ -5607,7 +5606,7 @@ class gaussian_process(object):
                 parameter_values['GP_C_' + self.input_instrument[3]])
             if not self.global_GP:
                 self.parameter_vector[4] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
         elif self.kernel_name == 'CeleriteExpKernel':
             self.parameter_vector[0] = np.log(
@@ -5616,7 +5615,7 @@ class gaussian_process(object):
                 parameter_values['GP_timescale_' + self.input_instrument[1]])
             if not self.global_GP:
                 self.parameter_vector[2] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
         elif self.kernel_name == 'CeleriteMaternKernel':
             self.parameter_vector[0] = np.log(
@@ -5625,7 +5624,7 @@ class gaussian_process(object):
                 parameter_values['GP_rho_' + self.input_instrument[1]])
             if not self.global_GP:
                 self.parameter_vector[2] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
         elif self.kernel_name == 'CeleriteMaternExpKernel':
             self.parameter_vector[0] = np.log(
@@ -5636,7 +5635,7 @@ class gaussian_process(object):
                 parameter_values['GP_rho_' + self.input_instrument[2]])
             if not self.global_GP:
                 self.parameter_vector[4] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
         elif self.kernel_name == 'CeleriteSHOKernel':
             self.parameter_vector[0] = np.log(
@@ -5649,7 +5648,7 @@ class gaussian_process(object):
             if not self.global_GP:
 
                 self.parameter_vector[3] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
                 
         elif self.kernel_name == 'CeleriteDoubleSHOKernel':
@@ -5679,7 +5678,7 @@ class gaussian_process(object):
             if not self.global_GP:
 
                 self.parameter_vector[6] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
 
         elif self.kernel_name == 'CeleriteTripleSHOKernel':
@@ -5706,7 +5705,7 @@ class gaussian_process(object):
 
             if not self.global_GP:
                 self.parameter_vector[8] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
         
         # For Matern+SHO kernel
@@ -5717,7 +5716,7 @@ class gaussian_process(object):
             self.parameter_vector[3] = np.log(parameter_values['GP_Q_'+self.input_instrument[3]])
             self.parameter_vector[4] = np.log(parameter_values['GP_omega0_'+self.input_instrument[4]])
             if not self.global_GP:
-                self.parameter_vector[5] = np.log(parameter_values['sigma_w_'+self.instrument]*self.sigma_factor)
+                self.parameter_vector[5] = np.log(parameter_values['sigma_w_' + self.jitter_instrument]*self.sigma_factor)
                 
         self.GP.set_parameter_vector(self.parameter_vector)
 
@@ -5748,6 +5747,12 @@ class gaussian_process(object):
 
         # Name of input instrument if given:
         self.instrument = instrument
+        # Name of its jitter, sigma_w_[jitter_instrument]: several instruments may share one (e.g., sigma_w_TESS1_TESS2):
+        self.jitter_instrument = instrument
+        for pname in data.priors.keys():
+            vec = pname.split('_')
+            if (vec[:2] == ['sigma', 'w']) and (instrument in vec[2:]):
+                self.jitter_instrument = '_'.join(vec[2:])
 
         # Initialize global model variable:
         self.global_GP = False

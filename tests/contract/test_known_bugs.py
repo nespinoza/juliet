@@ -203,13 +203,18 @@ def shared_jitter_gp(mode):
     return params, data
 
 
-@pytest.mark.parametrize('mode,line', [('instrument', 'fit.py:5412'), ('global', 'fit.py:4573')])
-@xfail(KeyError, 'A shared sigma_w_A_B is not understood once a GP is involved.')
-def test_shared_jitter_with_gp(mode, line):
+@pytest.mark.parametrize('mode', ['instrument', 'global'])
+def test_shared_jitter_with_gp(mode):
+    # Fixed in 2.2.11: a shared sigma_w_X_Y raised a KeyError once a GP was involved. It is the same model as one
+    # jitter per instrument with the same value.
     params, data = shared_jitter_gp(mode)
     _, model = build(params, 'lc', **data)
     model.generate(params)
-    assert np.isfinite(model.get_log_likelihood(params))
+    separate = {k: v for k, v in params.items() if k != 'sigma_w_X_Y'}
+    separate.update(sigma_w_X=60., sigma_w_Y=60.)
+    _, expected = build(separate, 'lc', **shared_jitter_gp(mode)[1])
+    expected.generate(separate)
+    assert model.get_log_likelihood(params) == expected.get_log_likelihood(separate)
 
 
 @pytest.mark.parametrize('remove,add', [(('mu_A', 'mu_B'), {'mu_A_B': 2.}),
@@ -247,17 +252,21 @@ def test_unknown_gp_parameter_has_a_useful_message():
         build(params, 'rv', **data)
 
 
-@xfail(KeyError, 'An instrument named like a GP parameter (B, C, L, Q...) is mistaken for it, because get_kernel_name '
-                 'looks for the instrument anywhere in the prior name: fit.py:5625.')
-def test_instrument_named_like_a_gp_parameter():
-    params = rv_parameters(('A', 'B'))
-    for name in ('A', 'B'):
+def qp_likelihood(names):
+    params = rv_parameters(names)
+    for name in names:
         params.update(gp_parameters('CeleriteQPKernel', 'rv', name))
-    data = rv_data(('A', 'B'))
-    data['GP_regressors_rv'] = {name: data['t_rv'][name] for name in ('A', 'B')}
+    data = rv_data(names)
+    data['GP_regressors_rv'] = {name: data['t_rv'][name] for name in names}
     _, model = build(params, 'rv', **data)
     model.generate(params)
-    assert np.isfinite(model.get_log_likelihood(params))
+    return model.get_log_likelihood(params)
+
+
+def test_instrument_named_like_a_gp_parameter():
+    # Fixed in 2.2.11: an instrument named B, C, L, Q... was mistaken for the GP parameter and raised a KeyError. The
+    # name of an instrument doesn't matter to its likelihood.
+    assert qp_likelihood(('A', 'B')) == qp_likelihood(('A', 'Z'))
 
 
 @xfail(ImportError, 'plots.py imports mpl_toolkits.axes_grid, which matplotlib has removed, and seaborn: plots.py:2.')
