@@ -583,7 +583,13 @@ Found so far (step 0.5c, 2026-12-21):
 
 #### Step 1.6: small utilities and prior names
 
-- **Category:** C for items 1 to 3 and 5, B for items 4, 6 and 7. **Depends on:** 0.3.
+- **Category:** C for items 1 to 3 and 5, B for items 4, 6 and 7. **Depends on:** 0.3. **Status:** done on `p1/utilities-and-priors` (2026-12-22), one commit per item; items 1, 2, 3 and 5 approved by the maintainer.
+- **Found while fixing (2026-12-22):**
+  - No golden baseline moves: they evaluate posteriors of identical samples, whose median and bounds don't depend on item 2. `posteriors.dat` of the persistence fixture (200 samples) changed, and was written again.
+  - Item 2: the two bounds were one sample too high as well as the median. All three moved.
+  - Item 5: the inclination was also wrong with both `ecc` and `omega` fixed (taken as circular), and with fixed `(s)ecosomega`, `(s)esinomega` (approved as part of item 5). `writepp` raised `KeyError` with a fixed `rho`, or with half of such a pair fixed: fixed too. `posteriors.dat` is only written if it doesn't exist, so an old one has to be deleted to be corrected.
+  - Item 4: `load` now refuses periods out of order with truncated normals, as with normals.
+  - Item 9: what an output folder lacks isn't one argument but `ld_laws`, the supersampling options, `matern_eps`, `george_hodlr`, `non_linear_functions` and `extra_loglikelihood`. Saving them needs a new file and a rule for conflicts, so it isn't small: documented in 2.2.11, left for 3.0, where the spec (step 2.2) can be saved. The strict xfail stays. Fixed instead: `non_linear_functions` was ignored for light curves read from files (category C: the parameters were sampled and had no effect).
 - **Do**, one commit each, each with approval:
   1. `evaluate_beta` tests `x`, not the hyperparameters.
   2. `get_quantiles` gives the true median for even-sized input.
@@ -657,7 +663,8 @@ Found so far (step 0.5c, 2026-12-21):
   5. Once 2.2.11 is on `master`, close the issues phase 1 fixed, each with a one-line comment that the fix is in 2.2.11. Each step PR has already commented on its issues. The list grows with each step; so far:
      - #135, multi-planet TTVs (PR #161);
      - #138, dynesty keywords (PR #162);
-     - #125, #128 and #132, `evaluate` with `t` (step 1.5).
+     - #125, #128 and #132, `evaluate` with `t` (step 1.5, PR #164). Close PR #137 too, whose fix #164 includes with its author's credit;
+     - #94, capitalised distribution names, and #91, the `ModJeffreys` prior missing from the docs (step 1.6).
      The issues commented on but already closed need nothing more: #110 and #109 (also fixed by #161 and #162), and #118 (corrected by #160; its last question to a user is open).
   6. Create `dev-3.0` from the `v.2.2.11` tag, and set its version to `3.0.0.dev0`.
 - **Done when:** the maintainer has published, and the issues fixed here are closed.
