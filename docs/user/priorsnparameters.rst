@@ -328,5 +328,10 @@ In addition, a file called ``posteriors.dat`` file is also printed out if an out
    sigma_w_TESS                     127.3813413245          3.6857084428            3.3647860049
 
 This contains on the first column the parameter name, in the second the median, in the third the upper 68% credibility band in 
-the fourth column the 68% lower credibility band of the parameter, as extracted from the posterior distribution. For more output 
+the fourth column the 68% lower credibility band of the parameter (both as distances from the median), as extracted from the posterior distribution. For more output 
 results (e.g., model evaluations, predictions, plots) check out the tutorials!
+
+.. versionchanged:: 2.2.11
+    In juliet < 2.2.11, with an even number of posterior samples, the medians and credibility bands were one sample too high in the
+    ordered list of samples (a small difference, unless there are few samples). From 2.2.11, the median is the mean of the two
+    central samples.

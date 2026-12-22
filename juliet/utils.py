@@ -993,6 +993,12 @@ def get_quantiles(dist, alpha=0.68, method='median'):
         This function returns, in the default case, the parameter median and the error%
         credibility around it. This assumes you give a non-ordered
         distribution of parameters.
+
+        With an even number of samples, the median is the mean of the two central ones. The bounds are the samples
+        int(nsamples * alpha / 2 + 1) places above and below the central sample (or samples).
+
+        In juliet < 2.2.11, the median and both bounds were one place too high in the ordered samples when the number
+        of samples was even. From 2.2.11, the median is the one numpy.median gives.
     OUTPUTS
         Median of the parameter,upper credibility bound, lower credibility bound
     """
@@ -1004,7 +1010,7 @@ def get_quantiles(dist, alpha=0.68, method='median'):
     if (method == 'median'):
         med_idx = 0
         if (nsamples % 2 == 0.0):  # Number of points is even
-            med_idx_up = int(nsamples / 2.) + 1
+            med_idx_up = int(nsamples / 2.)
             med_idx_down = med_idx_up - 1
             param = (ordered_dist[med_idx_up] + ordered_dist[med_idx_down]) / 2.
             return param,ordered_dist[med_idx_up+nsamples_at_each_side],\

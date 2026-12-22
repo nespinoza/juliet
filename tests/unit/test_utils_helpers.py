@@ -38,16 +38,18 @@ def test_get_quantiles_odd_count():
     assert lower == 500. - int(1001 * 0.34 + 1)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason='get_quantiles even-count median averages ordered[n/2] and ordered[n/2+1]; the median is '
-                          'ordered[n/2-1] and ordered[n/2]. Off by half a sample: utils.py:995.')
-def test_get_quantiles_even_count_median():
-    assert utils.get_quantiles(np.arange(1000.))[0] == np.median(np.arange(1000.))
+# Fixed in 2.2.11: with an even count, the median and both bounds were one sample too high: (500.5, 842., 159.) below.
+def test_get_quantiles_even_count():
+    assert utils.get_quantiles(np.arange(1000.)) == (499.5, 841., 158.)
 
 
-def test_get_quantiles_even_count_current_values():
-    # Pins today's output, so that the fix to the median above is a visible, deliberate change:
-    assert utils.get_quantiles(np.arange(1000.)) == (500.5, 842., 159.)
+@pytest.mark.parametrize('n', [10, 11, 1000, 1001])
+def test_get_quantiles_median_and_symmetry(n):
+    dist = np.random.RandomState(n).normal(size=n)
+    median, upper, lower = utils.get_quantiles(dist)
+    assert median == pytest.approx(np.median(dist), rel=1e-14)
+    # The same samples upside down give the same interval upside down:
+    np.testing.assert_allclose(utils.get_quantiles(-dist), (-median, -lower, -upper), rtol=1e-14)
 
 
 def test_get_quantiles_matches_percentiles_on_a_normal():
