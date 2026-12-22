@@ -119,8 +119,8 @@ wide log-uniform priors for all the other parameters:
 
 Note that the only new part in terms of loading the dataset is that one has to now add a new piece of data, the ``GP_regressors_lc``, 
 in order for the GP to run (emphasized in the code above). This is also a dictionary, which specifies the GP regressors for each instrument. 
-For ``celerite`` kernels, in theory the regressors have to be one-dimensional and ordered in ascending or descending order --- however, 
-internally ``juliet`` performs this ordering so the user doesn't have to worry about this last part. Let us now plot the GP fit and some 
+For ``celerite`` kernels, in theory the regressors have to be one-dimensional and in ascending order. For a global GP, ``juliet`` performs this ordering 
+internally; for a GP on a given instrument, as here, the data have to be given in that order. Let us now plot the GP fit and some 
 residuals below to see how we did:
 
 .. code-block:: python

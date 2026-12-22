@@ -498,12 +498,14 @@ class load(object):
     def sort_GP(self, dictype):
         if dictype == 'lc':
             # Sort first times, fluxes, errors and the GP regressor:
-            idx_sort = np.argsort(self.GP_lc_arguments['lc'][:, 0])
+            # (GP regressors with one dimension, or with one column.)
+            regressors = self.GP_lc_arguments['lc']
+            idx_sort = np.argsort(regressors if regressors.ndim == 1 else regressors[:, 0])
             self.t_lc = self.t_lc[idx_sort]
             self.y_lc = self.y_lc[idx_sort]
             self.yerr_lc = self.yerr_lc[idx_sort]
 
-            self.GP_lc_arguments['lc'][:,0] = self.GP_lc_arguments['lc'][idx_sort,0]
+            self.GP_lc_arguments['lc'] = regressors[idx_sort]
 
             # Now with the sorted indices, iterate through the instrument indexes and change them according to the new
             # ordering:
@@ -520,12 +522,14 @@ class load(object):
                     instrument] = new_instrument_indexes.astype('int')
         elif dictype == 'rv':
             # Sort first times, rvs, errors and the GP regressor:
-            idx_sort = np.argsort(self.GP_rv_arguments['rv'][:, 0])
+            # (GP regressors with one dimension, or with one column.)
+            regressors = self.GP_rv_arguments['rv']
+            idx_sort = np.argsort(regressors if regressors.ndim == 1 else regressors[:, 0])
             self.t_rv = self.t_rv[idx_sort]
             self.y_rv = self.y_rv[idx_sort]
             self.yerr_rv = self.yerr_rv[idx_sort]
 
-            self.GP_rv_arguments['rv'][:,0] = self.GP_rv_arguments['rv'][idx_sort,0]
+            self.GP_rv_arguments['rv'] = regressors[idx_sort]
 
             # Now with the sorted indices, iterate through the instrument indexes and change them according to the new
             # ordering:
@@ -1023,7 +1027,7 @@ class load(object):
                         raise Exception(
                             'INPUT ERROR: GP regressors for instrument ' +
                             instrument +
-                            ' use celerite, and are not in ascending or descending order. Please, give the input in those orders --- it will not work othersie.'
+                            ' use celerite, and are not in ascending order. Please, give the input in that order --- it will not work otherwise.'
                         )
 
         # Check which eccentricity parametrization is going to be used for each planet in the juliet numbering scheme.
@@ -1199,6 +1203,20 @@ class load(object):
                  ld_laws = 'quadratic', priorfile = None, lc_n_supersamp = None, lc_exptime_supersamp = None, \
                  lc_instrument_supersamp = None, mag_to_flux = True, verbose = False, matern_eps = 0.01, george_hodlr = True, \
                  pickle_encoding = None, non_linear_functions = {}, extra_loglikelihood = None):
+
+        # Work on copies of the user's dictionaries and arrays: juliet changes some of them (it converts times to float64,
+        # and sorts the data of a global celerite GP).
+        def copied(dictionary):
+            if not isinstance(dictionary, dict):
+                return dictionary
+            return {key: np.array(value) if isinstance(value, np.ndarray) else copy.deepcopy(value)
+                    for key, value in dictionary.items()}
+
+        priors = copied(priors)
+        t_lc, y_lc, yerr_lc = copied(t_lc), copied(y_lc), copied(yerr_lc)
+        t_rv, y_rv, yerr_rv = copied(t_rv), copied(y_rv), copied(yerr_rv)
+        GP_regressors_lc, GP_regressors_rv = copied(GP_regressors_lc), copied(GP_regressors_rv)
+        linear_regressors_lc, linear_regressors_rv = copied(linear_regressors_lc), copied(linear_regressors_rv)
 
         self.lcfilename = lcfilename
         self.rvfilename = rvfilename
@@ -5978,11 +5996,8 @@ class gaussian_process(object):
             self.use_celerite = True
         # Check if use_celerite is True; if True, check that the regressor is ordered. If not, don't do the self.init_GP():
         if self.use_celerite:
-            idx_sorted = np.argsort(self.X)
-            lX = len(self.X)
-            diff1 = np.count_nonzero(self.X - self.X[idx_sorted])
-            diff2 = np.count_nonzero(self.X - self.X[idx_sorted[::-1]])
-            if diff1 == 0 or diff2 == 0:
+            # (Ascending: celerite doesn't accept a descending one.)
+            if np.count_nonzero(self.X - self.X[np.argsort(self.X)]) == 0:
                 self.init_GP()
                 self.isInit = True
         else:

@@ -229,13 +229,29 @@ def test_rv_shared_instrument_parameters(remove, add):
     assert np.isfinite(model.get_log_likelihood(params))
 
 
-@xfail(IndexError, 'sort_GP needs two columns, but one-dimensional regressors are accepted elsewhere: fit.py:479.')
-def test_one_dimensional_unsorted_global_regressor():
-    params = rv_parameters(('X', 'Y'))
+def global_gp_likelihood(regressor, data):
+    names = tuple(data['t_rv'])
+    params = rv_parameters(names)
     params.update(gp_parameters('CeleriteMaternKernel', 'rv', 'rv'))
+    _, model = build(params, 'rv', GP_regressors_rv={'rv': regressor}, **data)
+    model.generate(params)
+    return model.get_log_likelihood(params)
+
+
+def test_one_dimensional_unsorted_global_regressor():
+    # Fixed in 2.2.11: sort_GP needed two dimensions, although one is accepted when the regressor is already sorted.
     data = rv_data(('X', 'Y'))
-    data['GP_regressors_rv'] = {'rv': stack(data['t_rv'], ('X', 'Y'))[:, 0]}
-    build(params, 'rv', **data)
+    regressor = stack(data['t_rv'], ('X', 'Y'))
+    assert np.any(np.diff(regressor[:, 0]) < 0)
+    assert global_gp_likelihood(regressor[:, 0], data) == global_gp_likelihood(regressor, data)
+
+
+def test_descending_global_regressor():
+    # Fixed in 2.2.11: a regressor in descending order was taken as sorted, but celerite only accepts ascending ones.
+    data = rv_data(('X',))
+    backwards = {key: {'X': values['X'][::-1]} for key, values in data.items()}
+    np.testing.assert_allclose(global_gp_likelihood(backwards['t_rv']['X'], backwards),
+                               global_gp_likelihood(data['t_rv']['X'], data), rtol=1e-12)
 
 
 def unknown_gp_input():

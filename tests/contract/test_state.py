@@ -51,20 +51,39 @@ def call_failing(model, data, kind):
 MODES = [('rv', 'instrument'), ('rv', 'global'), ('lc', 'instrument'), ('lc', 'global')]
 
 
-SORTED_IN_PLACE = 'For a global celerite GP, sort_GP sorts the arrays in the user dictionaries in place'
-
-
-@pytest.mark.parametrize('kind,mode', [
-    ('rv', 'instrument'),
-    pytest.param('rv', 'global', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=SORTED_IN_PLACE)),
-    ('lc', 'instrument'),
-    pytest.param('lc', 'global', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=SORTED_IN_PLACE)),
-])
+@pytest.mark.parametrize('kind,mode', MODES)
 def test_load_leaves_inputs_unmodified(kind, mode):
+    # Fixed in 2.2.11 (step 1.5): load works on copies, so sorting a global celerite GP no longer sorts the user's arrays.
     params, data = gp_inputs(kind, mode)
     original = copy.deepcopy(data)
-    juliet.load(priors=make_priors(params), **data)
+    priors = make_priors(params)
+    original_priors = copy.deepcopy(priors)
+    juliet.load(priors=priors, **data)
     assert_same(data, original)
+    assert_same(priors, original_priors)
+
+
+@pytest.mark.parametrize('kind,mode', MODES)
+def test_changing_the_inputs_after_load_does_not_change_the_model(kind, mode):
+    params, data = gp_inputs(kind, mode)
+    model = juliet.model(juliet.load(priors=make_priors(params), **data), modeltype=kind)
+    model.generate(params)
+    before = model.get_log_likelihood(params)
+    for dictionary in data.values():
+        for values in dictionary.values():
+            values += 1.
+    model.generate(params)
+    assert model.get_log_likelihood(params) == before
+
+
+def test_load_keeps_integer_times_of_the_user():
+    # juliet converts light-curve times to float64 (batman needs it), in its copy only.
+    params, data = gp_inputs('lc', 'instrument')
+    data['t_lc'] = {name: np.arange(len(t)) + int(t[0]) for name, t in data['t_lc'].items()}
+    dataset = juliet.load(priors=make_priors(params), **data)
+    for name, t in data['t_lc'].items():
+        assert t.dtype.kind == 'i'
+        assert dataset.times_lc[name].dtype == np.float64
 
 
 def loaded_model(kind, mode):
