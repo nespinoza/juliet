@@ -838,7 +838,8 @@ def readpriors(priorname):
 
         if line != '':
 
-            if line[0] != '#':
+            # Skip comments and blank lines:
+            if line.strip() != '' and line[0] != '#':
 
                 if not input_dict:
 

@@ -176,11 +176,13 @@ def test_inclination_in_posteriors_dat_with_rho(fixed, out_folder):
 
 
 # ---------------------------------------------------------------- Inputs (steps 1.6 and 1.7)
-@xfail(ValueError, 'readpriors unpacks every line that isn\'t a comment, so a blank line fails: utils.py:755.')
-def test_prior_file_with_a_blank_line(tmp_path):
+# Fixed in 2.2.11: a blank line, even at the end of the file, raised ValueError.
+@pytest.mark.parametrize('blank', ['\n', '   \n', ' \t \n'])
+def test_prior_file_with_blank_lines(blank, tmp_path):
     path = tmp_path / 'priors.dat'
-    path.write_text('P_p1 normal 1.7,0.1\n\nb_p1 uniform 0.,1.\n')
-    assert set(juliet.utils.readpriors(str(path))[0]) == {'P_p1', 'b_p1'}
+    path.write_text(blank + 'P_p1 normal 1.7,0.1\n' + blank + '# A comment\nb_p1 uniform 0.,1.\n' + 2 * blank)
+    priors, n_transit, _, _, _, n_params, _ = juliet.utils.readpriors(str(path))
+    assert (list(priors), n_transit, n_params) == (['P_p1', 'b_p1'], 1, 2)
 
 
 def underscore_dataset():

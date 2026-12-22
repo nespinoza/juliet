@@ -296,7 +296,8 @@ was also done in that section. Currently, `juliet` supports the following prior 
 +---------------------+-----------------------------------------------------+----------------------+
 
 Note that the hyperparameters have to be passed on the order defined above in the prior file or dictionary. The names of the 
-distributions can be written in any capitalisation (e.g., ``loguniform`` or ``LogUniform``).
+distributions can be written in any capitalisation (e.g., ``loguniform`` or ``LogUniform``). In a prior file, blank lines and 
+lines starting with ``#`` are skipped.
 Further distributions can be made available for `juliet` upon request, as they are extremely easy to implement. 
 If a parameter wants to be fixed to a known value, then the prior distribution can be set to `FIXED`. 
 
