@@ -616,6 +616,12 @@ Found so far (step 0.5c, 2026-12-21):
   8. A clear error when the MultiNest output path is longer than MultiNest accepts, in place of its own failure.
   9. Warn when `non_linear_functions` is given for RVs, which ignore it, and raise a clear error for shared RV instrument parameters (`sigma_w_A_B`), which only photometry supports.
 - **Don't:** add any check that could reject an input that runs today.
+- **Status (2026-12-22):** done, on branch `p1/packaging-and-warnings`. Where it differs from the list above:
+  - Item 1 (D6): `python_requires='>=3.10'`. CI no longer installs setuptools by itself, so it tests item 1b.
+  - Item 2: `plots.py` had only unused imports, so it is empty now. `__all__` also names `load`, `model` and `gaussian_process`.
+  - Item 6: `-` is fixed instead of warned about (`ld_laws` splits on the last `-`; it raised an error before). For `_`, RV instruments give the warning only with a GP or a linear model, since plain RV models work.
+  - Item 8: measured with MultiNest 3.10. Output paths of up to 78 characters (`out_folder` of 69) work; from 79 the fit fails after sampling, and from 100 Fortran stops Python. Later MultiNest versions accept longer paths, so juliet warns before the run and raises the clear error only if the results are missing after it.
+  - Item 9: the error for shared RV parameters comes when the model is built, not in `load`, which worked. A `non_linear_functions` key that is no instrument also gives the warning.
 
 #### Step 1.7b: guard against stale results
 
@@ -665,6 +671,7 @@ Found so far (step 0.5c, 2026-12-21):
      - #138, dynesty keywords (PR #162);
      - #125, #128 and #132, `evaluate` with `t` (step 1.5, PR #164). Close PR #137 too, whose fix #164 includes with its author's credit;
      - #94, capitalised distribution names, and #91, the `ModJeffreys` prior missing from the docs (step 1.6).
+     - #41, NaN values in the data, and #119, `light_travel_delay` with a `t_secondary` prior (step 1.7).
      The issues commented on but already closed need nothing more: #110 and #109 (also fixed by #161 and #162), and #118 (corrected by #160; its last question to a user is open).
   6. Create `dev-3.0` from the `v.2.2.11` tag, and set its version to `3.0.0.dev0`.
 - **Done when:** the maintainer has published, and the issues fixed here are closed.
@@ -942,7 +949,7 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
 | D3 | **A new-style `load(datasets=[...])`** beside the keyword form. | Yes. Astrometry needs per-point columns that the `t_x, y_x, yerr_x` pattern can't carry. |
 | D4 | **Astrometry conventions:** names (I suggest `plx`, `pmra`, `pmdec`, `dra_<inst>`, `ddec_<inst>`, `a0_p1`, `inc_p1`, `lan_p1`), and whether `K_p1` and `a0_p1` are sampled independently. | Independent first. It matches juliet's "names define the model" approach and needs no stellar mass. Add a mass-based option later. Avoid `Omega_p1`, which differs from `omega_p1` only by case. |
 | D5 | **Global GP likelihood errors return `-inf`** (step 1.4, item 3). | Yes, catching specific exceptions and counting them. |
-| D6 | **Minimum Python version.** | The lowest that CI passes in step 0.2, probably 3.10. |
+| D6 | **Minimum Python version.** | The lowest that CI passes in step 0.2: 3.10. |
 | D7 | **Commit the two plan files?** | **Decided (2026-11-24):** yes, under `docs/dev/refactoring/`. Done in step 0.1. |
 | D8 | **The eight open decisions in the Opus plan's section 6.** | I agree with its recommendation on each. Steps 1.2, 1.4, 1.6, 6.4 and 3.2 are where they take effect. |
 | D9 | **Where the reference fits run.** | **Decided:** the maintainer's server, returning the lightweight bundles of section 5.5. The weekly CI job runs only the fits that finish in an hour. |
