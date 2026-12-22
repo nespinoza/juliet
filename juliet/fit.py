@@ -2821,6 +2821,8 @@ class model(object):
 
         :param return_components: (optional, boolean)
         If True, each component of the model is returned (i.e., the Gaussian Process component, the Linear Model component, etc.).
+        Over posterior samples, each component is the median of its samples. In juliet < 2.2.11, the Linear Model component of
+        radial velocities (``'lm'``) was returned at every sample. From 2.2.11, it is the median, like the others.
 
         :param evaluate_transit: (optional, boolean)
         If True, the function evaluates only the transit model and not the Gaussian Process or Linear Model components.
@@ -3585,6 +3587,14 @@ class model(object):
                         for i in self.numbering:
                             components['p'+str(i)] = np.median(components['p'+str(i)], axis = 0)
                             
+                        # (Before 2.2.11, the linear model was returned at every sample, not its median.)
+                        if self.global_model:
+                            for ginstrument in instruments:
+                                if components['lm'][ginstrument] is not None:
+                                    components['lm'][ginstrument] = np.median(components['lm'][ginstrument], axis = 0)
+                        else:
+                            components['lm'] = np.median(components['lm'], axis = 0)
+
                         components['trend'] = np.median(components['trend'], axis = 0)
                         components['keplerian'] = np.median(components['keplerian'], axis = 0)
 
