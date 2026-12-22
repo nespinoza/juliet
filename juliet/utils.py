@@ -1023,6 +1023,31 @@ def get_quantiles(dist, alpha=0.68, method='median'):
 
 
 def bin_data(x, y, n_bin, yerr = None, method = 'median'):
+    """
+    Bin data in groups of ``n_bin`` consecutive points (sort them by ``x`` first if needed).
+
+    :param x: (array)
+        Times or phases.
+    :param y: (array)
+        Data.
+    :param n_bin: (int)
+        Number of points in each bin. The last bin has the points that are left, which can be fewer.
+    :param yerr: (optional, array)
+        Errors on ``y``. If given, the error of a bin is ``sqrt(sum(yerr**2)) / n``, with ``n`` its number of points. If not,
+        it is the standard deviation of its points over ``sqrt(n)`` (which is zero for a bin with only one point).
+    :param method: (optional, string)
+        ``'median'`` (default) or ``'mean'``.
+
+    Returns the binned ``x``, the binned ``y`` and the errors on the binned ``y``.
+
+    .. versionchanged:: 2.2.11
+        In juliet < 2.2.11, the last point of every full bin was left out. From 2.2.11, every point is used.
+    """
+    if method not in ('median', 'mean'):
+
+        raise Exception('Error: method "'+method+'" not recognized --- needs to be "mean" or "median".')
+
+    average = np.median if method == 'median' else np.mean
 
     x_bins = []
     y_bins = []
@@ -1030,33 +1055,18 @@ def bin_data(x, y, n_bin, yerr = None, method = 'median'):
 
     for i in range(0, len(x), n_bin):
 
-        if method == 'median':
+        y_bin = y[i:i + n_bin]
 
-            x_bins.append(np.median(x[i:i + n_bin - 1]))
-            y_bins.append(np.median(y[i:i + n_bin - 1]))
-
-        elif method == 'mean':
-
-            x_bins.append(np.mean(x[i:i + n_bin - 1]))
-            y_bins.append(np.mean(y[i:i + n_bin - 1]))
-
-        else:
-
-            raise Exception('Error: method "'+method+'" not recognized --- needs to be "mean" or "median".')
-
+        x_bins.append(average(x[i:i + n_bin]))
+        y_bins.append(average(y_bin))
 
         if yerr is None:
 
-            y_err_bins.append(
-                np.sqrt(np.var(y[i:i + n_bin - 1])) /
-                np.sqrt(len(y[i:i + n_bin - 1]))
-                             )
+            y_err_bins.append(np.sqrt(np.var(y_bin)) / np.sqrt(len(y_bin)))
 
         else:
 
-            y_err_bins.append(
-                np.sqrt( np.sum( yerr[i: i + n_bin - 1]**2 ) ) / float( len( yerr[i: i + n_bin - 1] )  )
-                            ) 
+            y_err_bins.append(np.sqrt(np.sum(yerr[i:i + n_bin]**2)) / float(len(y_bin)))
 
     return np.array(x_bins), np.array(y_bins), np.array(y_err_bins)
 

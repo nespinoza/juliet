@@ -58,30 +58,31 @@ def test_get_quantiles_matches_percentiles_on_a_normal():
     np.testing.assert_allclose([median, upper, lower], np.percentile(dist, [50., 84., 16.]), atol=2e-3)
 
 
+# Fixed in 2.2.11: each bin left out its last point (the slices ended at n_bin - 1).
 @pytest.mark.parametrize('method,function', [('median', np.median), ('mean', np.mean)])
-def test_bin_data_values_current_behaviour(method, function):
-    # Each bin spans n_bin points but only uses its first n_bin - 1 (see the xfail below).
-    x, y = np.arange(12.), np.arange(12.)**2
+@pytest.mark.parametrize('n', [12, 14, 13])
+def test_bin_data_uses_every_point(method, function, n):
+    # (With 14 and 13 points, the last bin has the 2 and 1 left.)
+    x, y = np.arange(float(n)), np.arange(float(n))**2
     xb, yb, _ = utils.bin_data(x, y, 4, method=method)
-    assert len(xb) == 3
-    np.testing.assert_allclose(xb, [function(x[i:i + 3]) for i in (0, 4, 8)])
-    np.testing.assert_allclose(yb, [function(y[i:i + 3]) for i in (0, 4, 8)])
+    np.testing.assert_allclose(xb, [function(x[i:i + 4]) for i in range(0, n, 4)])
+    np.testing.assert_allclose(yb, [function(y[i:i + 4]) for i in range(0, n, 4)])
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason='bin_data slices [i:i + n_bin - 1], so the last point of every bin is dropped: utils.py:1017.')
-def test_bin_data_uses_every_point():
-    x = np.arange(4.)
-    assert utils.bin_data(x, x, 4, method='mean')[0][0] == np.mean(x)
+def test_bin_data_with_one_point_per_bin_returns_the_data():
+    # (NaNs before 2.2.11: every bin was empty.)
+    x, y, yerr = np.arange(3.), np.array([3., 1., 2.]), np.array([0.1, 0.2, 0.3])
+    for got, want in zip(utils.bin_data(x, y, 1, yerr=yerr), (x, y, yerr)):
+        np.testing.assert_allclose(got, want)
 
 
-def test_bin_data_errors_current_behaviour():
+def test_bin_data_errors():
     y = np.array([1., 2., 3., 4., 10., 20., 30., 40.])
     _, _, err = utils.bin_data(np.arange(8.), y, 4, method='mean')
-    np.testing.assert_allclose(err, [np.std(y[:3]) / np.sqrt(3), np.std(y[4:7]) / np.sqrt(3)])
+    np.testing.assert_allclose(err, [np.std(y[:4]) / 2., np.std(y[4:]) / 2.])
     yerr = np.full(8, 0.3)
     _, _, err = utils.bin_data(np.arange(8.), y, 4, yerr=yerr, method='mean')
-    np.testing.assert_allclose(err, 0.3 * np.sqrt(3) / 3.)
+    np.testing.assert_allclose(err, 0.3 / 2.)
 
 
 def test_bin_data_rejects_unknown_method():
