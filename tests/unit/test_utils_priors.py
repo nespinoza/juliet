@@ -79,6 +79,18 @@ def test_exponential_log_prior_is_gamma_logpdf():
     assert utils.evaluate_exponential(-1., 2.5) == -np.inf
 
 
+@pytest.mark.parametrize('shape', [0.3, 1., 2.5, 40.])
+def test_exponential_gives_a_number_for_a_one_element_list(shape):
+    """As from a prior file. Before 2.2.11, the result was a one-element array, with exactly these values."""
+    for x in QUANTILES:
+        value = utils.transform_exponential(x, [shape])
+        assert np.ndim(value) == 0
+        assert value == stats.gamma.ppf(x, [shape])[0] == utils.transform_exponential(x, shape)
+        density = utils.evaluate_exponential(value, [shape])
+        assert np.ndim(density) == 0
+        assert density == stats.gamma.logpdf(value, [shape])[0]
+
+
 def modified_jeffreys_ppf(x, turn, high):
     return turn * (np.exp(x * np.log(high / turn + 1.)) - 1.)
 

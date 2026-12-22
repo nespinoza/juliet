@@ -175,7 +175,7 @@ class load(object):
         The distributions (in any capitalisation) are ``uniform`` (hyperparameters: lower and upper limits), ``normal`` (mean and
         standard deviation), ``truncatednormal`` (mean, standard deviation, lower and upper limits), ``loguniform`` or its synonym
         ``jeffreys`` (lower and upper limits), ``modjeffreys`` (turning point and upper limit), ``beta`` (its two shape
-        parameters), ``exponential`` (one number; see the note below) and ``fixed`` (the value).
+        parameters), ``exponential`` (one number; see below) and ``fixed`` (the value).
 
         ``exponential`` is a Gamma distribution, whose shape is the hyperparameter and whose scale is 1. Only with a
         hyperparameter of 1 is it an exponential distribution.

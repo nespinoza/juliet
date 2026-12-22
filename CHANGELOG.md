@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Distribution names in a prior dictionary are accepted in any capitalisation, as in prior files and in the docs. Before, `LogUniform`, `Jeffreys` and `Fixed` (anything but lower case) raised a `KeyError` or an `IndexError` when fitting. The names are lower case in `dataset.priors`; the user's dictionary isn't changed.
 - `load` checks the order of the periods of planets with `truncatednormal` priors, as it always did for `normal` and `fixed` ones (it looked for `truncated normal`, which isn't a distribution of `juliet`). **Who is affected:** `load` now raises an error if the mean of the truncated normal of a planet's period is below that of a planet with a lower number.
 - Blank lines in a prior file, even at its end, raised a `ValueError`. They are now skipped.
+- The `Exponential` prior from a prior file stopped fits with an error in recent versions of `numpy`, which refuse to store a one-element array as a number. The sampled values are the same as before.
 ### Changed results
 These fixes change the results of valid fits, or of the models evaluated from them.
 - **Exp-sine-squared kernel (`ExpSineSquaredSEKernel`):** `GP_Gamma` is now the coefficient in `exp(-Gamma sin^2(pi tau/Prot))`, as documented. This reverts the change made in 2.2.6: the `gamma` parameter of `george`'s `ExpSine2Kernel` is not a logarithm in its parameter vector, unlike the other `george` parameters, so that change made the coefficient `ln(Gamma)`. **Who is affected:** fits with this kernel using versions 2.2.6 to 2.2.10. In those fits, a value `G` of `GP_Gamma` meant a coefficient of `ln(G)`, and any value below 1 meant a negative coefficient, which doesn't give a valid covariance in general. Priors written for those versions should be revisited. Versions up to 2.2.5 used the correct form.
@@ -47,6 +48,7 @@ These fixes change the results of valid fits, or of the models evaluated from th
 
 ### Documentation
 Earlier changes that were badly documented, corrected in 2.2.11:
+- The `Exponential` and `ModJeffreys` priors were not in the user docs. They are now in the table of priors in "Priors and parameters". `Exponential` is a Gamma distribution of shape `a` and scale 1, so it is an exponential distribution only for `a = 1`: this was not said anywhere.
 - `bin_data` had no docstring, and the joint-fit tutorial called its third argument the number of bins; it is the number of points in each bin.
 - The 2.2.6 entry "Fixed `Gamma` parameter on the Exp-sine-squared kernel, for which `juliet` was actually fitting log(`Gamma`)" was wrong: `juliet` was fitting `Gamma`, and that change made it fit log(`Gamma`). It is reverted under "Changed results" above (#118).
 - `CeleriteDoubleSHOKernel` (in the code since January 2021) was not in the user docs. It is now in the table of kernels in "Priors and parameters", with its equations.

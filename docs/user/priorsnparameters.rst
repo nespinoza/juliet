@@ -294,6 +294,16 @@ was also done in that section. Currently, `juliet` supports the following prior 
 | ``Beta``            |  A beta distribution having support between 0 and 1 |  ``alpha,beta``      |
 |                     |  defined by its ``alpha`` and ``beta`` parameters.  |                      |
 +---------------------+-----------------------------------------------------+----------------------+
+| ``Exponential``     |  A Gamma distribution of shape ``a`` and scale 1,   |  ``a``               |
+|                     |  i.e., proportional to ``x^(a-1) exp(-x)``, for     |                      |
+|                     |  ``x`` larger than 0. Its mean is ``a``. Only with  |                      |
+|                     |  ``a = 1`` is it an exponential distribution.       |                      |
++---------------------+-----------------------------------------------------+----------------------+
+| ``ModJeffreys``     |  A modified Jeffreys distribution, proportional to  |  ``a,b``             |
+|                     |  ``1/(x + a)`` between 0 and an upper limit ``b``:  |                      |
+|                     |  uniform for ``x`` well below ``a``, and            |                      |
+|                     |  log-uniform well above it.                         |                      |
++---------------------+-----------------------------------------------------+----------------------+
 
 Note that the hyperparameters have to be passed on the order defined above in the prior file or dictionary. The names of the 
 distributions can be written in any capitalisation (e.g., ``loguniform`` or ``LogUniform``). In a prior file, blank lines and 

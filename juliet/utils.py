@@ -634,7 +634,11 @@ def transform_beta(x, hyperparameters):
     return beta.ppf(x, a, b)
 
 def transform_exponential(x, hyperparameters):
-    a = hyperparameters
+    """
+    The 'exponential' prior is a Gamma distribution of shape hyperparameters (a number, or a list with one number, as from a
+    prior file) and scale 1. It is an exponential distribution only for a shape of 1.
+    """
+    a = np.ravel(hyperparameters)[0]
     return gamma.ppf(x, a)
 
 def transform_truncated_normal(x, hyperparameters):
@@ -676,8 +680,9 @@ def evaluate_beta(x, hyperparameters):
         return -np.inf
 
 def evaluate_exponential(x, hyperparameters):
+    """The log-density of a Gamma distribution of shape hyperparameters and scale 1 (see transform_exponential)."""
 
-    a = hyperparameters
+    a = np.ravel(hyperparameters)[0]
 
     if x > 0:
 
