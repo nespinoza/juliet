@@ -52,18 +52,17 @@ def test_beta_transform_matches_ppf():
     np.testing.assert_allclose(computed, stats.beta(2., 3.).ppf(QUANTILES), rtol=1e-10)
 
 
-@pytest.mark.parametrize('a,b', [(0.5, 0.5)])
-def test_beta_log_prior_matches_logpdf_when_a_positive_and_b_below_one(a, b):
+# Fixed in 2.2.11: evaluate_beta tested the hyperparameters (a > 0 and b < 1) instead of x, so b >= 1 gave -inf everywhere.
+@pytest.mark.parametrize('a,b', [(0.5, 0.5), (2., 3.), (1., 1.), (0.867, 3.03)])
+def test_beta_log_prior_matches_logpdf(a, b):
     points = np.array([0.1, 0.5, 0.9])
     computed = [utils.evaluate_beta(x, [a, b]) for x in points]
     np.testing.assert_allclose(computed, stats.beta(a, b).logpdf(points), rtol=1e-10)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason='evaluate_beta tests the hyperparameters (a > 0 and b < 1) instead of x, so any prior '
-                          'with b >= 1 gives -inf everywhere: utils.py:661.')
-def test_beta_log_prior_for_b_above_one():
-    assert utils.evaluate_beta(0.5, [2., 3.]) == pytest.approx(stats.beta(2., 3.).logpdf(0.5))
+@pytest.mark.parametrize('b', [0.5, 3.])
+def test_beta_log_prior_is_minus_infinity_outside_support(b):
+    assert [utils.evaluate_beta(x, [2., b]) for x in (-0.1, 0., 1., 1.1)] == [-np.inf] * 4
 
 
 def test_exponential_transform_is_gamma_ppf():

@@ -24,7 +24,7 @@ DISTRIBUTIONS = {
     'truncatednormal': ([0.1, 0.01, 0., 1.], stats.truncnorm(-10., 90., loc=0.1, scale=0.01)),
     'loguniform': ([0.01, 1.], stats.loguniform(0.01, 1.)),
     'jeffreys': ([0.01, 1.], stats.loguniform(0.01, 1.)),
-    'beta': ([2., 0.5], stats.beta(2., 0.5)),
+    'beta': ([2., 3.], stats.beta(2., 3.)),
 }
 CAMEL = {'truncatednormal': 'TruncatedNormal', 'loguniform': 'LogUniform', 'modjeffreys': 'ModJeffreys'}
 NOT_LOWERCASED = 'set_prior_transform and set_logpriors compare "jeffreys" and "loguniform" without lowercasing ' \

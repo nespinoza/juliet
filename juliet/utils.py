@@ -670,7 +670,7 @@ def evaluate_normal(x, hyperparameters):
 
 def evaluate_beta(x, hyperparameters):
     a, b = hyperparameters
-    if a > 0 and b < 1:
+    if x > 0 and x < 1:
         return beta.logpdf(x, a, b)
     else:
         return -np.inf
