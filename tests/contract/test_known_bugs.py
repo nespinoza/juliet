@@ -165,6 +165,21 @@ def test_rv_linear_model_at_new_times():
                                model.evaluate('A', all_samples=True), rtol=1e-12)
 
 
+# Fixed in 2.2.11: components['lm'] of RVs was the linear model at every posterior sample.
+@pytest.mark.parametrize('extra', [{}, {'theta0_rv': 0.}], ids=['instrument', 'global'])
+def test_rv_linear_model_component_is_a_median(extra):
+    params = dict(rv_parameters(), theta0_A=0.7, **extra)
+    data = rv_data()
+    regressor = np.linspace(-1., 1., len(data['t_rv']['A']))
+    data['linear_regressors_rv'] = {'A': regressor[:, None]}
+    _, model = build(params, 'rv', posterior=True, **data)
+    assert model.global_model == bool(extra)
+    _, components = model.evaluate('A', all_samples=True, return_components=True)
+    lm = components['lm']['A'] if extra else components['lm']
+    assert lm.shape == regressor.shape
+    np.testing.assert_allclose(lm, np.median(model.posteriors['theta0_A']) * regressor, rtol=1e-12)
+
+
 LTT = {'light_travel_delay': True, 'stellar_radius': 1.2}
 
 

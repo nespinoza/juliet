@@ -22,3 +22,10 @@ Every change to `tests/golden/data/` is recorded here, automatically, by `pytest
 - **Commit:** 3a7dc03 (with uncommitted changes under juliet/)
 - **Dependencies:** python=3.12.14, numpy=2.2.6, scipy=1.17.1, batman-package=2.5.3, radvel=1.6.4, george=0.4.4, celerite=0.4.3, dynesty=2.1.5, catwoman=1.1.0
 - **Files (1):** lc_eclipse_sin_phase_curve
+
+## 2026-12-22 05:22 UTC
+
+- **Reason:** Category C, approved by the maintainer. components['lm'] of RVs is now the median of the linear model over the posterior samples, as for photometry and the other components; it was the linear model at every sample (step 1.5).
+- **Commit:** 202799e (with uncommitted changes under juliet/)
+- **Dependencies:** python=3.12.14, numpy=2.2.6, scipy=1.17.1, batman-package=2.5.3, radvel=1.6.4, george=0.4.4, celerite=0.4.3, dynesty=2.1.5, catwoman=1.1.0
+- **Files (11):** joint_one_planet, rv_ecc_omega, rv_ecosomega, rv_fixed_priors, rv_linear_model, rv_one_planet, rv_secosomega, rv_trend_custom_ta, rv_trend_line, rv_trend_quadratic, rv_two_planets
