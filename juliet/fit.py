@@ -2745,6 +2745,11 @@ class model(object):
         Number of posterior samples to be used to evaluate the model. Default is 1000 (note each call to this function will sample `nsamples` different samples
         from the posterior, so no two calls are exactly the same).
 
+        .. versionchanged:: 2.2.11
+            In juliet < 2.2.11, a posterior with fewer than ``nsamples`` samples gave a wrong model unless ``all_samples=True``: the median
+            and the credibility intervals were taken over ``nsamples`` rows, of which only the available samples were filled and the rest
+            were zeros. From 2.2.11, all the available samples are used.
+
         :param return_samples: (optional, boolean)
         Boolean indicating whether the user wants the posterior model samples (i.e., the models evaluated in each of the posterior sample draws) to be returned. Default
         is False.
@@ -2948,9 +2953,10 @@ class model(object):
                     nsamples = nsampled
                     idx_samples = np.arange(nsamples)
                 else:
-                    idx_samples = np.random.choice(np.arange(nsampled),
-                                                   np.min([nsamples, nsampled]),
-                                                   replace=False)
+                    # With fewer samples than nsamples, use them all. (Before 2.2.11, nsamples rows were allocated and only
+                    # nsampled were filled, so the median and intervals included rows of zeros.)
+                    nsamples = min(nsamples, nsampled)
+                    idx_samples = np.random.choice(np.arange(nsampled), nsamples, replace=False)
                     idx_samples = idx_samples[np.argsort(idx_samples)]
 
                 # Create the output_model arrays: these will save on each iteration the full model (lc/rv + GP, output_model_samples), 

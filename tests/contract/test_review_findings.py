@@ -102,12 +102,16 @@ def test_the_same_fit_in_the_same_out_folder_is_read_back(out_folder, sampler_ca
 
 # ---------------------------------------------------------------- evaluate with few samples (step 1.5)
 @pytest.mark.parametrize('kind,parameters,data', [('lc', transit_parameters, lc_data), ('rv', rv_parameters, rv_data)])
-@xfail(AssertionError, 'evaluate allocates nsamples (1000) rows, fills only the available samples and takes the median '
-                       'over all rows, so with fewer samples the model is zero: fit.py:2925.')
+# Fixed in 2.2.11 (decided by the maintainer): with fewer samples than nsamples, every sample is used. Before, the median
+# and intervals were taken over nsamples rows, the missing ones zeros.
 def test_evaluate_with_fewer_samples_than_nsamples(kind, parameters, data, out_folder):
     results = fit_without_sampling(parameters(), out_folder, nsamples=400, **data())
     model = getattr(results, kind)
     np.testing.assert_allclose(model.evaluate('A'), model.evaluate('A', all_samples=True), rtol=1e-10)
+    median, upper, lower = model.evaluate('A', return_err=True)
+    expected = model.evaluate('A', all_samples=True, return_err=True)
+    for got, want in zip((median, upper, lower), expected):
+        np.testing.assert_allclose(got, want, rtol=1e-10)
 
 
 def test_evaluate_with_more_samples_than_nsamples_draws_a_subset(out_folder):
