@@ -563,7 +563,12 @@ Found so far (step 0.5c, 2026-12-21):
 
 #### Step 1.5: evaluation fixes
 
-- **Category:** B. **Depends on:** 0.3.
+- **Category:** B. **Depends on:** 0.3. **Status:** done on `p1/evaluation-fixes` (2026-12-21), except `phaseoffset` (item 7), which needs approval.
+- **Found while fixing (2026-12-21):**
+  - `phaseoffset` on an eclipse-only model isn't category B: that model runs today, and the golden baseline `lc_eclipse_sin_phase_curve` stores its result with the parameter ignored. The Cowan & Agol, Lambertian and kelp terms are ignored in the same way, in four copies of the code. It goes in its own PR, with the maintainer's approval.
+  - For RVs, `return_components` gives `components['lm']` at every posterior sample, not its median as for every other component and for photometry. The fix changes the shape of the output, and eleven golden baselines store it: also category C, and not done.
+  - Item 9: `linearmodels.rst` defines linear models for each instrument, so regressors under `'lc'` or `'rv'` raise. A `theta0_lc` prior alone still makes the model global, with no other effect.
+  - An instrument's celerite GP with regressors in descending order was accepted by juliet's check and then failed inside celerite. The check now accepts ascending order only, as celerite does, and `gps.rst` no longer says otherwise.
 - **Do**, one commit each, inside the existing functions (the scope at the top of phase 1 lifts the earlier limit to fixes of a few lines). Only what the scope leaves for 3.0 stays a strict xfail.
   1. Set `original_GPregressors` when the model is built, so `evaluate(inst)` works on a global GP before any `t=` call (#125 and the first row of the Opus matrix).
   2. Restore `noise_model.X` after a per-instrument `t=` evaluation, so a later `evaluate(inst)` works.
@@ -651,7 +656,8 @@ Found so far (step 0.5c, 2026-12-21):
   4. Merge `dev` into `master` and tag `v.2.2.11`. The maintainer publishes.
   5. Once 2.2.11 is on `master`, close the issues phase 1 fixed, each with a one-line comment that the fix is in 2.2.11. Each step PR has already commented on its issues. The list grows with each step; so far:
      - #135, multi-planet TTVs (PR #161);
-     - #138, dynesty keywords (PR #162).
+     - #138, dynesty keywords (PR #162);
+     - #125, #128 and #132, `evaluate` with `t` (step 1.5).
      The issues commented on but already closed need nothing more: #110 and #109 (also fixed by #161 and #162), and #118 (corrected by #160; its last question to a user is open).
   6. Create `dev-3.0` from the `v.2.2.11` tag, and set its version to `3.0.0.dev0`.
 - **Done when:** the maintainer has published, and the issues fixed here are closed.
