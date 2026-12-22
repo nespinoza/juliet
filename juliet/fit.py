@@ -1217,6 +1217,11 @@ class load(object):
         t_rv, y_rv, yerr_rv = copied(t_rv), copied(y_rv), copied(yerr_rv)
         GP_regressors_lc, GP_regressors_rv = copied(GP_regressors_lc), copied(GP_regressors_rv)
         linear_regressors_lc, linear_regressors_rv = copied(linear_regressors_lc), copied(linear_regressors_rv)
+        # (Their regressors only, not the functions.)
+        if non_linear_functions is not None:
+            non_linear_functions = {name: {key: copy.deepcopy(value) if key == 'regressor' else value
+                                           for key, value in options.items()}
+                                    for name, options in non_linear_functions.items()}
 
         self.lcfilename = lcfilename
         self.rvfilename = rvfilename
@@ -2734,7 +2739,8 @@ class model(object):
 
     def evaluate_model(self, instrument = None, parameter_values = None,
                           all_samples = False, nsamples = 1000, return_samples = False, t = None, GPregressors = None, LMregressors = None,
-                          return_err = False, alpha = 0.68, return_components = False, evaluate_transit = False):
+                          return_err = False, alpha = 0.68, return_components = False, evaluate_transit = False,
+                          non_linear_regressors = None):
         """
         This function evaluates the current lc or rv model given a set of posterior distribution samples and/or parameter values. Example usage:
 
@@ -2787,6 +2793,14 @@ class model(object):
         If the model is not global, this is an array containing the Linear Regressors onto which to evaluate the model for the input instrument.
         Dimensions must be consistent with input `t`. If model is global, this needs to be a dictionary.
 
+        :param non_linear_regressors: (optional)
+        With `t`, the regressor on which to evaluate the instrument's non-linear function (see ``non_linear_functions`` in
+        ``juliet.load``), in the same form as the one given to ``juliet.load``. It isn't needed if that regressor was the
+        instrument's times: `t` is used then.
+
+        .. versionadded:: 2.2.11
+            In juliet < 2.2.11, ``evaluate`` with ``t`` failed for instruments with a non-linear function.
+
         :param return_err: (optional, boolean)
         If True, this returns the credibility interval on the evaluated model. Default credibility interval is 68%.
 
@@ -2821,7 +2835,8 @@ class model(object):
                                         all_samples=all_samples, nsamples=nsamples, return_samples=return_samples,
                                         t=t, GPregressors=GPregressors, LMregressors=LMregressors,
                                         return_err=return_err, alpha=alpha, return_components=return_components,
-                                        evaluate_transit=evaluate_transit)
+                                        evaluate_transit=evaluate_transit,
+                                        non_linear_regressors=non_linear_regressors)
         finally:
             self._restore_evaluation_state(state)
 
@@ -2844,6 +2859,7 @@ class model(object):
                 'lm_arguments': dict(self.lm_arguments) if self.lm_arguments is not None else None,
                 'lm_boolean': dict(self.lm_boolean), 'log_like_calc': self.log_like_calc,
                 'noise_models': noise_models, 'generators': generators,
+                'non_linear_functions': self.non_linear_functions,
                 'global': self.model['global'] if 'global' in self.model else None}
 
     def _restore_evaluation_state(self, state):
@@ -2858,6 +2874,7 @@ class model(object):
             current.clear()
             current.update(state[name])
         self.log_like_calc = state['log_like_calc']
+        self.non_linear_functions = state['non_linear_functions']
         for key, (gp_detrend, X) in state['noise_models'].items():
             self.dictionary[key]['GPDetrend'] = gp_detrend
             if X is not None:
@@ -2869,7 +2886,8 @@ class model(object):
 
     def _evaluate_model(self, instrument = None, parameter_values = None,
                         all_samples = False, nsamples = 1000, return_samples = False, t = None, GPregressors = None, LMregressors = None,
-                        return_err = False, alpha = 0.68, return_components = False, evaluate_transit = False):
+                        return_err = False, alpha = 0.68, return_components = False, evaluate_transit = False,
+                        non_linear_regressors = None):
         # The body of evaluate_model (see its docstring), which restores what this changes.
 
         # GPregressors may be given as a dictionary, as the docstring describes for global models: {'lc' or 'rv': array}
@@ -3211,6 +3229,19 @@ class model(object):
                             original_lm_arguments = copy.deepcopy(
                                 self.lm_arguments[instrument])
 
+                    # The same for the regressor of the instrument's non-linear function, which only photometry has:
+                    if self.modeltype == 'lc' and self.nlm_boolean[instrument]:
+                        original_non_linear_functions = self.non_linear_functions
+                        if non_linear_regressors is None:
+                            regressor = self.non_linear_functions[instrument]['regressor']
+                            if not (isinstance(regressor, np.ndarray) and np.array_equal(regressor, self.times[instrument])):
+                                raise ValueError('The non-linear function of instrument ' + instrument + ' needs its regressor at the '
+                                                 'input times: give it as non_linear_regressors.')
+                            non_linear_regressors = t
+                        input_non_linear_functions = dict(self.non_linear_functions)
+                        input_non_linear_functions[instrument] = dict(self.non_linear_functions[instrument],
+                                                                      regressor=non_linear_regressors)
+
                 # Now iterate through all samples:
                 counter = 0
                 for i in idx_samples:
@@ -3240,6 +3271,8 @@ class model(object):
                     # considering the input times and not the current dataset times:
                     if t is not None:
                         if self.modeltype == 'lc':
+                            if self.nlm_boolean[instrument]:
+                                self.non_linear_functions = input_non_linear_functions
                             if self.global_model:
                                 # If global model, set all super-sample objects to evaluate at the input times:
                                 for ginstrument in instruments:
@@ -3350,7 +3383,8 @@ class model(object):
                                 for ginstrument in instruments:
                                     transit = 0.
                                     for i in self.numbering:
-                                        planet = self.model[ginstrument]['p' + str(i)]
+                                        # (An instrument without a transit or eclipse has no planet models: ones.)
+                                        planet = self.model[ginstrument].get('p' + str(i), self.model[ginstrument]['ones'])
                                         if components['p' + str(i)][ginstrument] is None:
                                             components['p' + str(i)][ginstrument] = np.zeros([len(output_model_samples), len(planet)])
                                         components['p' + str(i)][ginstrument][counter, :] = planet
@@ -3361,9 +3395,8 @@ class model(object):
                             else:
                                 transit = 0.
                                 for i in self.numbering:
-                                    components['p' + str(i)][
-                                        counter, :] = self.model[instrument][
-                                            'p' + str(i)]
+                                    # (An instrument without a transit or eclipse has no planet models: ones.)
+                                    components['p' + str(i)][counter, :] = self.model[instrument].get('p' + str(i), 1.)
                                     transit += (
                                         components['p' + str(i)][counter, :] -
                                         1.)
@@ -3403,6 +3436,8 @@ class model(object):
 
                     # Rollback in case t is not None:
                     if t is not None:
+                        if self.modeltype == 'lc' and self.nlm_boolean[instrument]:
+                            self.non_linear_functions = original_non_linear_functions
                         if self.global_model:
 
                             self.instrument_indexes = copy.deepcopy(original_instrument_indexes)
@@ -3629,7 +3664,7 @@ class model(object):
             x = self.evaluate_model(instrument = instrument, parameter_values = self.posteriors, all_samples = all_samples,
                                               nsamples = nsamples, return_samples = return_samples, t = t, GPregressors = GPregressors,
                                               LMregressors = LMregressors, return_err = return_err, return_components = return_components, alpha = alpha,
-                                              evaluate_transit = evaluate_transit)
+                                              evaluate_transit = evaluate_transit, non_linear_regressors = non_linear_regressors)
             
             if return_samples:
                 if return_err:

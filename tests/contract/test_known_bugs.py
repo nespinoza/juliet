@@ -154,22 +154,49 @@ def test_ttvs_at_new_times():
                                model.evaluate('A', all_samples=True), rtol=1e-12)
 
 
-@xfail(ValueError, 'The non-linear function\'s regressor can\'t be replaced at evaluation: fit.py:4560.')
-def test_non_linear_function_at_new_times():
+def non_linear_model(regressor):
     params = dict(transit_parameters(), nl_amp_A=2e-3, nl_tau_A=0.5)
-    data = dict(lc_data(), non_linear_functions={'A': {'function': additive_nonlinear, 'regressor': lc_times(0)}})
-    _, model = build(params, 'lc', posterior=True, **data)
-    t = np.linspace(data['t_lc']['A'][0], data['t_lc']['A'][-1], 37)
-    assert model.evaluate('A', t=t, all_samples=True).shape == t.shape
+    data = dict(lc_data(), non_linear_functions={'A': {'function': additive_nonlinear, 'regressor': regressor}})
+    return params, data, build(params, 'lc', posterior=True, **data)[1]
 
 
-@xfail(KeyError, 'return_components assumes every instrument has a transit: fit.py:3194.')
-def test_components_for_an_instrument_without_a_transit():
+# Fixed in 2.2.11: evaluate(t=...) kept the non-linear function's regressor of the fit, so it failed (ValueError).
+def test_non_linear_function_at_new_times():
+    params, data, model = non_linear_model(lc_times(0))
+    times = data['t_lc']['A']
+    # At the times of the data, new times change nothing:
+    expected = model.evaluate('A', all_samples=True)
+    np.testing.assert_allclose(model.evaluate('A', t=times.copy(), all_samples=True), expected, rtol=1e-12)
+    # At a subset of them (with the first one, which the function reads), the model is that of the subset:
+    np.testing.assert_allclose(model.evaluate('A', t=times[::7], all_samples=True), expected[::7], rtol=1e-12)
+    # And the model is left as it was:
+    np.testing.assert_array_equal(model.evaluate('A', all_samples=True), expected)
+
+
+def test_non_linear_function_with_its_own_regressor_at_new_times():
+    regressor = lc_times(0) - 2458000.
+    params, data, model = non_linear_model(regressor)
+    times = data['t_lc']['A']
+    expected = model.evaluate('A', all_samples=True)
+    with pytest.raises(ValueError, match='non_linear_regressors'):
+        model.evaluate('A', t=times[::7], all_samples=True)
+    np.testing.assert_allclose(model.evaluate('A', t=times[::7], non_linear_regressors=regressor[::7], all_samples=True),
+                               expected[::7], rtol=1e-12)
+
+
+# Fixed in 2.2.11: return_components read the planets' models of every instrument, and raised KeyError without them.
+@pytest.mark.parametrize('extra', [{}, {'theta0_lc': 0.}], ids=['instrument', 'global'])
+def test_components_for_an_instrument_without_a_transit(extra):
     params = {k: v for k, v in transit_parameters(('A', 'B')).items() if k not in ('q1_B', 'q2_B')}
     data = lc_data(('A', 'B'))
-    _, model = build(params, 'lc', posterior=True, **data)
+    _, model = build(dict(params, **extra), 'lc', posterior=True, **data)
+    assert model.global_model == bool(extra)
     median, components = model.evaluate('B', all_samples=True, return_components=True)
-    assert median.shape == data['t_lc']['B'].shape
+    # (A global model's evaluate returns every instrument.)
+    assert len(median) == (len(np.concatenate(list(data['t_lc'].values()))) if extra else len(data['t_lc']['B']))
+    for name in ('p1', 'transit'):
+        component = components[name]['B'] if extra else components[name]
+        np.testing.assert_array_equal(component, np.ones(len(data['t_lc']['B'])))
 
 
 # Fixed in 2.2.11: get_log_likelihood returned None for a global model without a GP.

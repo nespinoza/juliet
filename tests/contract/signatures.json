@@ -7,7 +7,7 @@
  "juliet.load.fit": "(self, **kwargs)",
  "juliet.load.save": "(self)",
  "juliet.model": "(self, data, modeltype, pl=0.0, pu=1.0, ecclim=1.0, ta=2458460.0, light_travel_delay=False, stellar_radius=None, kelp_refl_interpolation_knots=None, kelp_thm_interpolation_knots=None, kelp_filt_wav=None, kelp_filt_trans=None, stellar_teff=None, kelp_ntheta=5, kelp_nphi=75, log_like_calc=False)",
- "juliet.model.evaluate_model": "(self, instrument=None, parameter_values=None, all_samples=False, nsamples=1000, return_samples=False, t=None, GPregressors=None, LMregressors=None, return_err=False, alpha=0.68, return_components=False, evaluate_transit=False)",
+ "juliet.model.evaluate_model": "(self, instrument=None, parameter_values=None, all_samples=False, nsamples=1000, return_samples=False, t=None, GPregressors=None, LMregressors=None, return_err=False, alpha=0.68, return_components=False, evaluate_transit=False, non_linear_regressors=None)",
  "juliet.model.generate_lc_model": "(self, parameter_values, evaluate_global_errors=True, evaluate_lc=False)",
  "juliet.model.generate_rv_model": "(self, parameter_values, evaluate_global_errors=True)",
  "juliet.model.get_log_likelihood": "(self, parameter_values)",
