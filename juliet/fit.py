@@ -97,6 +97,8 @@ except:
 import os
 import sys
 import copy
+import pickle
+import shutil
 import numpy as np
 # Useful imports for parallelization:
 import inspect
@@ -144,6 +146,22 @@ def _warn_unused_keywords(kwargs, used, sampler):
     if unused:
         warnings.warn('These keywords were given to fit but are not accepted by {}, so they are ignored: {}.'.format(
             sampler, ', '.join(unused)))
+
+
+def _warn_not_finite(description, values):
+    """Warn if some of the values (numbers, or arrays of them) are NaN or infinite. Anything else is not checked."""
+    try:
+        nbad = np.sum(~np.isfinite(np.asarray(values, dtype=float)))
+    except (TypeError, ValueError):
+        return
+    if nbad > 0:
+        warnings.warn('{} of the values of {} are NaN or infinite. The log-likelihood can\'t be computed with them, so the '
+                      'results of a fit would be meaningless. Remove those data points.'.format(nbad, description))
+
+
+# The longest outputfiles_basename (out_folder and "jomnest_") that works in every version of MultiNest: it adds up to 22
+# characters, and versions up to 3.10 cut the names of its files at 100. Later versions accept up to 1000.
+MULTINEST_MAX_BASENAME = 78
 
 
 class load(object):
@@ -294,6 +312,8 @@ class load(object):
     :param ld_laws: (optional, string)
         Limb-darkening law to be used for each instrument. Default is ``quadratic`` for all instruments. If more than one instrument is given,
         this string should have instruments and limb-darkening laws separated by commas, e.g., ``TESS-quadratic, LCOGT-linear``.
+        The names of the instruments may contain ``-`` (in juliet < 2.2.11, those raised an error), but no name of an instrument
+        should contain ``_``, which separates instruments in the names of the parameters.
 
     :param priorfile: (optional, string)
         If a path to a file is given, it will be assumed this is a prior file. The ``priors`` dictionary will be overwritten by the data in this
@@ -325,6 +345,7 @@ class load(object):
         Dictionary containing any non-linear functions (`non_linear_functions['function']`) and regressors (`non_linear_functions['regressor']`) that want to be fit.
 
         .. versionchanged:: 2.2.11
+            They act on photometry only: from 2.2.11, ``juliet`` warns if they are given for a radial-velocity instrument.
             In juliet < 2.2.11, these functions were ignored if the light curves were read from a file (``input_folder`` or
             ``lcfilename``). From 2.2.11, they are part of the model.
 
@@ -725,7 +746,8 @@ class load(object):
                 # Extract limb-darkening law from user-input:
                 for ld_law in all_ld_laws:
 
-                    instrument, ld = ld_law.split('-')
+                    # (The law is what follows the last '-': the name of the instrument may have others.)
+                    instrument, ld = ld_law.rsplit('-', 1)
 
                     dictionary[instrument.split()
                                [0]]['ldlaw'] = ld.split()[0].lower()
@@ -1137,6 +1159,48 @@ class load(object):
         self.nlm_lc_boolean = nlm_lc_boolean
         self.lc_data = True
 
+    def _check_inputs(self):
+        """
+        Warns about inputs that juliet accepts, but whose results would not be what the user expects. It raises no errors.
+        """
+
+        for dictype, inames, times, values, errors, GP_arguments, lm_arguments in [
+                ('lc', self.inames_lc, self.t_lc, self.y_lc, self.yerr_lc, self.GP_lc_arguments, self.lm_lc_arguments),
+                ('rv', self.inames_rv, self.t_rv, self.y_rv, self.yerr_rv, self.GP_rv_arguments, self.lm_rv_arguments)]:
+
+            if inames is None:
+                continue
+
+            indexes = self.instrument_indexes_lc if dictype == 'lc' else self.instrument_indexes_rv
+            for instrument in inames:
+                for name, array in [('t', times), ('y', values), ('yerr', errors)]:
+                    _warn_not_finite('{}_{} for instrument {}'.format(name, dictype, instrument),
+                                     array[indexes[instrument]])
+
+            for name, regressors in [('GP', GP_arguments), ('linear', lm_arguments)]:
+                for instrument in (regressors or {}):
+                    _warn_not_finite('the {} regressors ({}) for {}'.format(name, dictype, instrument),
+                                     regressors[instrument])
+
+            for instrument in inames:
+                # RVs look for some parameters by their full name (mu_, sigma_w_), so only GPs and linear models fail:
+                misread = dictype == 'lc' or instrument in (GP_arguments or {}) or instrument in (lm_arguments or {})
+                if '_' in instrument and misread:
+                    warnings.warn('The name of instrument {} contains "_", which juliet uses to separate the names of '
+                                  'instruments in a parameter (e.g., sigma_w_TESS1_TESS2). Its parameters will not be '
+                                  'recognized: for example, a transit would be left out of its model. Use a name without '
+                                  '"_".'.format(instrument))
+
+        for instrument in (self.non_linear_functions or {}):
+            if instrument in (self.inames_lc or []):
+                continue
+            if instrument in (self.inames_rv or []):
+                warnings.warn('The non-linear function of instrument {} is ignored: non_linear_functions acts on '
+                              'photometry only, and {} has radial velocities.'.format(instrument, instrument))
+            else:
+                warnings.warn('The non-linear function of {} is ignored: there is no photometric instrument with that '
+                              'name.'.format(instrument))
+
     def set_rv_data(self, t_rv, y_rv, yerr_rv, instruments_rv,
                     instrument_indexes_rv, ninstruments_rv, inames_rv,
                     lm_rv_boolean, lm_rv_arguments, nlm_rv_boolean):
@@ -1162,8 +1226,7 @@ class load(object):
             os.makedirs(self.out_folder, exist_ok=True)
         if (not os.path.exists(self.out_folder + 'lc.dat')):
             if self.lcfilename is not None:
-                os.system('cp ' + self.lcfilename + ' ' + self.out_folder +
-                          'lc.dat')
+                shutil.copyfile(self.lcfilename, self.out_folder + 'lc.dat')
             elif self.t_lc is not None:
                 self.save_data(self.out_folder + 'lc.dat', self.t_lc, self.y_lc,
                                self.yerr_lc, self.instruments_lc,
@@ -1172,8 +1235,7 @@ class load(object):
         # Now radial-velocity data:
         if (not os.path.exists(self.out_folder + 'rvs.dat')):
             if self.rvfilename is not None:
-                os.system('cp ' + self.rvfilename + ' ' + self.out_folder +
-                          'rvs.dat')
+                shutil.copyfile(self.rvfilename, self.out_folder + 'rvs.dat')
             elif self.t_rv is not None:
                 self.save_data(self.out_folder + 'rvs.dat', self.t_rv,
                                self.y_rv, self.yerr_rv, self.instruments_rv,
@@ -1182,15 +1244,13 @@ class load(object):
         # Next, save GP regressors:
         if (not os.path.exists(self.out_folder + 'GP_lc_regressors.dat')):
             if self.GPlceparamfile is not None:
-                os.system('cp ' + self.GPlceparamfile + ' ' + self.out_folder +
-                          'GP_lc_regressors.dat')
+                shutil.copyfile(self.GPlceparamfile, self.out_folder + 'GP_lc_regressors.dat')
             elif self.GP_lc_arguments is not None:
                 self.save_regressors(self.out_folder + 'GP_lc_regressors.dat',
                                      self.GP_lc_arguments)
         if (not os.path.exists(self.out_folder + 'GP_rv_regressors.dat')):
             if self.GPrveparamfile is not None:
-                os.system('cp ' + self.GPrveparamfile + ' ' + self.out_folder +
-                          'GP_rv_regressors.dat')
+                shutil.copyfile(self.GPrveparamfile, self.out_folder + 'GP_rv_regressors.dat')
             elif self.GP_rv_arguments is not None:
                 self.save_regressors(self.out_folder + 'GP_rv_regressors.dat',
                                      self.GP_rv_arguments)
@@ -1198,15 +1258,13 @@ class load(object):
         # Finally, save LM regressors if any:
         if (not os.path.exists(self.out_folder + 'LM_lc_regressors.dat')):
             if self.LMlceparamfile is not None:
-                os.system('cp ' + self.LMlceparamfile + ' ' + self.out_folder +
-                          'LM_lc_regressors.dat')
+                shutil.copyfile(self.LMlceparamfile, self.out_folder + 'LM_lc_regressors.dat')
             elif self.LM_lc_arguments is not None:
                 self.save_regressors(self.out_folder + 'LM_lc_regressors.dat',
                                      self.LM_lc_arguments)
         if (not os.path.exists(self.out_folder + 'LM_rv_regressors.dat')):
             if self.LMrveparamfile is not None:
-                os.system('cp ' + self.LMrveparamfile + ' ' + self.out_folder +
-                          'LM_rv_regressors.dat')
+                shutil.copyfile(self.LMrveparamfile, self.out_folder + 'LM_rv_regressors.dat')
             elif self.LM_rv_arguments is not None:
                 self.save_regressors(self.out_folder + 'LM_rv_regressors.dat',
                                      self.LM_rv_arguments)
@@ -1569,6 +1627,9 @@ class load(object):
             self.out_folder = out_folder
             self.save()
 
+        # Warn about inputs that juliet is known to misread or ignore:
+        self._check_inputs()
+
         # Finally, generate datadicts, that will save information about the fits, including gaussian_process objects for each instrument that requires it
         # (including the case of global models):
         if t_lc is not None:
@@ -1631,7 +1692,9 @@ class fit(object):
         Define the number of threads to use within dynesty or emcee. Default is to use just 1. Note this will not impact PyMultiNest or UltraNest runs --- these can be parallelized via MPI only.
 
     :param light_travel_delay: (optinal, bool)
-        Boolean indicating if light travel time delay wants to be included on eclipse time calculations.
+        Boolean indicating if light travel time delay wants to be included on eclipse time calculations. If ``True``, the time of
+        secondary eclipse is computed from the orbit and the light travel time, so a prior on ``t_secondary_pN`` has no effect (from
+        2.2.11, ``juliet.fit`` warns about it).
 
     :param stellar_radius: (optional, float)
         Stellar radius in units of solar-radii to use for the light travel time corrections.
@@ -1878,6 +1941,16 @@ class fit(object):
         
         self.stellar_radius = stellar_radius
 
+        if self.light_travel_delay:
+
+            for pname in data.priors:
+
+                if pname[:11] == 't_secondary':
+
+                    warnings.warn('The prior on {} is ignored: with light_travel_delay = True, juliet computes the time of the secondary '
+                                  'eclipse from the orbit and the light travel time. If {} is a free parameter, its posterior will be its '
+                                  'prior. Remove it, or use light_travel_delay = False.'.format(pname, pname))
+
         # Update sampler inputs in case user still using deprecated inputs. We'll remove this in some future. First, define standard pre-fix and sufix for the warnings:
         ws1 = 'WARNING: use of the '
         ws2 = ' argument is deprecated and will be removed in future juliet versions. Use the '
@@ -2116,9 +2189,22 @@ class fit(object):
                 for arg in args:
                     if arg in kwargs:
                         mn_args[arg] = kwargs[arg]
+                # MultiNest versions up to 3.10 can't write to long paths. Some then stop Python itself, with no exception
+                # to catch, so warn first. Later versions can, so this isn't an error yet:
+                basename_length = len(mn_args['outputfiles_basename'].encode())
+                long_path = basename_length > MULTINEST_MAX_BASENAME
+                path_message = ('The path of the MultiNest output files, {}, has {} characters, and MultiNest versions up to 3.10 accept '
+                                '{} at most. Use a shorter out_folder (up to {} characters, not counting a "/" at the end); a path '
+                                'relative to the current directory counts only the characters given.').format(
+                                    mn_args['outputfiles_basename'], basename_length, MULTINEST_MAX_BASENAME,
+                                    MULTINEST_MAX_BASENAME - len('/jomnest_'))
+                if long_path:
+                    warnings.warn(path_message)
                 # Define the sampler:
                 pymultinest.run(self.loglike, self.prior_transform,
                                 self.data.nparams, **mn_args)
+                if long_path and not os.path.exists(mn_args['outputfiles_basename'] + 'post_equal_weights.dat'):
+                    raise RuntimeError('MultiNest did not write its results. ' + path_message)
 
                 # Now, with the sampler defined, repeat the same as above for the pymultinest.Analyzer object:
                 args = pymultinest.Analyzer.__init__.__code__.co_varnames
@@ -2623,7 +2709,9 @@ class model(object):
         This parameter sets the maximum eccentricity allowed such that a model is actually evaluated. Default is ``1``.
 
     :param light_travel_delay: (optinal, bool)
-        Boolean indicating if light travel time delay wants to be included on eclipse time calculations.
+        Boolean indicating if light travel time delay wants to be included on eclipse time calculations. If ``True``, the time of
+        secondary eclipse is computed from the orbit and the light travel time, so a prior on ``t_secondary_pN`` has no effect (from
+        2.2.11, ``juliet.fit`` warns about it).
 
     :param stellar_radius: (optional, float)
         Stellar radius in units of solar-radii to use for the light travel time corrections.
@@ -5477,6 +5565,17 @@ class model(object):
             if self.global_model:
                 self.model['global'] = np.zeros(len(self.t))
                 self.model['global_variances'] = np.zeros(len(self.t))
+            # Only photometry can share a parameter among instruments. Say so, instead of failing to find mu_[instrument]:
+            all_instruments = list(self.inames) + list(data.inames_lc or [])
+            for instrument in self.inames:
+                for prefix in ['mu_', 'sigma_w_']:
+                    if prefix + instrument in self.priors:
+                        continue
+                    for pname in self.priors:
+                        shared = pname[len(prefix):].split('_')
+                        if pname.startswith(prefix) and len(shared) > 1 and instrument in shared and set(shared) <= set(all_instruments):
+                            raise ValueError('INPUT ERROR: ' + pname + ' is shared by several instruments, which only photometry supports. '
+                                             'Give each radial-velocity instrument its own prior (' + prefix + instrument + ').')
             # Initialize radvel:
             self.model['radvel'] = init_radvel(nplanets=self.nplanets)
             # First go around all planets to compute the full RV models:
@@ -5597,6 +5696,12 @@ class gaussian_process(object):
                     == counter) and (len(self.all_kernel_variables[kernel_name])
                                      == n_variables_that_match):
                 return kernel_name
+
+        raise ValueError(
+            'INPUT ERROR: the GP parameters of instrument ' + self.instrument + ' (' +
+            ', '.join('GP_' + name for name in variables_that_match) + ') are not those of any kernel. The kernels are:\n' +
+            '\n'.join('  ' + kernel_name + ': ' + ', '.join('GP_' + name for name in names)
+                      for kernel_name, names in self.all_kernel_variables.items()))
 
     def init_GP(self):
         if self.use_celerite:

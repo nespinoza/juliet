@@ -476,6 +476,7 @@ def get_TESS_data(filename, fluxtype='PDCSAP_FLUX'):
 
 
 import os
+import shutil
 try:
     has_astroquery = True
     from astroquery.mast import Observations
@@ -548,7 +549,7 @@ def get_all_TESS_data(object_name, radius = ".02 deg", get_PDC = True, get_all =
                 # Remove downloaded folder if not required to save it:
                 if not save_data:
                     lc_folder = os.path.split(manifest[0][0])[0]
-                    os.system('rm -r '+lc_folder)
+                    shutil.rmtree(lc_folder, ignore_errors=True)
     if get_all:
         return out_dict, times, fluxes, fluxes_errors
     else:

@@ -191,13 +191,19 @@ def underscore_dataset():
 
 
 @xfail(AssertionError, 'Parameter names are split on "_" to find their instruments, so q1_LCO_i is read as instrument '
-                       '"i" and LCO_i gets no transit, with no error. Issue #2 is closed but this remains.')
+                       '"i" and LCO_i gets no transit. Since 2.2.11 load warns about it; left for 3.0.')
+@pytest.mark.filterwarnings('ignore:The name of instrument')
 def test_instrument_name_with_an_underscore_keeps_its_transit():
     try:
         dataset = underscore_dataset()
     except Exception:
         return  # Refusing the name with a clear error would also be correct.
     assert dataset.lc_options['LCO_i']['TransitFit']
+
+
+def test_photometric_instrument_name_with_an_underscore_gives_a_warning():
+    with pytest.warns(UserWarning, match='LCO_i contains "_"'):
+        underscore_dataset()
 
 
 def hyphen_inputs():
@@ -207,7 +213,7 @@ def hyphen_inputs():
     return params, renamed
 
 
-@xfail(ValueError, 'ld_laws is split on "-" to separate instrument from law, so an instrument with a "-" fails.')
+# Fixed in 2.2.11: ld_laws was split on every "-", so an instrument with a "-" in its name raised a ValueError.
 def test_ld_laws_for_an_instrument_name_with_a_hyphen():
     params, data = hyphen_inputs()
     dataset = juliet.load(priors=make_priors(params), ld_laws='TESS-S1-linear,B-quadratic', **data)
@@ -219,8 +225,7 @@ def test_instrument_name_with_a_hyphen_works_without_ld_laws():
     assert juliet.load(priors=make_priors(params), **data).lc_options['TESS-S1']['TransitFit']
 
 
-@xfail(ImportError, '__all__ lists "plots", which isn\'t imported by the package (and can\'t be: see '
-                       'test_plots_module_imports).')
+# Fixed in 2.2.11: __all__ listed plots, which couldn't be imported, and left out load, model and gaussian_process.
 def test_star_import():
     namespace = {}
     exec('from juliet import *', namespace)
