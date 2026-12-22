@@ -208,6 +208,17 @@ def test_global_model_without_gp_has_a_likelihood():
     assert np.isfinite(model.get_log_likelihood(params))
 
 
+# Fixed in 2.2.11: the regressors of a global linear model were silently ignored, while theta0_lc was sampled.
+@pytest.mark.parametrize('kind', ['lc', 'rv'])
+def test_global_linear_regressors_raise(kind):
+    names = ('A', 'B')
+    params, data = ((transit_parameters(names), lc_data(names)) if kind == 'lc' else
+                    (rv_parameters(names), rv_data(names)))
+    data['linear_regressors_' + kind] = {kind: np.ones((sum(len(t) for t in data['t_' + kind].values()), 1))}
+    with pytest.raises(ValueError, match='linear models are defined for each instrument'):
+        build(dict(params, **{'theta0_' + kind: 0.}), kind, **data)
+
+
 @pytest.mark.parametrize('kind', ['lc'])
 def test_shared_jitter_without_gp_works(kind):
     params = {k: v for k, v in transit_parameters(('A', 'B')).items() if k not in ('sigma_w_A', 'sigma_w_B')}

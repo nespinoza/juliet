@@ -366,6 +366,16 @@ class load(object):
 
         return inames, instrument_indexes, lm_boolean, nlm_boolean
 
+    def check_linear_regressors(self, linear_regressors, inames, dictype):
+        """
+        Linear models are defined per instrument. Regressors for all of them, under the key ``lc`` or ``rv`` as for a global GP,
+        were silently ignored before 2.2.11, while their ``theta0_lc`` (or ``theta0_rv``) was sampled.
+        """
+        if (linear_regressors is not None) and (dictype in linear_regressors) and (dictype not in inames):
+            raise ValueError("INPUT ERROR: linear_regressors_{0} has the key '{0}', but linear models are defined for each instrument: "
+                             "use the names of the instruments ({1}) as keys, and one theta0_[instrument] prior (theta1_[instrument]...) "
+                             "for each regressor.".format(dictype, ', '.join(inames)))
+
     def convert_input_data(self, t, y, yerr):
         """
         This converts the input dictionaries to arrays (this is easier to handle internally within juliet; input dictionaries are just asked because
@@ -1479,6 +1489,7 @@ class load(object):
             # Save data in a format useful for global modelling:
             inames_lc, instrument_indexes_lc, lm_lc_boolean, nlm_lc_boolean = self.data_preparation(
                 tglobal_lc, instruments_lc, linear_regressors_lc, non_linear_functions)
+            self.check_linear_regressors(linear_regressors_lc, inames_lc, 'lc')
             lm_lc_arguments = linear_regressors_lc
             ninstruments_lc = len(inames_lc)
 
@@ -1507,6 +1518,7 @@ class load(object):
                 t_rv, y_rv, yerr_rv)
             inames_rv, instrument_indexes_rv, lm_rv_boolean, nlm_rv_boolean = self.data_preparation(
                 tglobal_rv, instruments_rv, linear_regressors_rv, non_linear_functions)
+            self.check_linear_regressors(linear_regressors_rv, inames_rv, 'rv')
             lm_rv_arguments = linear_regressors_rv
             ninstruments_rv = len(inames_rv)
 
