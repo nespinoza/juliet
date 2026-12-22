@@ -508,7 +508,7 @@ Found so far (step 0.5c, 2026-12-21):
 | ExpSine2 `Gamma` | CHANGELOG 2.2.6, `priorsnparameters.rst` | 2.2.6 says it fixed juliet fitting log(Gamma); the code still puts ln(Gamma) in the kernel (`test_exp_sine_squared_gamma_is_the_documented_coefficient`). Find what 2.2.6 changed before fixing it again (step 1.1). |
 | Multi-planet TTVs | CHANGELOG 2.2.5 | Says #110 and #97 were fixed; #135 shows every planet still takes the last planet's times (step 1.2). |
 | `CeleriteDoubleSHOKernel` | nowhere | Not in the user docs; its docstring cites celerite2's RotationTerm, which it doesn't follow (step 1.1). |
-| Eclipses, phase curves, light-travel delay, `fp`, `t_secondary`, `phaseoffset` | nowhere | In the code since 2.2.0–2.2.9 (CHANGELOG), never in the user docs. `phaseoffset` has no effect on an eclipse-only model. |
+| Eclipses, phase curves, light-travel delay, `fp`, `t_secondary`, `phaseoffset` | nowhere | In the code since 2.2.0–2.2.9 (CHANGELOG), never in the user docs. Phase curves had no effect on an eclipse-only model before 2.2.11 (step 1.5). |
 | `non_linear_functions`, `extra_loglikelihood`, the u1/u2 and c1–c4 limb-darkening coefficients, `dynesty_save_states`/`dynesty_resume`, `ecclim`, `starting_point`, catwoman's `phi`, kelp | nowhere | In the CHANGELOG or the code, never in the user docs. |
 | `evaluate` with `nsamples` | `transitfits.rst`, `rvfits.rst` | Both say 1000 samples are used by default; with fewer posterior samples the median is taken over empty rows (step 1.5.6). |
 | `get_quantiles`, `bin_data` | `transitfits.rst`, `jointfits.rst` | Used in the tutorials; their numbers change with the fixes of step 1.6. |
@@ -563,9 +563,9 @@ Found so far (step 0.5c, 2026-12-21):
 
 #### Step 1.5: evaluation fixes
 
-- **Category:** B. **Depends on:** 0.3. **Status:** done on `p1/evaluation-fixes` (2026-12-21), except `phaseoffset` (item 7), which needs approval.
+- **Category:** B. **Depends on:** 0.3. **Status:** done: `p1/evaluation-fixes` (PR #164), and `p1/eclipse-only-phase-curves` for `phaseoffset` (item 7), category C, approved by the maintainer on 2026-12-22.
 - **Found while fixing (2026-12-21):**
-  - `phaseoffset` on an eclipse-only model isn't category B: that model runs today, and the golden baseline `lc_eclipse_sin_phase_curve` stores its result with the parameter ignored. The Cowan & Agol, Lambertian and kelp terms are ignored in the same way, in four copies of the code. It goes in its own PR, with the maintainer's approval.
+  - `phaseoffset` on an eclipse-only model isn't category B: that model runs today, and the golden baseline `lc_eclipse_sin_phase_curve` stores its result with the parameter ignored. The Cowan & Agol, Lambertian and kelp terms are ignored in the same way, in four copies of the code. It went in its own PR, with the maintainer's approval: all of them now act without a transit, and only that baseline changed. (`kelp` isn't installed in the test environment, so its terms share the code but were not run.)
   - For RVs, `return_components` gives `components['lm']` at every posterior sample, not its median as for every other component and for photometry. The fix changes the shape of the output, and eleven golden baselines store it: also category C, and not done.
   - Item 9: `linearmodels.rst` defines linear models for each instrument, so regressors under `'lc'` or `'rv'` raise. A `theta0_lc` prior alone still makes the model global, with no other effect.
   - An instrument's celerite GP with regressors in descending order was accepted by juliet's check and then failed inside celerite. The check now accepts ascending order only, as celerite does, and `gps.rst` no longer says otherwise.
@@ -804,7 +804,7 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
 - **Do**, one commit each:
   1. Shared `sigma_w` and `mu` behave the same for photometry, RVs and GPs.
   2. RV `non_linear_functions` is implemented (Opus decision 3).
-  3. `phaseoffset` works for eclipse-only models, or raises (Opus decision 6). This is category C if it changes a model that runs today.
+  3. (Done in 2.2.11, step 1.5: phase curves work for eclipse-only models, Opus decision 6.)
   4. Validation as warnings: unused priors, unphysical fixed values (#31), period order with mixed fixed and free periods (#54), and GP regressor length and order. Raise only for inputs that are certain to fail.
   5. A keyword or parameter that has no effect always produces a warning.
 - **Report:** a table of every input that `load` now accepts, warns about or rejects differently.
