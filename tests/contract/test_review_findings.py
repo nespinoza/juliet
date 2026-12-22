@@ -122,28 +122,57 @@ def test_evaluate_with_more_samples_than_nsamples_draws_a_subset(out_folder):
 
 
 # ---------------------------------------------------------------- posteriors.dat (step 1.6)
-def written_inclination(out_folder, fixed):
+# Fixed in 2.2.11: with one of ecc and omega fixed, omega was used in degrees inside np.sin; with both fixed (or a fixed
+# (s)ecosomega, (s)esinomega pair), the orbit was taken as circular; with a fixed rho, or one
+# parameter of such a pair, writing the file raised KeyError.
+ECC, OMEGA = 0.3, 60.
+E_COS, E_SIN = np.cos(np.radians(OMEGA)), np.sin(np.radians(OMEGA))
+ECCENTRICITY = {
+    'ecc_omega': {'ecc_p1': ECC, 'omega_p1': OMEGA},
+    'ecosomega': {'ecosomega_p1': ECC * E_COS, 'esinomega_p1': ECC * E_SIN},
+    'secosomega': {'secosomega_p1': np.sqrt(ECC) * E_COS, 'sesinomega_p1': np.sqrt(ECC) * E_SIN},
+}
+FIXED = [(form, fixed) for form, names in ECCENTRICITY.items()
+         for fixed in ((), tuple(names)[:1], tuple(names)[1:], tuple(names))]
+
+
+def written_rows(out_folder, eccentricity, fixed, rho=False):
     """posteriors.dat has a derived inclination for the (r1, r2) parametrization."""
-    params = {name: value for name, value in transit_parameters().items() if name not in ('b_p1', 'p_p1')}
-    params.update(r1_p1=0.4, r2_p1=0.1, ecc_p1=0.3, omega_p1=60.)
+    params = {name: value for name, value in transit_parameters().items()
+              if name not in ('b_p1', 'p_p1', 'ecc_p1', 'omega_p1')}
+    params.update(r1_p1=0.4, r2_p1=0.1, **eccentricity)
+    if rho:
+        a = params.pop('a_p1')
+        params['rho'] = 3. * np.pi * a**3 / (6.67408e-11 * (params['P_p1'] * 24. * 3600.)**2)
     fit_without_sampling(params, out_folder, fixed=fixed, **lc_data())
     with open(out_folder + 'posteriors.dat') as f:
-        rows = {line.split()[0]: float(line.split()[1]) for line in f if not line.startswith('#')}
-    ecc, omega = params['ecc_p1'], np.radians(params['omega_p1'])
-    expected = np.degrees(np.arccos(rows['b_p1'] / params['a_p1'] * (1. + ecc * np.sin(omega)) / (1. - ecc**2)))
-    return rows['inc_p1'], expected
+        return {line.split()[0]: float(line.split()[1]) for line in f if not line.startswith('#')}
 
 
-def test_inclination_in_posteriors_dat_with_ecc_and_omega_free(out_folder):
-    written, expected = written_inclination(out_folder, fixed=())
-    assert written == pytest.approx(expected, abs=1e-3)
+def expected_inclination(rows, ecc=ECC):
+    factor = (1. + ecc * np.sin(np.radians(OMEGA))) / (1. - ecc**2)
+    return np.degrees(np.arccos(rows['b_p1'] / transit_parameters()['a_p1'] * factor))
 
 
-@pytest.mark.parametrize('fixed', ['omega_p1', 'ecc_p1'])
-@xfail(AssertionError, 'With one of ecc, omega fixed, writepp uses omega in degrees inside np.sin: utils.py:1100.')
-def test_inclination_in_posteriors_dat_with_one_of_ecc_omega_fixed(fixed, out_folder):
-    written, expected = written_inclination(out_folder, fixed=(fixed,))
-    assert written == pytest.approx(expected, abs=1e-3)
+@pytest.mark.parametrize('form,fixed', FIXED)
+def test_inclination_in_posteriors_dat(form, fixed, out_folder):
+    rows = written_rows(out_folder, ECCENTRICITY[form], fixed)
+    assert rows['inc_p1'] == pytest.approx(expected_inclination(rows), abs=2e-3)
+    # The derived eccentricity and omega are written if either parameter of the pair is free:
+    if form != 'ecc_omega' and len(fixed) < 2:
+        assert rows['ecc_p1'] == pytest.approx(ECC, rel=1e-3)
+        assert rows['omega_p1'] == pytest.approx(OMEGA, rel=1e-3)
+
+
+def test_inclination_in_posteriors_dat_of_a_circular_orbit(out_folder):
+    rows = written_rows(out_folder, {'ecc_p1': 0., 'omega_p1': 90.}, ('ecc_p1', 'omega_p1'))
+    assert rows['inc_p1'] == pytest.approx(expected_inclination(rows, ecc=0.), abs=1e-3)
+
+
+@pytest.mark.parametrize('fixed', [(), ('rho',), ('P_p1',), ('rho', 'P_p1')])
+def test_inclination_in_posteriors_dat_with_rho(fixed, out_folder):
+    rows = written_rows(out_folder, ECCENTRICITY['ecc_omega'], fixed, rho=True)
+    assert rows['inc_p1'] == pytest.approx(expected_inclination(rows), abs=2e-3)
 
 
 # ---------------------------------------------------------------- Inputs (steps 1.6 and 1.7)

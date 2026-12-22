@@ -335,3 +335,7 @@ results (e.g., model evaluations, predictions, plots) check out the tutorials!
     In juliet < 2.2.11, with an even number of posterior samples, the medians and credibility bands were one sample too high in the
     ordered list of samples (a small difference, unless there are few samples). From 2.2.11, the median is the mean of the two
     central samples.
+
+    In juliet < 2.2.11, the derived inclination (``inc_p1``) was wrong when ``ecc_p1`` or ``omega_p1`` was fixed, unless the orbit was
+    circular. From 2.2.11, it uses the fixed values. This file is only written if it doesn't exist: to correct the one of an
+    earlier fit, delete it, load the folder and call ``fit`` again, which reads the saved samples.

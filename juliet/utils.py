@@ -1072,6 +1072,21 @@ def bin_data(x, y, n_bin, yerr = None, method = 'median'):
 
 
 def writepp(fout, posteriors, priors):
+    """
+    Write the table of medians and 68% credibility bands (``posteriors.dat``) to the open file ``fout``, with the quantities
+    derived from the parameters: ``p`` and ``b`` from ``r1`` and ``r2`` (with the inclination, ``inc``), ``a`` from ``rho``, and
+    ``ecc`` and ``omega`` from their parametrizations.
+    """
+    samples = posteriors['posterior_samples']
+
+    def value(name):
+        """The samples of a free parameter, the value of a fixed one, or None if the fit doesn't have it."""
+        if name in samples:
+            return samples[name]
+        if name in priors:
+            return priors[name]['hyperparameters']
+        return None
+
     if 'pu' in posteriors:
         pu = posteriors['pu']
         pl = posteriors['pl']
@@ -1112,54 +1127,27 @@ def writepp(fout, posteriors, priors):
                 fout.write(
                     '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
                     format('b_' + planet, val, usigma, dsigma))
-                # Calculate inclination:
-                if 'ecosomega_' + planet in posteriors['posterior_samples']:
-                    iplanet = planet[1:]
-                    ecc = np.sqrt(
-                        posteriors['posterior_samples']['ecosomega_p' +
-                                                        str(iplanet)]**2 +
-                        posteriors['posterior_samples']['esinomega_p' +
-                                                        str(iplanet)]**2)
-                    omega = np.arctan2(posteriors['posterior_samples']['esinomega_p'+str(iplanet)],\
-                                   posteriors['posterior_samples']['ecosomega_p'+str(iplanet)])
-                elif 'secosomega_' + planet in posteriors['posterior_samples']:
-                    iplanet = planet[1:]
-                    ecc = posteriors['posterior_samples']['secosomega_p' + str(
-                        iplanet)]**2 + posteriors['posterior_samples'][
-                            'sesinomega_p' + str(iplanet)]**2
-                    omega = np.arctan2(posteriors['posterior_samples']['sesinomega_p'+str(iplanet)],\
-                                       posteriors['posterior_samples']['secosomega_p'+str(iplanet)])
-                elif 'ecc_' + planet in posteriors['posterior_samples'] and 'omega_' + planet in posteriors['posterior_samples']:
-                    ecc = posteriors['posterior_samples']['ecc_' + planet]
-                    omega = posteriors['posterior_samples'][
-                        'omega_' + planet] * np.pi / 180.
-                elif 'ecc_' + planet in posteriors['posterior_samples']:
-                    ecc = posteriors['posterior_samples']['ecc_' + planet]
-                    omega = priors['omega_' + planet]['hyperparameters']
-
-                elif 'omega_' + planet in posteriors['posterior_samples']:
-                    ecc = priors['ecc_' + planet]['hyperparameters']
-                    omega = posteriors['posterior_samples']['omega_' + planet] 
-
+                # Calculate inclination (omega in radians here). Any of these parameters can be fixed:
+                if value('ecosomega_' + planet) is not None:
+                    ecosomega, esinomega = value('ecosomega_' + planet), value('esinomega_' + planet)
+                    ecc = np.sqrt(ecosomega**2 + esinomega**2)
+                    omega = np.arctan2(esinomega, ecosomega)
+                elif value('secosomega_' + planet) is not None:
+                    secosomega, sesinomega = value('secosomega_' + planet), value('sesinomega_' + planet)
+                    ecc = secosomega**2 + sesinomega**2
+                    omega = np.arctan2(sesinomega, secosomega)
+                elif value('ecc_' + planet) is not None and value('omega_' + planet) is not None:
+                    ecc = value('ecc_' + planet)
+                    omega = value('omega_' + planet) * np.pi / 180.
                 else:
                     ecc = 0.
-                    omega = 90.
+                    omega = np.pi / 2.
                 ecc_factor = (1. + ecc * np.sin(omega)) / (1. - ecc**2)
-                if 'rho' in posteriors['posterior_samples']:
+                if value('rho') is not None:
                     G = 6.67408e-11
-                    if 'P_' + planet in posteriors['posterior_samples']:
-                        a = ((posteriors['posterior_samples']['rho'] * G *
-                              ((posteriors['posterior_samples']['P_' + planet] *
-                                24. * 3600.)**2)) / (3. * np.pi))**(1. / 3.)
-                    else:
-                        a = ((posteriors['posterior_samples']['rho'] * G *
-                              ((priors['P_' + planet]['hyperparameters'] * 24. *
-                                3600.)**2)) / (3. * np.pi))**(1. / 3.)
+                    a = ((value('rho') * G * ((value('P_' + planet) * 24. * 3600.)**2)) / (3. * np.pi))**(1. / 3.)
                 else:
-                    if 'a_' + planet in posteriors['posterior_samples']:
-                        a = posteriors['posterior_samples']['a_' + planet]
-                    else:
-                        a = priors['a_' + planet]['hyperparameters']
+                    a = value('a_' + planet)
                 inc_inv_factor = (b / a) * ecc_factor
                 inc = np.arccos(inc_inv_factor) * 180. / np.pi
                 val, valup, valdown = get_quantiles(inc)
@@ -1187,52 +1175,26 @@ def writepp(fout, posteriors, priors):
                     fout.write(
                         '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
                         format('a_' + planet, val, usigma, dsigma))
-            if pname.split('_')[0] == 'ecosomega':
-                par, planet = pname.split('_')
-                iplanet = planet[1:]
-                ecc = np.sqrt(posteriors['posterior_samples']['ecosomega_p' +
-                                                              str(iplanet)]**2 +
-                              posteriors['posterior_samples']['esinomega_p' +
-                                                              str(iplanet)]**2)
-                omega = np.arctan2(posteriors['posterior_samples']['esinomega_p'+str(iplanet)],\
-                                   posteriors['posterior_samples']['ecosomega_p'+str(iplanet)])*(180/np.pi)
+            # Eccentricity and omega (in degrees here) from their parametrizations, of which one parameter can be fixed:
+            par, planet = pname.split('_')[0], pname.split('_')[-1]
+            if par in ('ecosomega', 'secosomega') or \
+               (par in ('esinomega', 'sesinomega') and par.replace('sinomega', 'cosomega') + '_' + planet not in samples):
+                if par in ('ecosomega', 'esinomega'):
+                    ecosomega, esinomega = value('ecosomega_' + planet), value('esinomega_' + planet)
+                    ecc = np.sqrt(ecosomega**2 + esinomega**2)
+                    omega = np.arctan2(esinomega, ecosomega) * (180 / np.pi)
+                else:
+                    secosomega, sesinomega = value('secosomega_' + planet), value('sesinomega_' + planet)
+                    ecc = secosomega**2 + sesinomega**2
+                    omega = np.arctan2(sesinomega, secosomega) * (180 / np.pi)
 
-                val, valup, valdown = get_quantiles(ecc)
-                usigma = valup - val
-                dsigma = val - valdown
-                fout.write(
-                    '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
-                    format('ecc_' + planet, val, usigma, dsigma))
-
-                val, valup, valdown = get_quantiles(omega)
-                usigma = valup - val
-                dsigma = val - valdown
-                fout.write(
-                    '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
-                    format('omega_' + planet, val, usigma, dsigma))
-
-            if pname.split('_')[0] == 'secosomega':
-                par, planet = pname.split('_')
-                iplanet = planet[1:]
-                ecc = posteriors['posterior_samples']['secosomega_p' + str(
-                    iplanet)]**2 + posteriors['posterior_samples'][
-                        'sesinomega_p' + str(iplanet)]**2
-                omega = np.arctan2(posteriors['posterior_samples']['sesinomega_p'+str(iplanet)],\
-                                   posteriors['posterior_samples']['secosomega_p'+str(iplanet)])*(180/np.pi)
-
-                val, valup, valdown = get_quantiles(ecc)
-                usigma = valup - val
-                dsigma = val - valdown
-                fout.write(
-                    '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
-                    format('ecc_' + planet, val, usigma, dsigma))
-
-                val, valup, valdown = get_quantiles(omega)
-                usigma = valup - val
-                dsigma = val - valdown
-                fout.write(
-                    '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
-                    format('omega_' + planet, val, usigma, dsigma))
+                for name, derived in (('ecc_', ecc), ('omega_', omega)):
+                    val, valup, valdown = get_quantiles(derived)
+                    usigma = valup - val
+                    dsigma = val - valdown
+                    fout.write(
+                        '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
+                        format(name + planet, val, usigma, dsigma))
     fout.close()
 
 
