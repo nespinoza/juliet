@@ -120,7 +120,7 @@ def config_with(argument):
 
 
 NOT_WRITTEN = 'load(out_folder=...) writes data, regressors and priors, but not this argument, so a reload falls back ' \
-              'to its default with no warning (documented in 2.2.11; left for 3.0).'
+              'to its default (documented in 2.2.11, where fit stops if the folder has results made with others; left for 3.0).'
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=NOT_WRITTEN)

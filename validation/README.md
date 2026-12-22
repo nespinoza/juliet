@@ -76,7 +76,7 @@ instead. `run_reference.py` doesn't, because it is in `validation/`; it prints t
 - It can be stopped and started again: finished runs are skipped.
 - If a row of `settings.py` or a dataset's inputs in `catalog.py` change after runs were stored (more live points, or
   other priors), the script lists those runs and stops. `--rerun-changed` deletes their bundles (or repeat summaries) and scratch folders and fits them again;
-  the scratch folder has to go too, because juliet reloads any `posteriors.pkl` it finds there.
+  the scratch folder has to go too, because juliet reloads the results it finds there (before 2.2.11, any; from 2.2.11, it raises an error if they are of other inputs, but not if only the sampler's options changed).
 - A change to what a bundle records (such as the peaks of `catalog.MODES`) needs no refit: rebuild the bundle and repeat
   summaries from the scratch folders, for example
   `for k in 0 1 2; do python validation/make_bundle.py --reference ref-2.2.10 --dataset R4b --scratch ~/juliet-scratch --repeat $k; done`.

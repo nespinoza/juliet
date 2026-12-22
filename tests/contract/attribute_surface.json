@@ -135,6 +135,7 @@
   "errors_rv": "dict",
   "extra_loglikelihood": "NoneType",
   "extra_loglikelihood_boolean": "bool",
+  "folder_differences": "dict",
   "george_hodlr": "bool",
   "global_lc_model": "bool",
   "global_rv_model": "bool",

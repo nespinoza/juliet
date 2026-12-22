@@ -97,6 +97,7 @@ except:
 import os
 import sys
 import copy
+import hashlib
 import pickle
 import shutil
 import numpy as np
@@ -159,6 +160,84 @@ def _warn_not_finite(description, values):
                       'results of a fit would be meaningless. Remove those data points.'.format(nbad, description))
 
 
+def _digest(*arrays):
+    """
+    A short hash of arrays of numbers, written with ten decimals, as juliet writes them to files. So data read back from
+    an output folder give the hash of the data that were saved there.
+    """
+    sha = hashlib.sha256()
+    for array in arrays:
+        sha.update(','.join('{0:.10f}'.format(value) for value in np.ravel(array)).encode() + b';')
+    return sha.hexdigest()[:16]
+
+
+def _describe(value):
+    """A string that identifies the value of an option: numbers and names as they are, arrays by their hash."""
+    if isinstance(value, dict):
+        return '{' + ', '.join('{}: {}'.format(key, _describe(value[key])) for key in sorted(value, key=str)) + '}'
+    if value is None or isinstance(value, (str, bool, np.bool_)):
+        return str(value)
+    try:
+        array = np.asarray(value, dtype=float)
+        return repr(float(array)) if array.ndim == 0 else 'array ' + _digest(array)
+    except (TypeError, ValueError):
+        return type(value).__name__
+
+
+def _prior_fingerprint(priors):
+    """{description: value} of the priors. The same for a dictionary and for the file juliet writes with it."""
+    out = {}
+    for pname, prior in priors.items():
+        if pname[:10] == 'sigma_w_rv':
+            # (An old name, which readpriors changes.)
+            pname = 'sigma_w_' + pname.split('_')[-1]
+        values = ', '.join(repr(float(value)) for value in np.ravel(prior['hyperparameters']))
+        out['prior on ' + pname] = '{}({})'.format(prior['distribution'].lower(), values)
+    return out
+
+
+def _data_fingerprint(kind, t, y, yerr, instrument_indexes):
+    """{description: hash} of the data of each instrument."""
+    return {'{} of {}'.format({'lc': 'photometry', 'rv': 'radial velocities'}[kind], instrument):
+            _digest(t[indexes], y[indexes], yerr[indexes]) for instrument, indexes in instrument_indexes.items()}
+
+
+def _regressor_fingerprint(name, regressors):
+    """{description: hash} of the regressors of each instrument."""
+    return {'{} regressors of {}'.format(name, instrument): _digest(values)
+            for instrument, values in (regressors or {}).items()}
+
+
+def _function_source(function):
+    """A hash of a function's source code, or None if it can't be read (for example, if typed in a terminal)."""
+    try:
+        return hashlib.sha256(inspect.getsource(function).encode()).hexdigest()[:16]
+    except (OSError, TypeError):
+        return None
+
+
+def _differences(old, new):
+    """A list of lines, one for each key whose value is not the same in two fingerprints."""
+    lines = []
+    for key in sorted(set(old) | set(new)):
+        if old.get(key) == new.get(key):
+            continue
+        if key not in new:
+            lines.append(key + ': not in this fit')
+        elif key not in old:
+            lines.append(key + ': only in this fit')
+        elif 'regressors of' in key or key.startswith(('photometry of', 'radial velocities of')):
+            lines.append(key + ': not the same values')
+        else:
+            lines.append('{}: was {}, now {}'.format(key, old[key], new[key]))
+    return lines
+
+
+# Version of the fingerprints saved with the results. Change it if the same inputs get another fingerprint: results with
+# another version are read as those that have none.
+FINGERPRINT_VERSION = 1
+
+
 # The longest outputfiles_basename (out_folder and "jomnest_") that works in every version of MultiNest: it adds up to 22
 # characters, and versions up to 3.10 cut the names of its files at 100. Later versions accept up to 1000.
 MULTINEST_MAX_BASENAME = 78
@@ -217,9 +296,10 @@ class load(object):
         file or a ``GP_rv_regressors.dat`` file is found, data will be loaded into the juliet object as well.
 
         A folder written by ``juliet`` (see ``out_folder``) has the data, the regressors and the priors, but not the other options
-        of ``load``. Give again the ones you used, or their defaults apply without a warning: ``ld_laws``, the
+        of ``load``. Give again the ones you used, or their defaults apply: ``ld_laws``, the
         supersampling options (``lc_instrument_supersamp``, ``lc_n_supersamp`` and ``lc_exptime_supersamp``), ``matern_eps``,
-        ``george_hodlr``, ``non_linear_functions`` and ``extra_loglikelihood``.
+        ``george_hodlr``, ``non_linear_functions`` and ``extra_loglikelihood``. ``fit`` raises an error if they are not those
+        of the results in the folder.
 
         Note that at least this or a ``priors`` string or dictionary, along with either lightcurve or RV data has to be given
         in order to properly load a juliet data object.
@@ -276,6 +356,21 @@ class load(object):
     :param out_folder: (optional, string)
         If a path is given, results will be saved to that path as a ``pickle`` file, along with all inputs in the standard juliet format
         (the data, the regressors and the priors; see ``input_folder`` for the options that aren't saved).
+
+        Use one folder for each fit. If the folder already has the results of this same fit, ``fit`` reads them instead of
+        running the sampler. If it has the inputs or the results of another one (other data, priors, regressors or options that
+        change the model), ``fit`` raises an error that lists what differs, and nothing in the folder is overwritten. The
+        sampler, its options and ``starting_point`` are not compared.
+
+        Without an ``out_folder``, ``fit`` saves its results in the current directory. Results of the same fit found there are
+        read too; those of another fit are ignored (with a printed message), and renamed to end in ``.old`` when the new
+        ones are saved.
+
+        .. versionchanged:: 2.2.11
+           In juliet < 2.2.11, ``fit`` returned any results it found in the folder, or in the current directory without an
+           ``out_folder``, even if they were of other data or priors. From 2.2.11, it compares them. Results saved by
+           juliet < 2.2.11 don't say what they were made with, so they are still read, with a warning if their parameters are not
+           the ones of the priors or if no ``out_folder`` was given.
 
     :param lcfilename:  (optional, string)
         If a path to a lightcurve file is given, ``t_lc``, ``y_lc``, ``yerr_lc`` and ``instruments_lc`` will be read from there. The basic file format is a pure
@@ -1217,62 +1312,84 @@ class load(object):
         self.rv_data = True
 
     def save(self):
+        """
+        Saves the inputs to the output folder. Files already there are never overwritten: if they hold other inputs, the
+        differences are kept in ``folder_differences``, and ``juliet.fit`` raises an error.
+        """
 
         if self.out_folder[-1] != '/':
             self.out_folder = self.out_folder + '/'
 
-        # First, save lightcurve data:
         if not os.path.exists(self.out_folder):
             os.makedirs(self.out_folder, exist_ok=True)
-        if (not os.path.exists(self.out_folder + 'lc.dat')):
-            if self.lcfilename is not None:
-                shutil.copyfile(self.lcfilename, self.out_folder + 'lc.dat')
-            elif self.t_lc is not None:
-                self.save_data(self.out_folder + 'lc.dat', self.t_lc, self.y_lc,
-                               self.yerr_lc, self.instruments_lc,
-                               self.lm_lc_boolean, self.lm_lc_arguments)
 
-        # Now radial-velocity data:
-        if (not os.path.exists(self.out_folder + 'rvs.dat')):
-            if self.rvfilename is not None:
-                shutil.copyfile(self.rvfilename, self.out_folder + 'rvs.dat')
-            elif self.t_rv is not None:
-                self.save_data(self.out_folder + 'rvs.dat', self.t_rv,
-                               self.y_rv, self.yerr_rv, self.instruments_rv,
-                               self.lm_rv_boolean, self.lm_rv_arguments)
+        self.folder_differences = {}
 
-        # Next, save GP regressors:
-        if (not os.path.exists(self.out_folder + 'GP_lc_regressors.dat')):
-            if self.GPlceparamfile is not None:
-                shutil.copyfile(self.GPlceparamfile, self.out_folder + 'GP_lc_regressors.dat')
-            elif self.GP_lc_arguments is not None:
-                self.save_regressors(self.out_folder + 'GP_lc_regressors.dat',
-                                     self.GP_lc_arguments)
-        if (not os.path.exists(self.out_folder + 'GP_rv_regressors.dat')):
-            if self.GPrveparamfile is not None:
-                shutil.copyfile(self.GPrveparamfile, self.out_folder + 'GP_rv_regressors.dat')
-            elif self.GP_rv_arguments is not None:
-                self.save_regressors(self.out_folder + 'GP_rv_regressors.dat',
-                                     self.GP_rv_arguments)
+        def save_file(name, source, write, fingerprints):
+            """
+            Copy source, or call write(filename) if there isn't one. If the file exists, compare it instead:
+            fingerprints() returns those of the file and of the inputs.
+            """
+            path = self.out_folder + name
+            if os.path.exists(path):
+                try:
+                    differences = _differences(*fingerprints())
+                except Exception:
+                    # Not a file that juliet can read, so there is nothing to compare:
+                    return
+                if differences:
+                    self.folder_differences[name] = differences
+                return
+            # Write to a temporary file first: with MPI, other processes may be reading this folder.
+            temporary = '{}.{}.tmp'.format(path, os.getpid())
+            if source is not None:
+                shutil.copyfile(source, temporary)
+            else:
+                write(temporary)
+            os.replace(temporary, path)
 
-        # Finally, save LM regressors if any:
-        if (not os.path.exists(self.out_folder + 'LM_lc_regressors.dat')):
-            if self.LMlceparamfile is not None:
-                shutil.copyfile(self.LMlceparamfile, self.out_folder + 'LM_lc_regressors.dat')
-            elif self.LM_lc_arguments is not None:
-                self.save_regressors(self.out_folder + 'LM_lc_regressors.dat',
-                                     self.LM_lc_arguments)
-        if (not os.path.exists(self.out_folder + 'LM_rv_regressors.dat')):
-            if self.LMrveparamfile is not None:
-                shutil.copyfile(self.LMrveparamfile, self.out_folder + 'LM_rv_regressors.dat')
-            elif self.LM_rv_arguments is not None:
-                self.save_regressors(self.out_folder + 'LM_rv_regressors.dat',
-                                     self.LM_rv_arguments)
+        for kind, name, source, LM_source, t, y, yerr, instruments, indexes, lm_boolean, lm_arguments in [
+                ('lc', 'lc.dat', self.lcfilename, self.LMlceparamfile, self.t_lc, self.y_lc, self.yerr_lc,
+                 self.instruments_lc, self.instrument_indexes_lc, self.lm_lc_boolean, self.lm_lc_arguments),
+                ('rv', 'rvs.dat', self.rvfilename, self.LMrveparamfile, self.t_rv, self.y_rv, self.yerr_rv,
+                 self.instruments_rv, self.instrument_indexes_rv, self.lm_rv_boolean, self.lm_rv_arguments)]:
 
-        # Save priors:
+            def fingerprints():
+                tf, yf, yerrf, _, indexesf, _, _, _, lmf = read_data(self.out_folder + name)
+                if LM_source is not None:
+                    # The regressors have their own file.
+                    lmf = {}
+                # (The regressors given apart from a data file are not in it, so compare only those that are.)
+                return ({**_data_fingerprint(kind, tf, yf, yerrf, indexesf), **_regressor_fingerprint('linear', lmf)},
+                        {**_data_fingerprint(kind, t, y, yerr, indexes),
+                         **_regressor_fingerprint('linear', {key: lm_arguments[key] for key in lmf
+                                                            if key in (lm_arguments or {})})})
+
+            if source is not None or t is not None:
+                save_file(name, source, lambda path: self.save_data(path, t, y, yerr, instruments, lm_boolean,
+                                                                    lm_arguments), fingerprints)
+
+        # Next, the GP regressors, and the linear ones if they were given in a file:
+        for name, regressor, source, arguments in [
+                ('GP_lc_regressors.dat', 'GP', self.GPlceparamfile, self.GP_lc_arguments),
+                ('GP_rv_regressors.dat', 'GP', self.GPrveparamfile, self.GP_rv_arguments),
+                ('LM_lc_regressors.dat', 'linear', self.LMlceparamfile, None),
+                ('LM_rv_regressors.dat', 'linear', self.LMrveparamfile, None)]:
+
+            def fingerprints():
+                given = arguments if source is None else readGPeparams(source)[0]
+                return (_regressor_fingerprint(regressor, readGPeparams(self.out_folder + name)[0]),
+                        _regressor_fingerprint(regressor, given))
+
+            if source is not None or arguments is not None:
+                save_file(name, source, lambda path: self.save_regressors(path, arguments), fingerprints)
+
+        # Finally, the priors:
         if (not os.path.exists(self.out_folder + 'priors.dat')):
             self.prior_fname = self.out_folder + 'priors.dat'
-            self.save_priorfile(self.out_folder + 'priors.dat')
+        save_file('priors.dat', None, self.save_priorfile,
+                  lambda: (_prior_fingerprint(readpriors(self.out_folder + 'priors.dat')[0]),
+                           _prior_fingerprint(self.priors)))
 
     def fit(self, **kwargs):
         """
@@ -1379,6 +1496,8 @@ class load(object):
         self.rv_options = {}
 
         self.out_folder = None
+        # The files of out_folder that have other inputs, and what differs. Filled by save():
+        self.folder_differences = {}
 
         if input_folder is not None:
             if input_folder[-1] != '/':
@@ -1884,6 +2003,97 @@ class fit(object):
         else:
             return lp
 
+    def fingerprint(self):
+        """
+        Identifies what a fit depends on: the priors, the data, the regressors and the options that change the model. The
+        sampler's options (e.g., ``n_live_points``) are not included.
+        """
+        data = self.data
+        inputs = _prior_fingerprint(data.priors)
+        functions = {}
+        for kind, t, y, yerr, indexes, lm_arguments, GP_arguments, options in [
+                ('lc', data.t_lc, data.y_lc, data.yerr_lc, data.instrument_indexes_lc, data.lm_lc_arguments,
+                 data.GP_lc_arguments, data.lc_options),
+                ('rv', data.t_rv, data.y_rv, data.yerr_rv, data.instrument_indexes_rv, data.lm_rv_arguments,
+                 data.GP_rv_arguments, data.rv_options)]:
+            if t is None:
+                continue
+            inputs.update(_data_fingerprint(kind, t, y, yerr, indexes))
+            inputs.update(_regressor_fingerprint(kind + ' linear', lm_arguments))
+            inputs.update(_regressor_fingerprint(kind + ' GP', GP_arguments))
+            if GP_arguments:
+                inputs['matern_eps'] = _describe(data.matern_eps)
+                inputs['george_hodlr'] = _describe(data.george_hodlr)
+            if kind == 'lc':
+                for instrument in indexes:
+                    if options[instrument]['TransitFit']:
+                        inputs['limb-darkening law of ' + instrument] = _describe(options[instrument]['ldlaw'])
+                    if options[instrument]['resampling']:
+                        inputs['supersampling of ' + instrument] = '{} points in {} days'.format(
+                            options[instrument]['nresampling'], options[instrument]['exptimeresampling'])
+                    if instrument in (data.non_linear_functions or {}):
+                        nonlinear = data.non_linear_functions[instrument]
+                        inputs['non-linear function of ' + instrument] = 'given'
+                        inputs['non-linear regressors of ' + instrument] = _describe(nonlinear.get('regressor'))
+                        functions['non-linear function of ' + instrument] = _function_source(nonlinear.get('function'))
+                if True in options['efficient_bp'].values():
+                    inputs['pl'], inputs['pu'] = _describe(self.pl), _describe(self.pu)
+            elif options['fitrvline'] or options['fitrvquad']:
+                inputs['ta'] = _describe(self.ta)
+        if self.extra_loglikelihood_boolean:
+            inputs['extra_loglikelihood'] = 'given'
+            functions['extra_loglikelihood'] = _function_source(self.extra_loglikelihood)
+        for option in ['ecclim', 'light_travel_delay', 'stellar_radius', 'stellar_teff', 'kelp_refl_interpolation_knots',
+                       'kelp_thm_interpolation_knots', 'kelp_filt_wav', 'kelp_filt_trans', 'kelp_ntheta', 'kelp_nphi']:
+            if option == 'stellar_radius' and not self.light_travel_delay:
+                # It has no effect.
+                continue
+            inputs[option] = _describe(getattr(self, option))
+        return {'version': FINGERPRINT_VERSION, 'inputs': inputs, 'functions': functions}
+
+    def read_results(self, results_file):
+        with open(results_file, 'rb') as fin:
+            if self.data.pickle_encoding is None:
+                return pickle.load(fin)
+            return pickle.load(fin, encoding=self.data.pickle_encoding)
+
+    def compare_with_results(self, results_file):
+        """
+        A list of what differs between this fit and the one that wrote results_file, empty if they are the same. Results
+        of juliet < 2.2.11 don't have this information, so they only give warnings.
+        """
+        results = self.read_results(results_file)
+        saved = results.get('fingerprint')
+        if saved is not None and saved['version'] == FINGERPRINT_VERSION:
+            current = self.fingerprint()
+            differences = _differences(saved['inputs'], current['inputs'])
+            if not differences:
+                for name, source in current['functions'].items():
+                    earlier = saved['functions'].get(name)
+                    if None not in (source, earlier) and source != earlier:
+                        warnings.warn('The results in {} were made with another version of the {}: its source code has changed. If the '
+                                      'function gives other values now, do the fit again in a new out_folder.'.format(results_file, name))
+            return differences
+
+        samples = results.get('posterior_samples', {})
+        missing = [name for name in self.paramnames if name not in samples]
+        extra = [name for name in samples if name in self.data.priors and name not in self.paramnames]
+        if missing or extra:
+            warnings.warn('The results in {} are probably of another fit, since their free parameters are not those of the priors. {}{}'
+                          'Use a new out_folder to do this fit.'.format(
+                              results_file, 'Not in the results: ' + ', '.join(missing) + '. ' if missing else '',
+                              'Fixed in the priors: ' + ', '.join(extra) + '. ' if extra else ''))
+        elif self.data.out_folder is None:
+            warnings.warn('Reading the results found in the working directory, {}. They don\'t say which data and priors they were made '
+                          'with (juliet < 2.2.11), so they may be of another fit. If so, use an out_folder.'.format(results_file))
+        return []
+
+    def different_inputs_message(self, differences):
+        return ('INPUT ERROR: ' + self.out_folder + ' has the inputs or results of a fit with other data, priors or options:\n' +
+                '\n'.join('  - ' + line for line in differences) +
+                '\njuliet does not overwrite them. For a new fit, load the data with a new out_folder, or delete that folder first. To '
+                'read the earlier results, give load and fit the same inputs and options as in that fit.')
+
     def __init__(self, data, sampler = 'multinest', n_live_points = 500, nwalkers = 100, nsteps = 300, nburnin = 500, emcee_factor = 1e-4, \
                  ecclim = 1., pl = 0.0, pu = 1.0, ta = 2458460., nthreads = None, light_travel_delay = False, stellar_radius = None, \
                  kelp_refl_interpolation_knots = None, kelp_thm_interpolation_knots = None, kelp_filt_wav = None, kelp_filt_trans = None,\
@@ -2109,12 +2319,30 @@ class fit(object):
         runSampler = False
         if self.out_folder is None:
             self.out_folder = os.getcwd() + '/'
-        if (not os.path.exists(self.out_folder + self.sampler_prefix +
-                               'posteriors.pkl')):
+        results_file = self.out_folder + self.sampler_prefix + 'posteriors.pkl'
+        if self.data.folder_differences:
+            raise ValueError(self.different_inputs_message(
+                [name + ', ' + line for name, lines in self.data.folder_differences.items()
+                 for line in lines]))
+        # If results of another fit are found in the working directory, when they were made (see below):
+        replaced_results = None
+        if (not os.path.exists(results_file)):
             runSampler = True
+        else:
+            differences = self.compare_with_results(results_file)
+            if differences and self.data.out_folder is not None:
+                raise ValueError(self.different_inputs_message(differences))
+            elif differences:
+                print('Ignoring ' + results_file + ', which has the results of a fit with other inputs. This fit will be saved there, '
+                      'and the earlier results moved to ' + results_file + '.old')
+                replaced_results = os.stat(results_file).st_mtime_ns
+                runSampler = True
 
         # If runSampler is True, then run the sampler of choice:
         if runSampler:
+            # What the results are made with is saved with them, so that they are not taken for those of another fit. (Done
+            # before sampling, so that no error here can lose a finished run.)
+            fingerprint = self.fingerprint()
             if 'ultranest' in self.sampler:
                 from ultranest import ReactiveNestedSampler
 
@@ -2124,7 +2352,8 @@ class fit(object):
                 # First, define some standard ones:
                 rns_args['transform'] = self.prior_transform_r
                 rns_args['log_dir'] = self.out_folder
-                rns_args['resume'] = True
+                # (UltraNest refuses to resume from the points of a fit with other inputs, so then start in a new subfolder.)
+                rns_args['resume'] = True if replaced_results is None else 'subfolder'
                 # Now extract arguments from kwargs; they take presedence over the standard ones above:
                 for arg in args:
                     if arg in kwargs:
@@ -2551,11 +2780,19 @@ class fit(object):
                         'fitrvquad']:
                     out['ta'] = self.ta
 
+            out['fingerprint'] = fingerprint
+
+            # (If they replace those of another fit, keep the old ones. With MPI, another process may have done it.)
+            if replaced_results is not None:
+                try:
+                    if os.stat(results_file).st_mtime_ns == replaced_results:
+                        os.replace(results_file, results_file + '.old')
+                except FileNotFoundError:
+                    pass
+
             # Finally, save juliet output to pickle file:
-            pickle.dump(
-                out,
-                open(self.out_folder + self.sampler_prefix + 'posteriors.pkl',
-                     'wb'))
+            with open(results_file, 'wb') as fout:
+                pickle.dump(out, fout)
             """
             if 'dynesty' in self.sampler:
                 if (self.sampler == 'dynamic_dynesty') and (self.out_folder is not None):
@@ -2574,16 +2811,7 @@ class fit(object):
             print('Detected ' + self.sampler +
                   ' sampler output files --- extracting from ' +
                   self.out_folder + self.sampler_prefix + 'posteriors.pkl')
-            if self.data.pickle_encoding is None:
-                out = pickle.load(
-                    open(
-                        self.out_folder + self.sampler_prefix +
-                        'posteriors.pkl', 'rb'))
-            else:
-                out = pickle.load(open(
-                    self.out_folder + self.sampler_prefix + 'posteriors.pkl',
-                    'rb'),
-                                  encoding=self.data.pickle_encoding)
+            out = self.read_results(results_file)
             """
             if (self.use_dynesty) and (self.out_folder is not None):
                 if self.dynamic:
@@ -2672,7 +2900,7 @@ class fit(object):
 
         # Either fit done or extracted. If doesn't exist, create the posteriors.dat file:
         if self.out_folder is not None:
-            if not os.path.exists(self.out_folder + 'posteriors.dat'):
+            if replaced_results is not None or not os.path.exists(self.out_folder + 'posteriors.dat'):
                 outpp = open(self.out_folder + 'posteriors.dat', 'w')
                 writepp(outpp, out, data.priors)
 

@@ -46,24 +46,7 @@ def fit_recording_the_sampler(dataset):
 
 
 # ---------------------------------------------------------------- Stale results (step 1.7b, decision D11)
-STALE_CWD = 'fit sets out_folder to the working directory when there is none, and loads any results file it finds ' \
-            'there: fit.py:1922. The second dataset gets the first one\'s posterior.'
-STALE_FOLDER = 'load.save() never overwrites lc.dat, rvs.dat or priors.dat, and fit never overwrites the results ' \
-               'file: fit.py:1086, 1924.'
-
-
-@pytest.mark.writes_to_cwd
-@xfail(AssertionError, STALE_CWD)
-def test_a_fit_without_out_folder_ignores_results_of_another_dataset(tmp_path, sampler_calls):
-    # What an earlier fit of other data, also without out_folder, left in the working directory:
-    params = transit_parameters()
-    write_results(str(tmp_path) + '/', make_samples(params, nsamples=20))
-    dataset = juliet.load(priors=make_priors(params), **lc_data(seed=12))
-    results = fit_recording_the_sampler(dataset)
-    assert sampler_calls and results is None, 'The fit returned the posterior of a different dataset.'
-
-
-@xfail(AssertionError, STALE_FOLDER)
+# Fixed in 2.2.11. The case without an out_folder, and the rest of the rules, are in test_stale_results.py.
 def test_changed_priors_in_the_same_out_folder_are_not_ignored(out_folder, sampler_calls):
     params = transit_parameters()
     fit_without_sampling(params, out_folder, **lc_data())
@@ -76,7 +59,6 @@ def test_changed_priors_in_the_same_out_folder_are_not_ignored(out_folder, sampl
     assert sampler_calls and results is None, 'The fit returned the posterior of the earlier priors.'
 
 
-@xfail(AssertionError, STALE_FOLDER)
 def test_changed_data_in_the_same_out_folder_are_not_ignored(out_folder, sampler_calls):
     params = transit_parameters()
     fit_without_sampling(params, out_folder, **lc_data(seed=11))
