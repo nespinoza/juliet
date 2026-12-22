@@ -36,8 +36,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      # setuptools: batman imports distutils, which Python 3.12 removed.
-      - run: pip install . pytest setuptools
+      # Only juliet and pytest, so that a dependency missing from setup.py is noticed.
+      - run: pip install . pytest
       - run: pytest
 
   latest-dependencies:
@@ -49,7 +49,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: pip install --upgrade . pytest setuptools
+      - run: pip install --upgrade . pytest
       - run: pytest
 
   baselines-changed-on-purpose:
@@ -85,7 +85,7 @@ jobs:
       - if: matrix.versions == 'pinned'
         run: pip install -r tests/requirements-pinned.txt pytest
       - if: matrix.versions == 'latest'
-        run: pip install --upgrade . pytest setuptools six dynesty ultranest emcee
+        run: pip install --upgrade . pytest six dynesty ultranest emcee
       - run: pip list | grep -iE "dynesty|ultranest|emcee|multinest|numpy|scipy"
       - run: pytest tests/sampler --run-sampler
 

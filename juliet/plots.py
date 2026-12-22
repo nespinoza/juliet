@@ -1,7 +1,6 @@
-# Plotting functions:
-from mpl_toolkits.axes_grid.inset_locator import inset_axes
-import seaborn as sns
-import argparse
-import matplotlib
-import matplotlib.pyplot as plt
-import numpy as np
+"""
+Plotting functions for juliet. There are none yet.
+
+In juliet < 2.2.11 this module only had imports, one of which matplotlib removed, so neither ``import juliet.plots`` nor
+``from juliet import *`` worked.
+"""

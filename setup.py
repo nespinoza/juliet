@@ -18,9 +18,11 @@ setup(name='juliet',
       author_email='nespinoza@stsci.edu',
       license='MIT',
       packages=['juliet'],
-      install_requires=['batman-package','radvel','dynesty>=1.2.2','george','celerite','astropy','numpy','scipy', 'emcee', 'ultranest', 'h5py'],
-      python_requires='>=2.7',
-      extras_requires={
+      install_requires=['batman-package','radvel','dynesty>=1.2.2','george','celerite','astropy','numpy','scipy', 'emcee', 'ultranest', 'h5py',
+                        # batman imports distutils, which Python 3.12 removed and setuptools still provides:
+                        'setuptools'],
+      python_requires='>=3.10',
+      extras_require={
             'seaborn':['seaborn'],
             'pymultinest':['pymultinest'],
             'matplotlib':['matplotlib'],},
