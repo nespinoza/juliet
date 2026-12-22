@@ -172,6 +172,14 @@ class load(object):
             >>> priors['r1_p1']['distribution'] = 'Uniform'
             >>> priors['r1_p1']['hyperparameters'] = [0.,1.]
 
+        The distributions (in any capitalisation) are ``uniform`` (hyperparameters: lower and upper limits), ``normal`` (mean and
+        standard deviation), ``truncatednormal`` (mean, standard deviation, lower and upper limits), ``loguniform`` or its synonym
+        ``jeffreys`` (lower and upper limits), ``modjeffreys`` (turning point and upper limit), ``beta`` (its two shape
+        parameters), ``exponential`` (one number; see below) and ``fixed`` (the value).
+
+        ``exponential`` is a Gamma distribution, whose shape is the hyperparameter and whose scale is 1. Only with a
+        hyperparameter of 1 is it an exponential distribution.
+
         If a ``string``, this has to contain the filename to a proper juliet prior file; the prior ``dict`` will
         then be generated from there. A proper prior file has in the first column the name of the parameter,
         in the second the name of the distribution, and in the third the hyperparameters of that distribution for
@@ -189,6 +197,11 @@ class load(object):
         juliet data object. This input folder has to contain at least a ``priors.dat`` file with the priors and either a ``lc.dat``
         file containing lightcurve data or a ``rvs.dat`` file containing radial-velocity data. If in this folder a ``GP_lc_regressors.dat``
         file or a ``GP_rv_regressors.dat`` file is found, data will be loaded into the juliet object as well.
+
+        A folder written by ``juliet`` (see ``out_folder``) has the data, the regressors and the priors, but not the other options
+        of ``load``. Give again the ones you used, or their defaults apply without a warning: ``ld_laws``, the
+        supersampling options (``lc_instrument_supersamp``, ``lc_n_supersamp`` and ``lc_exptime_supersamp``), ``matern_eps``,
+        ``george_hodlr``, ``non_linear_functions`` and ``extra_loglikelihood``.
 
         Note that at least this or a ``priors`` string or dictionary, along with either lightcurve or RV data has to be given
         in order to properly load a juliet data object.
@@ -243,7 +256,8 @@ class load(object):
         Same as ``yerr_lc``, but for the radial-velocities.
 
     :param out_folder: (optional, string)
-        If a path is given, results will be saved to that path as a ``pickle`` file, along with all inputs in the standard juliet format.
+        If a path is given, results will be saved to that path as a ``pickle`` file, along with all inputs in the standard juliet format
+        (the data, the regressors and the priors; see ``input_folder`` for the options that aren't saved).
 
     :param lcfilename:  (optional, string)
         If a path to a lightcurve file is given, ``t_lc``, ``y_lc``, ``yerr_lc`` and ``instruments_lc`` will be read from there. The basic file format is a pure
@@ -309,6 +323,10 @@ class load(object):
 
     :param non_linear_functions: (optional, dict)
         Dictionary containing any non-linear functions (`non_linear_functions['function']`) and regressors (`non_linear_functions['regressor']`) that want to be fit.
+
+        .. versionchanged:: 2.2.11
+            In juliet < 2.2.11, these functions were ignored if the light curves were read from a file (``input_folder`` or
+            ``lcfilename``). From 2.2.11, they are part of the model.
 
     :param extra_loglikelihood: (optional, dict)
         A log-likelihood to add to juliet's, as ``extra_loglikelihood['loglikelihood']``: a function that receives a
@@ -464,8 +482,9 @@ class load(object):
         fout = open(fname, 'w')
         for pname in self.priors.keys():
             if self.priors[pname]['distribution'].lower() != 'fixed':
+                # (An exponential prior has only one hyperparameter, which can be given as a number.)
                 value = ','.join(
-                    np.array(self.priors[pname]['hyperparameters']).astype(str))
+                    np.atleast_1d(self.priors[pname]['hyperparameters']).astype(str))
                 if self.starting_point is not None:
                     fout.write('{0: <20} {1: <20} {2: <20} {3: <20}\n'.format(
                         pname, self.priors[pname]['distribution'], value,
@@ -789,7 +808,7 @@ class load(object):
         for pri in self.priors.keys():
             if pri[0:2] == 'P_':
                 if self.priors[pri]['distribution'].lower() in [
-                        'normal', 'truncated normal'
+                        'normal', 'truncatednormal'
                 ]:
                     cp_pnumber = np.append(cp_pnumber,
                                            int(pri.split('_')[-1][1:]))
@@ -1223,6 +1242,10 @@ class load(object):
                     for key, value in dictionary.items()}
 
         priors = copied(priors)
+        # Any capitalisation of the distributions is accepted, as in prior files. The code compares them in lower case:
+        if isinstance(priors, dict):
+            for prior in priors.values():
+                prior['distribution'] = prior['distribution'].lower()
         t_lc, y_lc, yerr_lc = copied(t_lc), copied(y_lc), copied(yerr_lc)
         t_rv, y_rv, yerr_rv = copied(t_rv), copied(y_rv), copied(yerr_rv)
         GP_regressors_lc, GP_regressors_rv = copied(GP_regressors_lc), copied(GP_regressors_rv)
@@ -1393,11 +1416,11 @@ class load(object):
                             lm_lc_boolean[k] = True 
                             lm_lc_arguments[k] = linear_regressors_lc[k]
 
-                # Set null boolean for now for non-linear in data:
+                # Non-linear functions can't be in the file, but they can be given with it:
                 nlm_lc_boolean = {} 
                 for k in inames_lc:
 
-                    nlm_lc_boolean[k] = False
+                    nlm_lc_boolean[k] = non_linear_functions is not None and k in non_linear_functions
 
                 # Save data to object:
 

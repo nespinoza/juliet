@@ -634,7 +634,11 @@ def transform_beta(x, hyperparameters):
     return beta.ppf(x, a, b)
 
 def transform_exponential(x, hyperparameters):
-    a = hyperparameters
+    """
+    The 'exponential' prior is a Gamma distribution of shape hyperparameters (a number, or a list with one number, as from a
+    prior file) and scale 1. It is an exponential distribution only for a shape of 1.
+    """
+    a = np.ravel(hyperparameters)[0]
     return gamma.ppf(x, a)
 
 def transform_truncated_normal(x, hyperparameters):
@@ -670,14 +674,15 @@ def evaluate_normal(x, hyperparameters):
 
 def evaluate_beta(x, hyperparameters):
     a, b = hyperparameters
-    if a > 0 and b < 1:
+    if x > 0 and x < 1:
         return beta.logpdf(x, a, b)
     else:
         return -np.inf
 
 def evaluate_exponential(x, hyperparameters):
+    """The log-density of a Gamma distribution of shape hyperparameters and scale 1 (see transform_exponential)."""
 
-    a = hyperparameters
+    a = np.ravel(hyperparameters)[0]
 
     if x > 0:
 
@@ -838,7 +843,8 @@ def readpriors(priorname):
 
         if line != '':
 
-            if line[0] != '#':
+            # Skip comments and blank lines:
+            if line.strip() != '' and line[0] != '#':
 
                 if not input_dict:
 
@@ -993,6 +999,12 @@ def get_quantiles(dist, alpha=0.68, method='median'):
         This function returns, in the default case, the parameter median and the error%
         credibility around it. This assumes you give a non-ordered
         distribution of parameters.
+
+        With an even number of samples, the median is the mean of the two central ones. The bounds are the samples
+        int(nsamples * alpha / 2 + 1) places above and below the central sample (or samples).
+
+        In juliet < 2.2.11, the median and both bounds were one place too high in the ordered samples when the number
+        of samples was even. From 2.2.11, the median is the one numpy.median gives.
     OUTPUTS
         Median of the parameter,upper credibility bound, lower credibility bound
     """
@@ -1004,7 +1016,7 @@ def get_quantiles(dist, alpha=0.68, method='median'):
     if (method == 'median'):
         med_idx = 0
         if (nsamples % 2 == 0.0):  # Number of points is even
-            med_idx_up = int(nsamples / 2.) + 1
+            med_idx_up = int(nsamples / 2.)
             med_idx_down = med_idx_up - 1
             param = (ordered_dist[med_idx_up] + ordered_dist[med_idx_down]) / 2.
             return param,ordered_dist[med_idx_up+nsamples_at_each_side],\
@@ -1017,6 +1029,31 @@ def get_quantiles(dist, alpha=0.68, method='median'):
 
 
 def bin_data(x, y, n_bin, yerr = None, method = 'median'):
+    """
+    Bin data in groups of ``n_bin`` consecutive points (sort them by ``x`` first if needed).
+
+    :param x: (array)
+        Times or phases.
+    :param y: (array)
+        Data.
+    :param n_bin: (int)
+        Number of points in each bin. The last bin has the points that are left, which can be fewer.
+    :param yerr: (optional, array)
+        Errors on ``y``. If given, the error of a bin is ``sqrt(sum(yerr**2)) / n``, with ``n`` its number of points. If not,
+        it is the standard deviation of its points over ``sqrt(n)`` (which is zero for a bin with only one point).
+    :param method: (optional, string)
+        ``'median'`` (default) or ``'mean'``.
+
+    Returns the binned ``x``, the binned ``y`` and the errors on the binned ``y``.
+
+    .. versionchanged:: 2.2.11
+        In juliet < 2.2.11, the last point of every full bin was left out. From 2.2.11, every point is used.
+    """
+    if method not in ('median', 'mean'):
+
+        raise Exception('Error: method "'+method+'" not recognized --- needs to be "mean" or "median".')
+
+    average = np.median if method == 'median' else np.mean
 
     x_bins = []
     y_bins = []
@@ -1024,38 +1061,38 @@ def bin_data(x, y, n_bin, yerr = None, method = 'median'):
 
     for i in range(0, len(x), n_bin):
 
-        if method == 'median':
+        y_bin = y[i:i + n_bin]
 
-            x_bins.append(np.median(x[i:i + n_bin - 1]))
-            y_bins.append(np.median(y[i:i + n_bin - 1]))
-
-        elif method == 'mean':
-
-            x_bins.append(np.mean(x[i:i + n_bin - 1]))
-            y_bins.append(np.mean(y[i:i + n_bin - 1]))
-
-        else:
-
-            raise Exception('Error: method "'+method+'" not recognized --- needs to be "mean" or "median".')
-
+        x_bins.append(average(x[i:i + n_bin]))
+        y_bins.append(average(y_bin))
 
         if yerr is None:
 
-            y_err_bins.append(
-                np.sqrt(np.var(y[i:i + n_bin - 1])) /
-                np.sqrt(len(y[i:i + n_bin - 1]))
-                             )
+            y_err_bins.append(np.sqrt(np.var(y_bin)) / np.sqrt(len(y_bin)))
 
         else:
 
-            y_err_bins.append(
-                np.sqrt( np.sum( yerr[i: i + n_bin - 1]**2 ) ) / float( len( yerr[i: i + n_bin - 1] )  )
-                            ) 
+            y_err_bins.append(np.sqrt(np.sum(yerr[i:i + n_bin]**2)) / float(len(y_bin)))
 
     return np.array(x_bins), np.array(y_bins), np.array(y_err_bins)
 
 
 def writepp(fout, posteriors, priors):
+    """
+    Write the table of medians and 68% credibility bands (``posteriors.dat``) to the open file ``fout``, with the quantities
+    derived from the parameters: ``p`` and ``b`` from ``r1`` and ``r2`` (with the inclination, ``inc``), ``a`` from ``rho``, and
+    ``ecc`` and ``omega`` from their parametrizations.
+    """
+    samples = posteriors['posterior_samples']
+
+    def value(name):
+        """The samples of a free parameter, the value of a fixed one, or None if the fit doesn't have it."""
+        if name in samples:
+            return samples[name]
+        if name in priors:
+            return priors[name]['hyperparameters']
+        return None
+
     if 'pu' in posteriors:
         pu = posteriors['pu']
         pl = posteriors['pl']
@@ -1096,54 +1133,27 @@ def writepp(fout, posteriors, priors):
                 fout.write(
                     '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
                     format('b_' + planet, val, usigma, dsigma))
-                # Calculate inclination:
-                if 'ecosomega_' + planet in posteriors['posterior_samples']:
-                    iplanet = planet[1:]
-                    ecc = np.sqrt(
-                        posteriors['posterior_samples']['ecosomega_p' +
-                                                        str(iplanet)]**2 +
-                        posteriors['posterior_samples']['esinomega_p' +
-                                                        str(iplanet)]**2)
-                    omega = np.arctan2(posteriors['posterior_samples']['esinomega_p'+str(iplanet)],\
-                                   posteriors['posterior_samples']['ecosomega_p'+str(iplanet)])
-                elif 'secosomega_' + planet in posteriors['posterior_samples']:
-                    iplanet = planet[1:]
-                    ecc = posteriors['posterior_samples']['secosomega_p' + str(
-                        iplanet)]**2 + posteriors['posterior_samples'][
-                            'sesinomega_p' + str(iplanet)]**2
-                    omega = np.arctan2(posteriors['posterior_samples']['sesinomega_p'+str(iplanet)],\
-                                       posteriors['posterior_samples']['secosomega_p'+str(iplanet)])
-                elif 'ecc_' + planet in posteriors['posterior_samples'] and 'omega_' + planet in posteriors['posterior_samples']:
-                    ecc = posteriors['posterior_samples']['ecc_' + planet]
-                    omega = posteriors['posterior_samples'][
-                        'omega_' + planet] * np.pi / 180.
-                elif 'ecc_' + planet in posteriors['posterior_samples']:
-                    ecc = posteriors['posterior_samples']['ecc_' + planet]
-                    omega = priors['omega_' + planet]['hyperparameters']
-
-                elif 'omega_' + planet in posteriors['posterior_samples']:
-                    ecc = priors['ecc_' + planet]['hyperparameters']
-                    omega = posteriors['posterior_samples']['omega_' + planet] 
-
+                # Calculate inclination (omega in radians here). Any of these parameters can be fixed:
+                if value('ecosomega_' + planet) is not None:
+                    ecosomega, esinomega = value('ecosomega_' + planet), value('esinomega_' + planet)
+                    ecc = np.sqrt(ecosomega**2 + esinomega**2)
+                    omega = np.arctan2(esinomega, ecosomega)
+                elif value('secosomega_' + planet) is not None:
+                    secosomega, sesinomega = value('secosomega_' + planet), value('sesinomega_' + planet)
+                    ecc = secosomega**2 + sesinomega**2
+                    omega = np.arctan2(sesinomega, secosomega)
+                elif value('ecc_' + planet) is not None and value('omega_' + planet) is not None:
+                    ecc = value('ecc_' + planet)
+                    omega = value('omega_' + planet) * np.pi / 180.
                 else:
                     ecc = 0.
-                    omega = 90.
+                    omega = np.pi / 2.
                 ecc_factor = (1. + ecc * np.sin(omega)) / (1. - ecc**2)
-                if 'rho' in posteriors['posterior_samples']:
+                if value('rho') is not None:
                     G = 6.67408e-11
-                    if 'P_' + planet in posteriors['posterior_samples']:
-                        a = ((posteriors['posterior_samples']['rho'] * G *
-                              ((posteriors['posterior_samples']['P_' + planet] *
-                                24. * 3600.)**2)) / (3. * np.pi))**(1. / 3.)
-                    else:
-                        a = ((posteriors['posterior_samples']['rho'] * G *
-                              ((priors['P_' + planet]['hyperparameters'] * 24. *
-                                3600.)**2)) / (3. * np.pi))**(1. / 3.)
+                    a = ((value('rho') * G * ((value('P_' + planet) * 24. * 3600.)**2)) / (3. * np.pi))**(1. / 3.)
                 else:
-                    if 'a_' + planet in posteriors['posterior_samples']:
-                        a = posteriors['posterior_samples']['a_' + planet]
-                    else:
-                        a = priors['a_' + planet]['hyperparameters']
+                    a = value('a_' + planet)
                 inc_inv_factor = (b / a) * ecc_factor
                 inc = np.arccos(inc_inv_factor) * 180. / np.pi
                 val, valup, valdown = get_quantiles(inc)
@@ -1171,52 +1181,26 @@ def writepp(fout, posteriors, priors):
                     fout.write(
                         '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
                         format('a_' + planet, val, usigma, dsigma))
-            if pname.split('_')[0] == 'ecosomega':
-                par, planet = pname.split('_')
-                iplanet = planet[1:]
-                ecc = np.sqrt(posteriors['posterior_samples']['ecosomega_p' +
-                                                              str(iplanet)]**2 +
-                              posteriors['posterior_samples']['esinomega_p' +
-                                                              str(iplanet)]**2)
-                omega = np.arctan2(posteriors['posterior_samples']['esinomega_p'+str(iplanet)],\
-                                   posteriors['posterior_samples']['ecosomega_p'+str(iplanet)])*(180/np.pi)
+            # Eccentricity and omega (in degrees here) from their parametrizations, of which one parameter can be fixed:
+            par, planet = pname.split('_')[0], pname.split('_')[-1]
+            if par in ('ecosomega', 'secosomega') or \
+               (par in ('esinomega', 'sesinomega') and par.replace('sinomega', 'cosomega') + '_' + planet not in samples):
+                if par in ('ecosomega', 'esinomega'):
+                    ecosomega, esinomega = value('ecosomega_' + planet), value('esinomega_' + planet)
+                    ecc = np.sqrt(ecosomega**2 + esinomega**2)
+                    omega = np.arctan2(esinomega, ecosomega) * (180 / np.pi)
+                else:
+                    secosomega, sesinomega = value('secosomega_' + planet), value('sesinomega_' + planet)
+                    ecc = secosomega**2 + sesinomega**2
+                    omega = np.arctan2(sesinomega, secosomega) * (180 / np.pi)
 
-                val, valup, valdown = get_quantiles(ecc)
-                usigma = valup - val
-                dsigma = val - valdown
-                fout.write(
-                    '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
-                    format('ecc_' + planet, val, usigma, dsigma))
-
-                val, valup, valdown = get_quantiles(omega)
-                usigma = valup - val
-                dsigma = val - valdown
-                fout.write(
-                    '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
-                    format('omega_' + planet, val, usigma, dsigma))
-
-            if pname.split('_')[0] == 'secosomega':
-                par, planet = pname.split('_')
-                iplanet = planet[1:]
-                ecc = posteriors['posterior_samples']['secosomega_p' + str(
-                    iplanet)]**2 + posteriors['posterior_samples'][
-                        'sesinomega_p' + str(iplanet)]**2
-                omega = np.arctan2(posteriors['posterior_samples']['sesinomega_p'+str(iplanet)],\
-                                   posteriors['posterior_samples']['secosomega_p'+str(iplanet)])*(180/np.pi)
-
-                val, valup, valdown = get_quantiles(ecc)
-                usigma = valup - val
-                dsigma = val - valdown
-                fout.write(
-                    '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
-                    format('ecc_' + planet, val, usigma, dsigma))
-
-                val, valup, valdown = get_quantiles(omega)
-                usigma = valup - val
-                dsigma = val - valdown
-                fout.write(
-                    '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
-                    format('omega_' + planet, val, usigma, dsigma))
+                for name, derived in (('ecc_', ecc), ('omega_', omega)):
+                    val, valup, valdown = get_quantiles(derived)
+                    usigma = valup - val
+                    dsigma = val - valdown
+                    fout.write(
+                        '{0:18} \t \t {1:.10f} \t \t {2:.10f} \t \t {3:.10f}\n'.
+                        format(name + planet, val, usigma, dsigma))
     fout.close()
 
 

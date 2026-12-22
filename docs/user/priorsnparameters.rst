@@ -294,10 +294,26 @@ was also done in that section. Currently, `juliet` supports the following prior 
 | ``Beta``            |  A beta distribution having support between 0 and 1 |  ``alpha,beta``      |
 |                     |  defined by its ``alpha`` and ``beta`` parameters.  |                      |
 +---------------------+-----------------------------------------------------+----------------------+
+| ``Exponential``     |  A Gamma distribution of shape ``a`` and scale 1,   |  ``a``               |
+|                     |  i.e., proportional to ``x^(a-1) exp(-x)``, for     |                      |
+|                     |  ``x`` larger than 0. Its mean is ``a``. Only with  |                      |
+|                     |  ``a = 1`` is it an exponential distribution.       |                      |
++---------------------+-----------------------------------------------------+----------------------+
+| ``ModJeffreys``     |  A modified Jeffreys distribution, proportional to  |  ``a,b``             |
+|                     |  ``1/(x + a)`` between 0 and an upper limit ``b``:  |                      |
+|                     |  uniform for ``x`` well below ``a``, and            |                      |
+|                     |  log-uniform well above it.                         |                      |
++---------------------+-----------------------------------------------------+----------------------+
 
-Note that the hyperparameters have to be passed on the order defined above in the prior file or dictionary. 
+Note that the hyperparameters have to be passed on the order defined above in the prior file or dictionary. The names of the 
+distributions can be written in any capitalisation (e.g., ``loguniform`` or ``LogUniform``). In a prior file, blank lines and 
+lines starting with ``#`` are skipped.
 Further distributions can be made available for `juliet` upon request, as they are extremely easy to implement. 
 If a parameter wants to be fixed to a known value, then the prior distribution can be set to `FIXED`. 
+
+.. versionchanged:: 2.2.11
+    In juliet < 2.2.11, ``loguniform``, ``jeffreys`` and ``fixed`` had to be in lower case in a prior dictionary (not in a prior
+    file). From 2.2.11, any capitalisation works in both.
 
 Outputs
 -------
@@ -328,5 +344,14 @@ In addition, a file called ``posteriors.dat`` file is also printed out if an out
    sigma_w_TESS                     127.3813413245          3.6857084428            3.3647860049
 
 This contains on the first column the parameter name, in the second the median, in the third the upper 68% credibility band in 
-the fourth column the 68% lower credibility band of the parameter, as extracted from the posterior distribution. For more output 
+the fourth column the 68% lower credibility band of the parameter (both as distances from the median), as extracted from the posterior distribution. For more output 
 results (e.g., model evaluations, predictions, plots) check out the tutorials!
+
+.. versionchanged:: 2.2.11
+    In juliet < 2.2.11, with an even number of posterior samples, the medians and credibility bands were one sample too high in the
+    ordered list of samples (a small difference, unless there are few samples). From 2.2.11, the median is the mean of the two
+    central samples.
+
+    In juliet < 2.2.11, the derived inclination (``inc_p1``) was wrong when ``ecc_p1`` or ``omega_p1`` was fixed, unless the orbit was
+    circular. From 2.2.11, it uses the fixed values. This file is only written if it doesn't exist: to correct the one of an
+    earlier fit, delete it, load the folder and call ``fit`` again, which reads the saved samples.

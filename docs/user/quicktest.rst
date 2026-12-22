@@ -172,7 +172,9 @@ And that's it! Cool ``juliet`` fact is that, once you have defined an ``out_fold
 not only the prior file and the results of the fit, but also the photometry or radial-velocity you fed into juliet will 
 be saved**. This makes it easy to come back later to this dataset without having to download the data all over again, or 
 re-run your fits. So, for example, suppose we have already ran the code above, closed our terminals, and wanted to come back 
-at this dataset again with another ``python`` session and say, plot the data and best-fit model. To do this one can simply do:
+at this dataset again with another ``python`` session and say, plot the data and best-fit model. (What is saved are the data, the
+regressors and the priors. If you gave ``juliet.load`` other options, like ``ld_laws`` or the ones for supersampling, give them again
+when loading the folder: otherwise, ``juliet`` uses their default values.) To do this one can simply do:
 
 .. code-block:: python
 

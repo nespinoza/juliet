@@ -2,8 +2,8 @@
 Spellings of distribution names in a prior dictionary.
 
 Prior files have always accepted any capitalisation (readpriors lowercases the name), and the docs write 'Normal',
-'Uniform' and 'Fixed'. Dictionaries are kept as given, and the code compares them in three different ways, so some
-spellings work and some don't. The ones that don't are strict xfails.
+'Uniform' and 'Fixed'. Before 2.2.11, dictionaries were kept as given and compared in different ways, so 'LogUniform',
+'Jeffreys' and 'Fixed' failed. load now lowercases the names, in its own copy of the dictionary.
 """
 import numpy as np
 import pytest
@@ -24,12 +24,9 @@ DISTRIBUTIONS = {
     'truncatednormal': ([0.1, 0.01, 0., 1.], stats.truncnorm(-10., 90., loc=0.1, scale=0.01)),
     'loguniform': ([0.01, 1.], stats.loguniform(0.01, 1.)),
     'jeffreys': ([0.01, 1.], stats.loguniform(0.01, 1.)),
-    'beta': ([2., 0.5], stats.beta(2., 0.5)),
+    'beta': ([2., 3.], stats.beta(2., 3.)),
 }
 CAMEL = {'truncatednormal': 'TruncatedNormal', 'loguniform': 'LogUniform', 'modjeffreys': 'ModJeffreys'}
-NOT_LOWERCASED = 'set_prior_transform and set_logpriors compare "jeffreys" and "loguniform" without lowercasing ' \
-                 '(fit.py:1599, 1622), so the parameter gets no prior function: KeyError at the first sample.'
-
 
 def spellings(name):
     return sorted({name, name.capitalize(), name.upper(), CAMEL.get(name, name)})
@@ -39,9 +36,7 @@ def cases():
     out = []
     for name in DISTRIBUTIONS:
         for spelling in spellings(name):
-            broken = name in ('loguniform', 'jeffreys') and spelling != name
-            marks = [pytest.mark.xfail(strict=True, raises=KeyError, reason=NOT_LOWERCASED)] if broken else []
-            out.append(pytest.param(name, spelling, marks=marks, id=spelling))
+            out.append(pytest.param(name, spelling, id=spelling))
     return out
 
 
@@ -75,10 +70,6 @@ def test_lowercase_fixed_is_left_out_of_the_fit(out_folder):
     assert results.data.nparams == 1
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason='fit compares with "fixed" exactly when it lists the free parameters (fit.py:1867) but '
-                          'lowercases when it counts and transforms them, so "Fixed" is free in one place and fixed '
-                          'in the other. A real fit then fails with IndexError.')
 @pytest.mark.parametrize('spelling', ['Fixed', 'FIXED'])
 def test_capitalised_fixed_is_left_out_of_the_fit(spelling, out_folder):
     results = fit_with(spelling, 0.1, out_folder, 'dynesty')
@@ -93,3 +84,25 @@ def test_prior_files_accept_any_spelling(spelling, tmp_path):
     path.write_text('p_p1 {} {}\n'.format(spelling, values[spelling.lower()]))
     priors = juliet.utils.readpriors(str(path))[0]
     assert priors['p_p1']['distribution'] == spelling.lower()
+
+
+def test_the_dictionary_of_the_user_keeps_its_spelling(out_folder):
+    priors = {name: {'distribution': 'Fixed', 'hyperparameters': value} for name, value in PARAMS.items()}
+    dataset = juliet.load(priors=priors, out_folder=out_folder, **lc_data())
+    assert {prior['distribution'] for prior in priors.values()} == {'Fixed'}
+    assert {prior['distribution'] for prior in dataset.priors.values()} == {'fixed'}
+
+
+@pytest.mark.parametrize('distribution,hyperparameters', [
+    ('Fixed', lambda P: P), ('normal', lambda P: [P, 0.1]), ('TruncatedNormal', lambda P: [P, 0.1, 0.5, 10.])])
+def test_periods_out_of_order_are_refused(distribution, hyperparameters):
+    """(In juliet < 2.2.11, not with truncated normals: the check looked for 'truncated normal'.)"""
+    def load(P1, P2):
+        params = transit_parameters(planets=(1, 2))
+        priors = {name: {'distribution': 'fixed', 'hyperparameters': value} for name, value in params.items()}
+        for name, P in (('P_p1', P1), ('P_p2', P2)):
+            priors[name] = {'distribution': distribution, 'hyperparameters': hyperparameters(P)}
+        return juliet.load(priors=priors, **lc_data())
+    load(1.7, 4.)
+    with pytest.raises(Exception, match='chronological order'):
+        load(4., 1.7)

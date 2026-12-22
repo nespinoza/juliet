@@ -52,18 +52,17 @@ def test_beta_transform_matches_ppf():
     np.testing.assert_allclose(computed, stats.beta(2., 3.).ppf(QUANTILES), rtol=1e-10)
 
 
-@pytest.mark.parametrize('a,b', [(0.5, 0.5)])
-def test_beta_log_prior_matches_logpdf_when_a_positive_and_b_below_one(a, b):
+# Fixed in 2.2.11: evaluate_beta tested the hyperparameters (a > 0 and b < 1) instead of x, so b >= 1 gave -inf everywhere.
+@pytest.mark.parametrize('a,b', [(0.5, 0.5), (2., 3.), (1., 1.), (0.867, 3.03)])
+def test_beta_log_prior_matches_logpdf(a, b):
     points = np.array([0.1, 0.5, 0.9])
     computed = [utils.evaluate_beta(x, [a, b]) for x in points]
     np.testing.assert_allclose(computed, stats.beta(a, b).logpdf(points), rtol=1e-10)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason='evaluate_beta tests the hyperparameters (a > 0 and b < 1) instead of x, so any prior '
-                          'with b >= 1 gives -inf everywhere: utils.py:661.')
-def test_beta_log_prior_for_b_above_one():
-    assert utils.evaluate_beta(0.5, [2., 3.]) == pytest.approx(stats.beta(2., 3.).logpdf(0.5))
+@pytest.mark.parametrize('b', [0.5, 3.])
+def test_beta_log_prior_is_minus_infinity_outside_support(b):
+    assert [utils.evaluate_beta(x, [2., b]) for x in (-0.1, 0., 1., 1.1)] == [-np.inf] * 4
 
 
 def test_exponential_transform_is_gamma_ppf():
@@ -78,6 +77,18 @@ def test_exponential_log_prior_is_gamma_logpdf():
     points = np.array([0.1, 1., 4.])
     np.testing.assert_allclose([utils.evaluate_exponential(x, 2.5) for x in points], stats.gamma(2.5).logpdf(points))
     assert utils.evaluate_exponential(-1., 2.5) == -np.inf
+
+
+@pytest.mark.parametrize('shape', [0.3, 1., 2.5, 40.])
+def test_exponential_gives_a_number_for_a_one_element_list(shape):
+    """As from a prior file. Before 2.2.11, the result was a one-element array, with exactly these values."""
+    for x in QUANTILES:
+        value = utils.transform_exponential(x, [shape])
+        assert np.ndim(value) == 0
+        assert value == stats.gamma.ppf(x, [shape])[0] == utils.transform_exponential(x, shape)
+        density = utils.evaluate_exponential(value, [shape])
+        assert np.ndim(density) == 0
+        assert density == stats.gamma.logpdf(value, [shape])[0]
 
 
 def modified_jeffreys_ppf(x, turn, high):

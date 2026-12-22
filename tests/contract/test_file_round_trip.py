@@ -120,7 +120,7 @@ def config_with(argument):
 
 
 NOT_WRITTEN = 'load(out_folder=...) writes data, regressors and priors, but not this argument, so a reload falls back ' \
-              'to its default with no warning.'
+              'to its default with no warning (documented in 2.2.11; left for 3.0).'
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=NOT_WRITTEN)
@@ -145,9 +145,7 @@ def test_non_linear_functions_act_on_data_given_as_arrays():
     assert loglike(with_function, config) != loglike(without, config)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason='When data come from files (input_folder or lcfilename), nlm_lc_boolean is set to False for '
-                          'every instrument, so non_linear_functions is ignored with no warning: fit.py:1320.')
+# Fixed in 2.2.11: when data came from files (input_folder or lcfilename), non_linear_functions was ignored.
 def test_non_linear_functions_act_on_data_read_from_files(out_folder):
     params = dict(transit_parameters(), slope_A=1e-3)
     arguments = non_linear_inputs()

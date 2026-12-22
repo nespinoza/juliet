@@ -93,7 +93,7 @@ Most contract tests need a finished fit but not a sampler. `contract/helpers.py`
 | Photometry and RVs | `9e-5` |
 | RVs | `2e-9` |
 
-`ld_laws`, the supersampling arguments and `matern_eps` aren't written, so they must be given again when reloading. `non_linear_functions` is ignored for data read from files. Both are strict xfails.
+`ld_laws`, the supersampling arguments and `matern_eps` aren't written, so they must be given again when reloading (a strict xfail, documented in the docstring of `load`; saving them is left for 3.0).
 
 ## Tutorials
 

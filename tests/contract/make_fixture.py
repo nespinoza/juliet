@@ -4,6 +4,9 @@ Recreates tests/contract/fixtures/transit_fit: a real, small dynesty fit, as wri
 This is here to document how the fixture was made. It should normally never be run again, because the fixture's whole
 point is to check that juliet can still read outputs written by older versions.
 
+One file is newer than baseline-2.2.11: posteriors.dat, which fit() derives from the samples if the file is missing. It was
+written again in step 1.6, when get_quantiles was corrected for an even number of samples (this fit has 200).
+
 Usage: python tests/contract/make_fixture.py
 """
 import pickle
