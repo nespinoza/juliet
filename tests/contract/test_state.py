@@ -11,7 +11,6 @@ import juliet
 
 pytestmark = pytest.mark.contract
 
-ALIASED = 'load keeps user dictionaries by reference, and a failed global evaluate leaves them changed'
 
 
 def assert_same(a, b, path=''):
@@ -52,20 +51,39 @@ def call_failing(model, data, kind):
 MODES = [('rv', 'instrument'), ('rv', 'global'), ('lc', 'instrument'), ('lc', 'global')]
 
 
-SORTED_IN_PLACE = 'For a global celerite GP, sort_GP sorts the arrays in the user dictionaries in place'
-
-
-@pytest.mark.parametrize('kind,mode', [
-    ('rv', 'instrument'),
-    pytest.param('rv', 'global', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=SORTED_IN_PLACE)),
-    ('lc', 'instrument'),
-    pytest.param('lc', 'global', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=SORTED_IN_PLACE)),
-])
+@pytest.mark.parametrize('kind,mode', MODES)
 def test_load_leaves_inputs_unmodified(kind, mode):
+    # Fixed in 2.2.11 (step 1.5): load works on copies, so sorting a global celerite GP no longer sorts the user's arrays.
     params, data = gp_inputs(kind, mode)
     original = copy.deepcopy(data)
-    juliet.load(priors=make_priors(params), **data)
+    priors = make_priors(params)
+    original_priors = copy.deepcopy(priors)
+    juliet.load(priors=priors, **data)
     assert_same(data, original)
+    assert_same(priors, original_priors)
+
+
+@pytest.mark.parametrize('kind,mode', MODES)
+def test_changing_the_inputs_after_load_does_not_change_the_model(kind, mode):
+    params, data = gp_inputs(kind, mode)
+    model = juliet.model(juliet.load(priors=make_priors(params), **data), modeltype=kind)
+    model.generate(params)
+    before = model.get_log_likelihood(params)
+    for dictionary in data.values():
+        for values in dictionary.values():
+            values += 1.
+    model.generate(params)
+    assert model.get_log_likelihood(params) == before
+
+
+def test_load_keeps_integer_times_of_the_user():
+    # juliet converts light-curve times to float64 (batman needs it), in its copy only.
+    params, data = gp_inputs('lc', 'instrument')
+    data['t_lc'] = {name: np.arange(len(t)) + int(t[0]) for name, t in data['t_lc'].items()}
+    dataset = juliet.load(priors=make_priors(params), **data)
+    for name, t in data['t_lc'].items():
+        assert t.dtype.kind == 'i'
+        assert dataset.times_lc[name].dtype == np.float64
 
 
 def loaded_model(kind, mode):
@@ -91,7 +109,7 @@ def test_evaluate_at_times_leaves_inputs_unmodified(kind, mode):
 @pytest.mark.parametrize('kind,mode', [
     ('rv', 'instrument'),
     ('lc', 'instrument'),
-    pytest.param('rv', 'global', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=ALIASED)),
+    ('rv', 'global'),
     ('lc', 'global'),
 ])
 def test_failed_evaluate_leaves_inputs_unmodified(kind, mode):
@@ -106,14 +124,14 @@ def test_failed_evaluate_leaves_inputs_unmodified(kind, mode):
     assert_same(data, original)
 
 
-NOT_RESTORED = 'evaluate with t= changes the model and restores only part of it'
-FAILED_STATE = 'A failed evaluate leaves the model changed, e.g. inames narrowed to one instrument'
+# Fixed in 2.2.11 (step 1.5): evaluate restores the model's configuration however it ends, so a t= call or a failed call
+# no longer leaves noise_model.X, inames, times or indexes changed, nor (for a failed global call) the user's dictionaries.
 
 
 @pytest.mark.parametrize('kind,mode', [
-    pytest.param('rv', 'instrument', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=NOT_RESTORED)),
+    ('rv', 'instrument'),
     ('rv', 'global'),
-    pytest.param('lc', 'instrument', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=NOT_RESTORED)),
+    ('lc', 'instrument'),
 ])
 def test_evaluate_at_times_restores_the_model(kind, mode):
     model, _, data = gp_model(kind, mode)
@@ -123,10 +141,10 @@ def test_evaluate_at_times_restores_the_model(kind, mode):
 
 
 @pytest.mark.parametrize('kind,mode', [
-    pytest.param('rv', 'instrument', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=FAILED_STATE)),
-    pytest.param('rv', 'global', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=FAILED_STATE)),
-    pytest.param('lc', 'instrument', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=FAILED_STATE)),
-    pytest.param('lc', 'global', marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=FAILED_STATE)),
+    ('rv', 'instrument'),
+    ('rv', 'global'),
+    ('lc', 'instrument'),
+    ('lc', 'global'),
 ])
 def test_failed_evaluate_restores_the_model(kind, mode):
     model, _, data = gp_model(kind, mode)

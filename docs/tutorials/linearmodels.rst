@@ -54,6 +54,11 @@ of the ``juliet.load`` call --- the input should be a dictionary, where each key
 an array of dimensions :math:`(N_i, p_i+1)`, where :math:`N_i` is the number of datapoints for instrument :math:`i`. In this 
 tutorial, we will use the former way of fitting linear models.
 
+.. versionchanged:: 2.2.11
+
+   In ``juliet`` < 2.2.11, regressors given for all the instruments at once (``linear_regressors_lc = {'lc': ...}``, with a 
+   ``theta0_lc`` prior) were silently ignored. From 2.2.11, this raises an error: linear models are defined for each instrument.
+
 In this tutorial we will use the dataset uploaded [`here <https://github.com/nespinoza/juliet/blob/master/docs/tutorials/lc_lm.dat>`_] --- 
 this dataset has one linear regressor. For each linear regressor, we must define the prior for the coefficient :math:`\theta_{n,i}`; 
 these are expected to be of the form ``thetaN_i``, where ``N`` is the numbering of the linear regressor (as given in the 

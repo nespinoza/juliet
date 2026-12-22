@@ -115,7 +115,7 @@ def test_rv_linear_model_at_data_times_works():
     assert model.evaluate('A', all_samples=True).shape == data['t_rv']['A'].shape
 
 
-@xfail(ValueError, 'The RV t= path does not update ndatapoints_per_instrument: fit.py:2623.')
+# Fixed in 2.2.11 (the rest of #128): the RV t= path didn't set the number of points to that of the input times.
 def test_rv_linear_model_at_new_times():
     params = dict(rv_parameters(), theta0_A=1.)
     data = rv_data()
@@ -123,12 +123,16 @@ def test_rv_linear_model_at_new_times():
     _, model = build(params, 'rv', posterior=True, **data)
     t = np.linspace(data['t_rv']['A'][0], data['t_rv']['A'][-1], 37)
     assert model.evaluate('A', t=t, LMregressors=np.ones((37, 1)), all_samples=True).shape == t.shape
+    # At the data times, with the data's regressors, the same as the plain call:
+    np.testing.assert_allclose(model.evaluate('A', t=data['t_rv']['A'], LMregressors=data['linear_regressors_rv']['A'],
+                                              all_samples=True),
+                               model.evaluate('A', all_samples=True), rtol=1e-12)
 
 
 LTT = {'light_travel_delay': True, 'stellar_radius': 1.2}
 
 
-@xfail(ValueError, 'Light-travel correction uses self.times, not the times given: fit.py:4104. Related to issue #132.')
+# Fixed in 2.2.11 (#132, PR #137): with t=, the light-travel correction and the TTV shifts started from the data times.
 def test_light_travel_delay_at_new_times():
     params = {k: v for k, v in transit_parameters().items()}
     params['fp_p1'] = 5e-4
@@ -136,33 +140,63 @@ def test_light_travel_delay_at_new_times():
     _, model = build(params, 'lc', posterior=True, model_kwargs=LTT, **data)
     t = np.linspace(data['t_lc']['A'][0], data['t_lc']['A'][-1], 37)
     assert model.evaluate('A', t=t, all_samples=True).shape == t.shape
+    np.testing.assert_allclose(model.evaluate('A', t=data['t_lc']['A'], all_samples=True),
+                               model.evaluate('A', all_samples=True), rtol=1e-12)
 
 
-@xfail(ValueError, 'TTV time shifts start from self.times, not the times given: fit.py:4394. Related to issue #132.')
 def test_ttvs_at_new_times():
     params = dict(transit_parameters(), dt_p1_A_0=0.002)
     data = lc_data()
     _, model = build(params, 'lc', posterior=True, **data)
     t = np.linspace(data['t_lc']['A'][0], data['t_lc']['A'][-1], 37)
     assert model.evaluate('A', t=t, all_samples=True).shape == t.shape
+    np.testing.assert_allclose(model.evaluate('A', t=data['t_lc']['A'], all_samples=True),
+                               model.evaluate('A', all_samples=True), rtol=1e-12)
 
 
-@xfail(ValueError, 'The non-linear function\'s regressor can\'t be replaced at evaluation: fit.py:4560.')
-def test_non_linear_function_at_new_times():
+def non_linear_model(regressor):
     params = dict(transit_parameters(), nl_amp_A=2e-3, nl_tau_A=0.5)
-    data = dict(lc_data(), non_linear_functions={'A': {'function': additive_nonlinear, 'regressor': lc_times(0)}})
-    _, model = build(params, 'lc', posterior=True, **data)
-    t = np.linspace(data['t_lc']['A'][0], data['t_lc']['A'][-1], 37)
-    assert model.evaluate('A', t=t, all_samples=True).shape == t.shape
+    data = dict(lc_data(), non_linear_functions={'A': {'function': additive_nonlinear, 'regressor': regressor}})
+    return params, data, build(params, 'lc', posterior=True, **data)[1]
 
 
-@xfail(KeyError, 'return_components assumes every instrument has a transit: fit.py:3194.')
-def test_components_for_an_instrument_without_a_transit():
+# Fixed in 2.2.11: evaluate(t=...) kept the non-linear function's regressor of the fit, so it failed (ValueError).
+def test_non_linear_function_at_new_times():
+    params, data, model = non_linear_model(lc_times(0))
+    times = data['t_lc']['A']
+    # At the times of the data, new times change nothing:
+    expected = model.evaluate('A', all_samples=True)
+    np.testing.assert_allclose(model.evaluate('A', t=times.copy(), all_samples=True), expected, rtol=1e-12)
+    # At a subset of them (with the first one, which the function reads), the model is that of the subset:
+    np.testing.assert_allclose(model.evaluate('A', t=times[::7], all_samples=True), expected[::7], rtol=1e-12)
+    # And the model is left as it was:
+    np.testing.assert_array_equal(model.evaluate('A', all_samples=True), expected)
+
+
+def test_non_linear_function_with_its_own_regressor_at_new_times():
+    regressor = lc_times(0) - 2458000.
+    params, data, model = non_linear_model(regressor)
+    times = data['t_lc']['A']
+    expected = model.evaluate('A', all_samples=True)
+    with pytest.raises(ValueError, match='non_linear_regressors'):
+        model.evaluate('A', t=times[::7], all_samples=True)
+    np.testing.assert_allclose(model.evaluate('A', t=times[::7], non_linear_regressors=regressor[::7], all_samples=True),
+                               expected[::7], rtol=1e-12)
+
+
+# Fixed in 2.2.11: return_components read the planets' models of every instrument, and raised KeyError without them.
+@pytest.mark.parametrize('extra', [{}, {'theta0_lc': 0.}], ids=['instrument', 'global'])
+def test_components_for_an_instrument_without_a_transit(extra):
     params = {k: v for k, v in transit_parameters(('A', 'B')).items() if k not in ('q1_B', 'q2_B')}
     data = lc_data(('A', 'B'))
-    _, model = build(params, 'lc', posterior=True, **data)
+    _, model = build(dict(params, **extra), 'lc', posterior=True, **data)
+    assert model.global_model == bool(extra)
     median, components = model.evaluate('B', all_samples=True, return_components=True)
-    assert median.shape == data['t_lc']['B'].shape
+    # (A global model's evaluate returns every instrument.)
+    assert len(median) == (len(np.concatenate(list(data['t_lc'].values()))) if extra else len(data['t_lc']['B']))
+    for name in ('p1', 'transit'):
+        component = components[name]['B'] if extra else components[name]
+        np.testing.assert_array_equal(component, np.ones(len(data['t_lc']['B'])))
 
 
 # Fixed in 2.2.11: get_log_likelihood returned None for a global model without a GP.
@@ -172,6 +206,17 @@ def test_global_model_without_gp_has_a_likelihood():
     assert model.global_model
     model.generate(params)
     assert np.isfinite(model.get_log_likelihood(params))
+
+
+# Fixed in 2.2.11: the regressors of a global linear model were silently ignored, while theta0_lc was sampled.
+@pytest.mark.parametrize('kind', ['lc', 'rv'])
+def test_global_linear_regressors_raise(kind):
+    names = ('A', 'B')
+    params, data = ((transit_parameters(names), lc_data(names)) if kind == 'lc' else
+                    (rv_parameters(names), rv_data(names)))
+    data['linear_regressors_' + kind] = {kind: np.ones((sum(len(t) for t in data['t_' + kind].values()), 1))}
+    with pytest.raises(ValueError, match='linear models are defined for each instrument'):
+        build(dict(params, **{'theta0_' + kind: 0.}), kind, **data)
 
 
 @pytest.mark.parametrize('kind', ['lc'])
@@ -196,13 +241,18 @@ def shared_jitter_gp(mode):
     return params, data
 
 
-@pytest.mark.parametrize('mode,line', [('instrument', 'fit.py:5412'), ('global', 'fit.py:4573')])
-@xfail(KeyError, 'A shared sigma_w_A_B is not understood once a GP is involved.')
-def test_shared_jitter_with_gp(mode, line):
+@pytest.mark.parametrize('mode', ['instrument', 'global'])
+def test_shared_jitter_with_gp(mode):
+    # Fixed in 2.2.11: a shared sigma_w_X_Y raised a KeyError once a GP was involved. It is the same model as one
+    # jitter per instrument with the same value.
     params, data = shared_jitter_gp(mode)
     _, model = build(params, 'lc', **data)
     model.generate(params)
-    assert np.isfinite(model.get_log_likelihood(params))
+    separate = {k: v for k, v in params.items() if k != 'sigma_w_X_Y'}
+    separate.update(sigma_w_X=60., sigma_w_Y=60.)
+    _, expected = build(separate, 'lc', **shared_jitter_gp(mode)[1])
+    expected.generate(separate)
+    assert model.get_log_likelihood(params) == expected.get_log_likelihood(separate)
 
 
 @pytest.mark.parametrize('remove,add', [(('mu_A', 'mu_B'), {'mu_A_B': 2.}),
@@ -217,13 +267,29 @@ def test_rv_shared_instrument_parameters(remove, add):
     assert np.isfinite(model.get_log_likelihood(params))
 
 
-@xfail(IndexError, 'sort_GP needs two columns, but one-dimensional regressors are accepted elsewhere: fit.py:479.')
-def test_one_dimensional_unsorted_global_regressor():
-    params = rv_parameters(('X', 'Y'))
+def global_gp_likelihood(regressor, data):
+    names = tuple(data['t_rv'])
+    params = rv_parameters(names)
     params.update(gp_parameters('CeleriteMaternKernel', 'rv', 'rv'))
+    _, model = build(params, 'rv', GP_regressors_rv={'rv': regressor}, **data)
+    model.generate(params)
+    return model.get_log_likelihood(params)
+
+
+def test_one_dimensional_unsorted_global_regressor():
+    # Fixed in 2.2.11: sort_GP needed two dimensions, although one is accepted when the regressor is already sorted.
     data = rv_data(('X', 'Y'))
-    data['GP_regressors_rv'] = {'rv': stack(data['t_rv'], ('X', 'Y'))[:, 0]}
-    build(params, 'rv', **data)
+    regressor = stack(data['t_rv'], ('X', 'Y'))
+    assert np.any(np.diff(regressor[:, 0]) < 0)
+    assert global_gp_likelihood(regressor[:, 0], data) == global_gp_likelihood(regressor, data)
+
+
+def test_descending_global_regressor():
+    # Fixed in 2.2.11: a regressor in descending order was taken as sorted, but celerite only accepts ascending ones.
+    data = rv_data(('X',))
+    backwards = {key: {'X': values['X'][::-1]} for key, values in data.items()}
+    np.testing.assert_allclose(global_gp_likelihood(backwards['t_rv']['X'], backwards),
+                               global_gp_likelihood(data['t_rv']['X'], data), rtol=1e-12)
 
 
 def unknown_gp_input():
@@ -240,17 +306,21 @@ def test_unknown_gp_parameter_has_a_useful_message():
         build(params, 'rv', **data)
 
 
-@xfail(KeyError, 'An instrument named like a GP parameter (B, C, L, Q...) is mistaken for it, because get_kernel_name '
-                 'looks for the instrument anywhere in the prior name: fit.py:5625.')
-def test_instrument_named_like_a_gp_parameter():
-    params = rv_parameters(('A', 'B'))
-    for name in ('A', 'B'):
+def qp_likelihood(names):
+    params = rv_parameters(names)
+    for name in names:
         params.update(gp_parameters('CeleriteQPKernel', 'rv', name))
-    data = rv_data(('A', 'B'))
-    data['GP_regressors_rv'] = {name: data['t_rv'][name] for name in ('A', 'B')}
+    data = rv_data(names)
+    data['GP_regressors_rv'] = {name: data['t_rv'][name] for name in names}
     _, model = build(params, 'rv', **data)
     model.generate(params)
-    assert np.isfinite(model.get_log_likelihood(params))
+    return model.get_log_likelihood(params)
+
+
+def test_instrument_named_like_a_gp_parameter():
+    # Fixed in 2.2.11: an instrument named B, C, L, Q... was mistaken for the GP parameter and raised a KeyError. The
+    # name of an instrument doesn't matter to its likelihood.
+    assert qp_likelihood(('A', 'B')) == qp_likelihood(('A', 'Z'))
 
 
 @xfail(ImportError, 'plots.py imports mpl_toolkits.axes_grid, which matplotlib has removed, and seaborn: plots.py:2.')
