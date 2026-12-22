@@ -256,13 +256,14 @@ def test_exponential_prior_from_a_file_can_be_sampled(tmp_path):
     assert float(np.squeeze(value)) == pytest.approx(stats.gamma(2.).ppf(0.5))
 
 
-@xfail(TypeError, 'save_priorfile joins the hyperparameters as a list, but an exponential prior has a single number: '
-                  'fit.py:413. So this prior can\'t be given in a dictionary together with out_folder.')
-def test_exponential_prior_in_a_dictionary_with_out_folder(out_folder):
+# Fixed in 2.2.11: save_priorfile joined the hyperparameters as a list, which failed for a number.
+@pytest.mark.parametrize('hyperparameter', [2., [2.]])
+def test_exponential_prior_in_a_dictionary_with_out_folder(hyperparameter, out_folder):
     params = transit_parameters()
     priors = make_priors(params, fixed=tuple(params))
-    priors['sigma_w_A'] = {'distribution': 'exponential', 'hyperparameters': 2.}
+    priors['sigma_w_A'] = {'distribution': 'exponential', 'hyperparameters': hyperparameter}
     juliet.load(priors=priors, out_folder=out_folder, **lc_data())
+    assert juliet.load(input_folder=out_folder).priors['sigma_w_A']['hyperparameters'] == [2.]
 
 
 # ---------------------------------------------------------------- Found while writing step 0.3

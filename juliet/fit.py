@@ -472,8 +472,9 @@ class load(object):
         fout = open(fname, 'w')
         for pname in self.priors.keys():
             if self.priors[pname]['distribution'].lower() != 'fixed':
+                # (An exponential prior has only one hyperparameter, which can be given as a number.)
                 value = ','.join(
-                    np.array(self.priors[pname]['hyperparameters']).astype(str))
+                    np.atleast_1d(self.priors[pname]['hyperparameters']).astype(str))
                 if self.starting_point is not None:
                     fout.write('{0: <20} {1: <20} {2: <20} {3: <20}\n'.format(
                         pname, self.priors[pname]['distribution'], value,
