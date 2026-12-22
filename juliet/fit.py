@@ -198,6 +198,11 @@ class load(object):
         file containing lightcurve data or a ``rvs.dat`` file containing radial-velocity data. If in this folder a ``GP_lc_regressors.dat``
         file or a ``GP_rv_regressors.dat`` file is found, data will be loaded into the juliet object as well.
 
+        A folder written by ``juliet`` (see ``out_folder``) has the data, the regressors and the priors, but not the other options
+        of ``load``. Give again the ones you used, or their defaults apply without a warning: ``ld_laws``, the
+        supersampling options (``lc_instrument_supersamp``, ``lc_n_supersamp`` and ``lc_exptime_supersamp``), ``matern_eps``,
+        ``george_hodlr``, ``non_linear_functions`` and ``extra_loglikelihood``.
+
         Note that at least this or a ``priors`` string or dictionary, along with either lightcurve or RV data has to be given
         in order to properly load a juliet data object.
 
@@ -251,7 +256,8 @@ class load(object):
         Same as ``yerr_lc``, but for the radial-velocities.
 
     :param out_folder: (optional, string)
-        If a path is given, results will be saved to that path as a ``pickle`` file, along with all inputs in the standard juliet format.
+        If a path is given, results will be saved to that path as a ``pickle`` file, along with all inputs in the standard juliet format
+        (the data, the regressors and the priors; see ``input_folder`` for the options that aren't saved).
 
     :param lcfilename:  (optional, string)
         If a path to a lightcurve file is given, ``t_lc``, ``y_lc``, ``yerr_lc`` and ``instruments_lc`` will be read from there. The basic file format is a pure
@@ -317,6 +323,10 @@ class load(object):
 
     :param non_linear_functions: (optional, dict)
         Dictionary containing any non-linear functions (`non_linear_functions['function']`) and regressors (`non_linear_functions['regressor']`) that want to be fit.
+
+        .. versionchanged:: 2.2.11
+            In juliet < 2.2.11, these functions were ignored if the light curves were read from a file (``input_folder`` or
+            ``lcfilename``). From 2.2.11, they are part of the model.
 
     :param extra_loglikelihood: (optional, dict)
         A log-likelihood to add to juliet's, as ``extra_loglikelihood['loglikelihood']``: a function that receives a
@@ -1406,11 +1416,11 @@ class load(object):
                             lm_lc_boolean[k] = True 
                             lm_lc_arguments[k] = linear_regressors_lc[k]
 
-                # Set null boolean for now for non-linear in data:
+                # Non-linear functions can't be in the file, but they can be given with it:
                 nlm_lc_boolean = {} 
                 for k in inames_lc:
 
-                    nlm_lc_boolean[k] = False
+                    nlm_lc_boolean[k] = non_linear_functions is not None and k in non_linear_functions
 
                 # Save data to object:
 
