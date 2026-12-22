@@ -174,7 +174,7 @@ be saved**. This makes it easy to come back later to this dataset without having
 re-run your fits. So, for example, suppose we have already ran the code above, closed our terminals, and wanted to come back 
 at this dataset again with another ``python`` session and say, plot the data and best-fit model. (What is saved are the data, the
 regressors and the priors. If you gave ``juliet.load`` other options, like ``ld_laws`` or the ones for supersampling, give them again
-when loading the folder: otherwise, ``juliet`` uses their default values.) To do this one can simply do:
+when loading the folder: otherwise, ``juliet`` uses their default values, and ``fit`` stops if the results were made with others.) To do this one can simply do:
 
 .. code-block:: python
 
@@ -207,6 +207,11 @@ Which will give us a nice plot of the data and the ``juliet`` fit:
 
 .. figure:: juliet_transit_fit.png
    :alt: Juliet fit of TOI-141b.
+
+.. WARNING:: Use a new ``out_folder`` for each fit. If you change the data, the priors or the options of the model and use the same folder, ``fit`` stops with an error that lists what changed, and leaves the folder as it was: choose another folder, or delete the old one. Changing only the sampler's options (``n_live_points``, for example) is not an error: ``juliet`` reads the results it finds. If you don't give an ``out_folder``, results are saved in the current directory. ``juliet`` reads them back if you repeat the same fit there, and ignores them if you do another one.
+
+.. versionchanged:: 2.2.11
+   In ``juliet`` < 2.2.11, ``fit`` returned any results it found in the folder (or in the current directory, without an ``out_folder``), even if they were of other data or priors. Results saved by those versions don't say what data they were made with, so ``juliet`` still reads them and can't tell if only the data changed: the files in the folder (``lc.dat``, ``rvs.dat``, ``priors.dat``) are compared, but the results in the current directory only give a warning. If in doubt, fit again in a new folder.
 
 .. WARNING:: When using MultiNest, keep ``out_folder`` short: up to 69 characters, not counting a slash at the end. MultiNest versions up to 3.10 allow 100 characters for the whole path of their files (`see this fun discussion <https://github.com/JohannesBuchner/PyMultiNest/issues/107>`_), and ``juliet`` and MultiNest add up to 31 to the folder (``/jomnest_post_equal_weights.dat``). With a longer path these versions fail, sometimes stopping Python itself; later versions accept longer paths. What counts is the path as you give it, so a path relative to the current directory can be much shorter than the full one.
 

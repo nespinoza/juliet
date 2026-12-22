@@ -637,6 +637,11 @@ Found so far (step 0.5c, 2026-12-21):
   5. Leave `load.save()` as it is, and include in the same error the case where `priors.dat` or the data files in the folder differ from the inputs.
 - **Don't:** change the file names or the pickle's existing keys. The fingerprint is one new key.
 - **Done when:** the two-fits xfail of step 0.3 passes, and loading every fixture and every reference bundle's folder still works.
+- **Status (2026-12-22):** done, on branch `p1/stale-results-guard`; tests in `tests/contract/test_stale_results.py`. Where the list above left a choice:
+  - The fingerprint is a dictionary with one entry per prior, instrument and option (data as hashes), so the error lists what differs. Data are hashed with the ten decimals of juliet's files, so a folder read back matches.
+  - Item 3, no `out_folder`: the old results file is renamed to `<name>.old` when the new one is saved. UltraNest then samples in a new subfolder, since it refuses to resume from the points of another fit (checked with real fits).
+  - Item 5: the folder's files are compared even if it has no results, or old ones, so changed data are detected for old results too when there is an `out_folder`. `load.save()` now does the comparison, and writes each file under a temporary name first, so MPI processes never read half a file. It still never overwrites.
+  - The sampler, its options and `starting_point` are not compared. A function given by the user (`non_linear_functions`, `extra_loglikelihood`) whose source changed gives a warning only.
 
 #### Step 1.7c: live points and the transit parametrization in the tutorials
 
