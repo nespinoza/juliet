@@ -295,9 +295,14 @@ was also done in that section. Currently, `juliet` supports the following prior 
 |                     |  defined by its ``alpha`` and ``beta`` parameters.  |                      |
 +---------------------+-----------------------------------------------------+----------------------+
 
-Note that the hyperparameters have to be passed on the order defined above in the prior file or dictionary. 
+Note that the hyperparameters have to be passed on the order defined above in the prior file or dictionary. The names of the 
+distributions can be written in any capitalisation (e.g., ``loguniform`` or ``LogUniform``).
 Further distributions can be made available for `juliet` upon request, as they are extremely easy to implement. 
 If a parameter wants to be fixed to a known value, then the prior distribution can be set to `FIXED`. 
+
+.. versionchanged:: 2.2.11
+    In juliet < 2.2.11, ``loguniform``, ``jeffreys`` and ``fixed`` had to be in lower case in a prior dictionary (not in a prior
+    file). From 2.2.11, any capitalisation works in both.
 
 Outputs
 -------

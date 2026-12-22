@@ -172,6 +172,14 @@ class load(object):
             >>> priors['r1_p1']['distribution'] = 'Uniform'
             >>> priors['r1_p1']['hyperparameters'] = [0.,1.]
 
+        The distributions (in any capitalisation) are ``uniform`` (hyperparameters: lower and upper limits), ``normal`` (mean and
+        standard deviation), ``truncatednormal`` (mean, standard deviation, lower and upper limits), ``loguniform`` or its synonym
+        ``jeffreys`` (lower and upper limits), ``modjeffreys`` (turning point and upper limit), ``beta`` (its two shape
+        parameters), ``exponential`` (one number; see the note below) and ``fixed`` (the value).
+
+        ``exponential`` is a Gamma distribution, whose shape is the hyperparameter and whose scale is 1. Only with a
+        hyperparameter of 1 is it an exponential distribution.
+
         If a ``string``, this has to contain the filename to a proper juliet prior file; the prior ``dict`` will
         then be generated from there. A proper prior file has in the first column the name of the parameter,
         in the second the name of the distribution, and in the third the hyperparameters of that distribution for
@@ -789,7 +797,7 @@ class load(object):
         for pri in self.priors.keys():
             if pri[0:2] == 'P_':
                 if self.priors[pri]['distribution'].lower() in [
-                        'normal', 'truncated normal'
+                        'normal', 'truncatednormal'
                 ]:
                     cp_pnumber = np.append(cp_pnumber,
                                            int(pri.split('_')[-1][1:]))
@@ -1223,6 +1231,10 @@ class load(object):
                     for key, value in dictionary.items()}
 
         priors = copied(priors)
+        # Any capitalisation of the distributions is accepted, as in prior files. The code compares them in lower case:
+        if isinstance(priors, dict):
+            for prior in priors.values():
+                prior['distribution'] = prior['distribution'].lower()
         t_lc, y_lc, yerr_lc = copied(t_lc), copied(y_lc), copied(yerr_lc)
         t_rv, y_rv, yerr_rv = copied(t_rv), copied(y_rv), copied(yerr_rv)
         GP_regressors_lc, GP_regressors_rv = copied(GP_regressors_lc), copied(GP_regressors_rv)
