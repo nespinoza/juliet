@@ -15,3 +15,10 @@ Every change to `tests/golden/data/` is recorded here, automatically, by `pytest
 - **Commit:** 69f2634, plus the kernel fixes in juliet/fit.py committed with this entry
 - **Dependencies:** python=3.12.14, numpy=2.2.6, scipy=1.17.1, batman-package=2.5.3, radvel=1.6.4, george=0.4.4, celerite=0.4.3, dynesty=2.1.5, catwoman=1.1.0
 - **Files (8):** gp_lc_global_CeleriteDoubleSHOKernel, gp_lc_global_ExpSineSquaredSEKernel, gp_lc_instrument_CeleriteDoubleSHOKernel, gp_lc_instrument_ExpSineSquaredSEKernel, gp_rv_global_CeleriteDoubleSHOKernel, gp_rv_global_ExpSineSquaredSEKernel, gp_rv_instrument_CeleriteDoubleSHOKernel, gp_rv_instrument_ExpSineSquaredSEKernel
+
+## 2026-12-22 05:17 UTC
+
+- **Reason:** Category C, approved by the maintainer. The phase curve (phaseoffset) of an instrument with an eclipse and no transit was ignored; it is now part of the model (step 1.5).
+- **Commit:** 3a7dc03 (with uncommitted changes under juliet/)
+- **Dependencies:** python=3.12.14, numpy=2.2.6, scipy=1.17.1, batman-package=2.5.3, radvel=1.6.4, george=0.4.4, celerite=0.4.3, dynesty=2.1.5, catwoman=1.1.0
+- **Files (1):** lc_eclipse_sin_phase_curve

@@ -58,18 +58,54 @@ def test_rv_non_linear_function_changes_the_model():
     assert using.get_log_likelihood(params) != without.get_log_likelihood(params)
 
 
-@xfail(AssertionError, 'phaseoffset only acts together with a transit (TranEclFit). For an eclipse-only model, it has '
-                       'no effect and raises no warning: fit.py:3974.')
-def test_phase_offset_changes_an_eclipse_only_model():
-    base = {k: v for k, v in transit_parameters().items() if k not in ('q1_A', 'q2_A')}
-    base.update(fp_p1=5e-4, t_secondary_p1=2458460.5 + 0.85)
-    results = []
-    for offset in (0., 60.):
-        params = dict(base, phaseoffset_p1=offset)
-        _, model = build(params, 'lc', **lc_data())
-        model.generate(params)
-        results.append(model.model['A']['M'])
-    assert np.max(np.abs(results[0] - results[1])) > 1e-6
+PHASE_CURVES = {'sine': dict(phaseoffset_p1=60.),
+                'cowan_agol': dict(C1_p1=2e-4, D1_p1=5e-5, C2_p1=3e-5, D2_p1=1e-5),
+                'lambert': dict(aglambert_p1=0.3),
+                'lambert_and_sine': dict(aglambert_p1=0.3, phaseoffset_p1=60.)}
+# The flux is then exactly 1 out of transit and eclipse:
+NORMALIZED = dict(transit_parameters(), mflux_A=0., mdilution_A=1., t_secondary_p1=2458460.5 + 0.85)
+
+
+# Fixed in 2.2.11: phase curves only acted together with a transit. For an eclipse-only model they were ignored.
+@pytest.mark.parametrize('log_like_calc', [False, True])
+@pytest.mark.parametrize('extra', [{}, {'dt_p1_A_0': 0.}], ids=['no_ttvs', 'ttvs'])
+@pytest.mark.parametrize('name', PHASE_CURVES)
+def test_phase_curve_of_an_eclipse_only_model(name, extra, log_like_calc):
+    """Out of transit, a model with a transit and one without it have the same eclipse and phase curve."""
+    params = dict(NORMALIZED, **PHASE_CURVES[name], **extra)
+    if name != 'lambert':
+        params['fp_p1'] = 5e-4
+
+    def flux(parameters):
+        _, model = build(parameters, 'lc', **lc_data())
+        model.log_like_calc = log_like_calc
+        model.generate(parameters)
+        assert model.modelOK
+        return model.model['A']['M']
+
+    eclipse_only = {k: v for k, v in params.items() if k not in ('q1_A', 'q2_A')}
+    transit_only = {k: v for k, v in params.items() if k not in PHASE_CURVES[name] and k not in ('fp_p1', 't_secondary_p1')}
+    out_of_transit = flux(transit_only) == 1.
+    computed, with_transit = flux(eclipse_only), flux(params)
+    assert 10 < out_of_transit.sum() < len(computed)
+    np.testing.assert_allclose(computed[out_of_transit], with_transit[out_of_transit], rtol=1e-14)
+    assert np.ptp(computed) > 1e-6  # and there is something to compare
+
+
+def test_phase_offset_of_an_eclipse_only_model_against_its_equation():
+    """Out of eclipse, the sine model is 1 + fp (1 + sin(2 pi phase - pi/2 + offset)) / 2."""
+    params = {k: v for k, v in NORMALIZED.items() if k not in ('q1_A', 'q2_A')}
+    params.update(fp_p1=5e-4, phaseoffset_p1=60.)
+    data = lc_data()
+    _, model = build(params, 'lc', **data)
+    model.generate(params)
+    phase = (data['t_lc']['A'] - params['t0_p1']) / params['P_p1']
+    expected = 1. + 5e-4 * 0.5 * (1. + np.sin(2. * np.pi * phase - np.pi / 2. + np.radians(60.)))
+    _, plain = build({k: v for k, v in params.items() if k != 'phaseoffset_p1'}, 'lc', **data)
+    plain.generate(params)
+    out_of_eclipse = plain.model['A']['M'] == plain.model['A']['M'].max()
+    assert out_of_eclipse.sum() > 10
+    np.testing.assert_allclose(model.model['A']['M'][out_of_eclipse], expected[out_of_eclipse], rtol=1e-12)
 
 
 def test_double_sho_matches_celerite2_rotation_term():

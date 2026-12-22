@@ -4185,6 +4185,14 @@ class model(object):
                               
                                 self.model[instrument]['params'].u = [ coeff1, coeff2 ]
 
+                            # A transit with an eclipse, or an eclipse with a phase curve, are built from parts below. (Before 2.2.11, the phase
+                            # curve of an instrument with an eclipse and no transit was ignored.)
+                            phase_curve = any(self.dictionary[instrument][name] for name in ('PhaseCurveFit', 'CowanAgolPCFit', 'LambertPCFit',
+                                                                                             'KelpHomoPCFit', 'KelpThmPCFit', 'KelpInhomoPCFit'))
+                            combined = self.dictionary[instrument]['TranEclFit'] or (self.dictionary[instrument]['EclipseFit'] and phase_curve)
+                            if combined:
+                                eclipse_object = self.model[instrument]['m'][1] if self.dictionary[instrument]['TranEclFit'] else self.model[instrument]['m']
+
                             # If TTVs is on for planet i, compute the expected time of transit, and shift it. For this, use information encoded in the prior
                             # name; if, e.g., dt_p1_TESS1_-2, then n = -2 and the time of transit (with TTV) = t0 + n*P + dt_p1_TESS1_-2. Compute transit
                             # model assuming that time-of-transit; repeat for all the transits. Generally users will not do TTV analyses, so set this latter
@@ -4197,7 +4205,7 @@ class model(object):
 
                                 if self.log_like_calc:
 
-                                    if not self.dictionary[instrument]['TranEclFit']:
+                                    if not combined:
 
                                         self.model[instrument]['M'] += batman_light_curve(self.model[instrument]['m'], self.model[instrument]['params']) - 1.
 
@@ -4206,11 +4214,16 @@ class model(object):
                                         # In combined transit + eclipse models, assume either (a) by default any phase-curve variations are being modelled externally 
                                         # (by, e.g., systematics models, phase-curve variations added later, etc.). To this end, note batman has out-of-eclipse 
                                         # model variations 1 + fp --- with in-eclipse always being 1. Subtract fp then::
-                                        transit_model = batman_light_curve(self.model[instrument]['m'][0], self.model[instrument]['params'])
-                                        eclipse_model = batman_light_curve(self.model[instrument]['m'][1], self.model[instrument]['params']) 
+                                        # (Without a transit, the eclipse and its phase curve alone.)
+                                        if self.dictionary[instrument]['TranEclFit']:
+                                            transit_model = batman_light_curve(self.model[instrument]['m'][0], self.model[instrument]['params'])
+                                            eclipse_model = batman_light_curve(self.model[instrument]['m'][1], self.model[instrument]['params'])
+                                        else:
+                                            transit_model = 1.
+                                            eclipse_model = batman_light_curve(self.model[instrument]['m'], self.model[instrument]['params'])
 
                                         # Now, figure out if a phase-curve model is being fit or not:
-                                        if (not self.dictionary[instrument]['PhaseCurveFit']) and (not self.dictionary[instrument]['CowanAgolPCFit']) and (not self.dictionary[instrument]['LambertPCFit']) and ( not self.dictionary[instrument]['KelpHomoPCFit'] ) and (not self.dictionary[instrument]['KelpThmPCFit']) and (not self.dictionary[instrument]['KelpInhomoPCFit']):
+                                        if not phase_curve:
 
                                             eclipse_model = eclipse_model - self.model[instrument]['params'].fp
                                             self.model[instrument]['M'] += transit_model * eclipse_model - 1.
@@ -4220,11 +4233,11 @@ class model(object):
                                             # We are creating one more variable, called phase_curve_model, and defining it outside of this if/else loop
                                             # This is because if there are more than one phase curve models (e.g., reflected + thermal), we can add them
 
-                                            phase_curve_model = np.zeros( len( self.model[instrument]['m'][1].t ) )
+                                            phase_curve_model = np.zeros( len( eclipse_object.t ) )
 
                                             if self.dictionary[instrument]['PhaseCurveFit']:
 
-                                                orbital_phase = ( ( ( self.model[instrument]['m'][1].t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
+                                                orbital_phase = ( ( ( eclipse_object.t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
                                                 center_phase = - np.pi / 2.
 
                                                 # Build model. First, the basis sine function:
@@ -4241,7 +4254,7 @@ class model(object):
                                             if self.dictionary[instrument]['CowanAgolPCFit']:
 
                                                 # Computing (sort of phase: I am following Zhang et al. 2024)
-                                                omega_t = 2 * np.pi * (self.model[instrument]['m'][1].t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
+                                                omega_t = 2 * np.pi * (eclipse_object.t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
 
                                                 # 2nd order Phase curve model: Fp + C1*cos(wt) - C1 + D1*sin(wt) + C2*cos(2wt) - C2 + D2*sin(2wt)
                                                 pc_CA08 = self.model[instrument]['params'].fp + ( C1_CA08 * (np.cos( omega_t ) - 1.) ) + ( D1_CA08 * np.sin( omega_t ) ) + ( C2_CA08 * (np.cos( 2*omega_t ) - 1.) ) + ( D2_CA08 * np.sin( 2*omega_t ) )
@@ -4256,22 +4269,22 @@ class model(object):
                                                 # The Lambertian model is from Deline et al. (2022); see their Section 4.4.3.
 
                                                 ## First we need to find true anomaly
-                                                true_anomaly = self.model[instrument]['m'][1].get_true_anomaly()
+                                                true_anomaly = eclipse_object.get_true_anomaly()
 
                                                 # Now computing alpha
-                                                alpha_phs = np.arccos( -np.sin( np.radians(self.model[instrument]['m'][1].w) + true_anomaly ) * np.sin( np.radians( self.model[instrument]['m'][1].inc ) ) )
+                                                alpha_phs = np.arccos( -np.sin( np.radians(eclipse_object.w) + true_anomaly ) * np.sin( np.radians( eclipse_object.inc ) ) )
 
                                                 # Eccentricity factor
-                                                ecc_facs = ( 1 + self.model[instrument]['m'][1].ecc * np.cos( true_anomaly ) ) / ( 1 - self.model[instrument]['m'][1].ecc**2 )
+                                                ecc_facs = ( 1 + eclipse_object.ecc * np.cos( true_anomaly ) ) / ( 1 - eclipse_object.ecc**2 )
 
-                                                lambert_model = Ag_Lambert * ( self.model[instrument]['m'][1].rp * ecc_facs / self.model[instrument]['m'][1].a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
+                                                lambert_model = Ag_Lambert * ( eclipse_object.rp * ecc_facs / eclipse_object.a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
 
                                                 # Finally, adding Lambert model to the phase curve model
                                                 phase_curve_model = phase_curve_model + lambert_model
 
                                             if self.dictionary[instrument]['KelpHomoPCFit']:
 
-                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                    t0=self.model[instrument]['params'].t0,\
                                                                                                    per=self.model[instrument]['params'].per,\
                                                                                                    ar=self.model[instrument]['params'].a,\
@@ -4284,7 +4297,7 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpThmPCFit']:
 
-                                                kelp_thm_pc = kelp_thermal_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_thm_pc = kelp_thermal_pc_model(times=eclipse_object.t,\
                                                                                     t0=self.model[instrument]['params'].t0,\
                                                                                     per=self.model[instrument]['params'].per,\
                                                                                     ar=self.model[instrument]['params'].a,\
@@ -4301,7 +4314,7 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpInhomoPCFit']:
 
-                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                       t0=self.model[instrument]['params'].t0,\
                                                                                                       per=self.model[instrument]['params'].per,\
                                                                                                       ar=self.model[instrument]['params'].a,\
@@ -4326,7 +4339,7 @@ class model(object):
 
                                 else:
 
-                                    if not self.dictionary[instrument]['TranEclFit']:
+                                    if not combined:
 
                                         self.model[instrument]['p'+str(i)] = batman_light_curve(self.model[instrument]['m'], self.model[instrument]['params'])
                                         self.model[instrument]['M'] += self.model[instrument]['p'+str(i)] - 1.
@@ -4336,11 +4349,16 @@ class model(object):
                                         # In combined transit + eclipse models, assume by default any phase-curve variations are being modelled externally 
                                         # by default (by, e.g., systematics models, phase-curve variations added later, etc.). To this end, note batman has out-of-eclipse 
                                         # model variations 1 + fp --- with in-eclipse always being 1. Subtract fp then::
-                                        transit_model = batman_light_curve(self.model[instrument]['m'][0], self.model[instrument]['params'])
-                                        eclipse_model = batman_light_curve(self.model[instrument]['m'][1], self.model[instrument]['params']) 
+                                        # (Without a transit, the eclipse and its phase curve alone.)
+                                        if self.dictionary[instrument]['TranEclFit']:
+                                            transit_model = batman_light_curve(self.model[instrument]['m'][0], self.model[instrument]['params'])
+                                            eclipse_model = batman_light_curve(self.model[instrument]['m'][1], self.model[instrument]['params'])
+                                        else:
+                                            transit_model = 1.
+                                            eclipse_model = batman_light_curve(self.model[instrument]['m'], self.model[instrument]['params'])
 
                                         # Now, figure out if a phase-curve model is being fit or not:
-                                        if (not self.dictionary[instrument]['PhaseCurveFit']) and (not self.dictionary[instrument]['CowanAgolPCFit']) and (not self.dictionary[instrument]['LambertPCFit']) and (not self.dictionary[instrument]['KelpHomoPCFit']) and (not self.dictionary[instrument]['KelpThmPCFit']) and (not self.dictionary[instrument]['KelpInhomoPCFit']):
+                                        if not phase_curve:
 
                                             eclipse_model = eclipse_model - self.model[instrument]['params'].fp
                                             self.model[instrument]['p'+str(i)] = transit_model * eclipse_model
@@ -4350,11 +4368,11 @@ class model(object):
                                             # We are creating one more variable, called phase_curve_model, and defining it outside of this if/else loop
                                             # This is because if there are more than one phase curve models (e.g., reflected + thermal), we can add them
                                             
-                                            phase_curve_model = np.zeros( len( self.model[instrument]['m'][1].t ) )
+                                            phase_curve_model = np.zeros( len( eclipse_object.t ) )
 
                                             if self.dictionary[instrument]['PhaseCurveFit']:
 
-                                                orbital_phase = ( ( ( self.model[instrument]['m'][1].t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
+                                                orbital_phase = ( ( ( eclipse_object.t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
                                                 center_phase = - np.pi / 2.
 
                                                 # Build model. First, the basis sine function:
@@ -4373,7 +4391,7 @@ class model(object):
                                             if self.dictionary[instrument]['CowanAgolPCFit']:
 
                                                 # Computing (sort of phase: I am following Zhang et al. 2024)
-                                                omega_t = 2 * np.pi * (self.model[instrument]['m'][1].t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
+                                                omega_t = 2 * np.pi * (eclipse_object.t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
 
                                                 # 2nd order Phase curve model: Fp + C1*cos(wt) - C1 + D1*sin(wt) + C2*cos(2wt) - C2 + D2*sin(2wt)
                                                 pc_CA08 = self.model[instrument]['params'].fp + ( C1_CA08 * (np.cos( omega_t ) - 1.) ) + ( D1_CA08 * np.sin( omega_t ) ) + ( C2_CA08 * (np.cos( 2*omega_t ) - 1.) ) + ( D2_CA08 * np.sin( 2*omega_t ) )
@@ -4389,22 +4407,22 @@ class model(object):
                                                 # The Lambertian model is from Deline et al. (2022); see their Section 4.4.3.
 
                                                 ## First we need to find true anomaly
-                                                true_anomaly = self.model[instrument]['m'][1].get_true_anomaly()
+                                                true_anomaly = eclipse_object.get_true_anomaly()
 
                                                 # Now computing alpha
-                                                alpha_phs = np.arccos( -np.sin( np.radians(self.model[instrument]['m'][1].w) + true_anomaly ) * np.sin( np.radians( self.model[instrument]['m'][1].inc ) ) )
+                                                alpha_phs = np.arccos( -np.sin( np.radians(eclipse_object.w) + true_anomaly ) * np.sin( np.radians( eclipse_object.inc ) ) )
 
                                                 # Eccentricity factor
-                                                ecc_facs = ( 1 + self.model[instrument]['m'][1].ecc * np.cos( true_anomaly ) ) / ( 1 - self.model[instrument]['m'][1].ecc**2 )
+                                                ecc_facs = ( 1 + eclipse_object.ecc * np.cos( true_anomaly ) ) / ( 1 - eclipse_object.ecc**2 )
 
-                                                lambert_model = Ag_Lambert * ( self.model[instrument]['m'][1].rp * ecc_facs / self.model[instrument]['m'][1].a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
+                                                lambert_model = Ag_Lambert * ( eclipse_object.rp * ecc_facs / eclipse_object.a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
 
                                                 # Finally, adding Lambert model to the phase curve model
                                                 phase_curve_model = phase_curve_model + lambert_model
 
                                             if self.dictionary[instrument]['KelpHomoPCFit']:
 
-                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                    t0=self.model[instrument]['params'].t0,\
                                                                                                    per=self.model[instrument]['params'].per,\
                                                                                                    ar=self.model[instrument]['params'].a,\
@@ -4417,7 +4435,7 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpThmPCFit']:
 
-                                                kelp_thm_pc = kelp_thermal_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_thm_pc = kelp_thermal_pc_model(times=eclipse_object.t,\
                                                                                     t0=self.model[instrument]['params'].t0,\
                                                                                     per=self.model[instrument]['params'].per,\
                                                                                     ar=self.model[instrument]['params'].a,\
@@ -4434,7 +4452,7 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpInhomoPCFit']:
 
-                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                       t0=self.model[instrument]['params'].t0,\
                                                                                                       per=self.model[instrument]['params'].per,\
                                                                                                       ar=self.model[instrument]['params'].a,\
@@ -4491,7 +4509,7 @@ class model(object):
                                 # If log_like_calc is True (by default during juliet.fit), don't bother saving the lightcurve of planet p_i:
                                 if self.log_like_calc:
                                   
-                                    if not self.dictionary[instrument]['TranEclFit']:
+                                    if not combined:
 
                                         self.model[instrument]['M'] += batman_light_curve(m, self.model[instrument]['params']) - 1. 
 
@@ -4500,11 +4518,16 @@ class model(object):
                                         # In combined transit + eclipse models, assume by default any phase-curve variations are being modelled externally 
                                         # by default (by, e.g., systematics models, phase-curve variations added later, etc.). To this end, note batman has out-of-eclipse 
                                         # model variations 1 + fp --- with in-eclipse always being 1. Subtract fp then::
-                                        transit_model = batman_light_curve(m[0], self.model[instrument]['params'])
-                                        eclipse_model = batman_light_curve(m[1], self.model[instrument]['params'])
+                                        # (Without a transit, the eclipse and its phase curve alone.)
+                                        if self.dictionary[instrument]['TranEclFit']:
+                                            transit_model = batman_light_curve(m[0], self.model[instrument]['params'])
+                                            eclipse_model = batman_light_curve(m[1], self.model[instrument]['params'])
+                                        else:
+                                            transit_model = 1.
+                                            eclipse_model = batman_light_curve(m, self.model[instrument]['params'])
 
                                         # Now, figure out if a phase-curve model is being fit or not:
-                                        if (not self.dictionary[instrument]['PhaseCurveFit']) and (not self.dictionary[instrument]['CowanAgolPCFit']) and (not self.dictionary[instrument]['LambertPCFit']) and (not self.dictionary[instrument]['KelpHomoPCFit']) and (not self.dictionary[instrument]['KelpThmPCFit']) and (not self.dictionary[instrument]['KelpInhomoPCFit']):
+                                        if not phase_curve:
 
                                             eclipse_model = eclipse_model - self.model[instrument]['params'].fp
                                             self.model[instrument]['M'] += transit_model * eclipse_model - 1.
@@ -4514,11 +4537,11 @@ class model(object):
                                             # We are creating one more variable, called phase_curve_model, and defining it outside of this if/else loop
                                             # This is because if there are more than one phase curve models (e.g., reflected + thermal), we can add them
 
-                                            phase_curve_model = np.zeros( len( self.model[instrument]['m'][1].t ) )
+                                            phase_curve_model = np.zeros( len( eclipse_object.t ) )
 
                                             if self.dictionary[instrument]['PhaseCurveFit']:
 
-                                                orbital_phase = ( ( ( self.model[instrument]['m'][1].t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
+                                                orbital_phase = ( ( ( eclipse_object.t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
                                                 center_phase = - np.pi / 2.
 
                                                 # Build model. First, the basis sine function:
@@ -4537,7 +4560,7 @@ class model(object):
                                             if self.dictionary[instrument]['CowanAgolPCFit']:
 
                                                 # Computing (sort of phase: I am following Zhang et al. 2024)
-                                                omega_t = 2 * np.pi * (self.model[instrument]['m'][1].t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
+                                                omega_t = 2 * np.pi * (eclipse_object.t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
 
                                                 # 2nd order Phase curve model: Fp + C1*cos(wt) - C1 + D1*sin(wt) + C2*cos(2wt) - C2 + D2*sin(2wt)
                                                 pc_CA08 = self.model[instrument]['params'].fp + ( C1_CA08 * (np.cos( omega_t ) - 1.) ) + ( D1_CA08 * np.sin( omega_t ) ) + ( C2_CA08 * (np.cos( 2*omega_t ) - 1.) ) + ( D2_CA08 * np.sin( 2*omega_t ) )
@@ -4553,22 +4576,22 @@ class model(object):
                                                 # The Lambertian model is from Deline et al. (2022); see their Section 4.4.3.
 
                                                 ## First we need to find true anomaly
-                                                true_anomaly = self.model[instrument]['m'][1].get_true_anomaly()
+                                                true_anomaly = eclipse_object.get_true_anomaly()
 
                                                 # Now computing alpha
-                                                alpha_phs = np.arccos( -np.sin( np.radians(self.model[instrument]['m'][1].w) + true_anomaly ) * np.sin( np.radians( self.model[instrument]['m'][1].inc ) ) )
+                                                alpha_phs = np.arccos( -np.sin( np.radians(eclipse_object.w) + true_anomaly ) * np.sin( np.radians( eclipse_object.inc ) ) )
 
                                                 # Eccentricity factor
-                                                ecc_facs = ( 1 + self.model[instrument]['m'][1].ecc * np.cos( true_anomaly ) ) / ( 1 - self.model[instrument]['m'][1].ecc**2 )
+                                                ecc_facs = ( 1 + eclipse_object.ecc * np.cos( true_anomaly ) ) / ( 1 - eclipse_object.ecc**2 )
 
-                                                lambert_model = Ag_Lambert * ( self.model[instrument]['m'][1].rp * ecc_facs / self.model[instrument]['m'][1].a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
+                                                lambert_model = Ag_Lambert * ( eclipse_object.rp * ecc_facs / eclipse_object.a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
 
                                                 # Finally, adding Lambert model to the phase curve model
                                                 phase_curve_model = phase_curve_model + lambert_model
 
                                             if self.dictionary[instrument]['KelpHomoPCFit']:
 
-                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                    t0=self.model[instrument]['params'].t0,\
                                                                                                    per=self.model[instrument]['params'].per,\
                                                                                                    ar=self.model[instrument]['params'].a,\
@@ -4581,7 +4604,7 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpThmPCFit']:
 
-                                                kelp_thm_pc = kelp_thermal_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_thm_pc = kelp_thermal_pc_model(times=eclipse_object.t,\
                                                                                     t0=self.model[instrument]['params'].t0,\
                                                                                     per=self.model[instrument]['params'].per,\
                                                                                     ar=self.model[instrument]['params'].a,\
@@ -4598,7 +4621,7 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpInhomoPCFit']:
 
-                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                       t0=self.model[instrument]['params'].t0,\
                                                                                                       per=self.model[instrument]['params'].per,\
                                                                                                       ar=self.model[instrument]['params'].a,\
@@ -4616,7 +4639,7 @@ class model(object):
  
                                 else:
                                   
-                                    if not self.dictionary[instrument]['TranEclFit']:
+                                    if not combined:
 
                                         self.model[instrument]['p'+str(i)] = batman_light_curve(m, self.model[instrument]['params'])
                                         self.model[instrument]['M'] += self.model[instrument]['p'+str(i)] - 1. 
@@ -4626,11 +4649,16 @@ class model(object):
                                         # In combined transit + eclipse models, assume by default any phase-curve variations are being modelled externally 
                                         # by default (by, e.g., systematics models, phase-curve variations added later, etc.). To this end, note batman has out-of-eclipse 
                                         # model variations 1 + fp --- with in-eclipse always being 1. Subtract fp then:
-                                        transit_model = batman_light_curve(m[0], self.model[instrument]['params'])
-                                        eclipse_model = batman_light_curve(m[1], self.model[instrument]['params'])
+                                        # (Without a transit, the eclipse and its phase curve alone.)
+                                        if self.dictionary[instrument]['TranEclFit']:
+                                            transit_model = batman_light_curve(m[0], self.model[instrument]['params'])
+                                            eclipse_model = batman_light_curve(m[1], self.model[instrument]['params'])
+                                        else:
+                                            transit_model = 1.
+                                            eclipse_model = batman_light_curve(m, self.model[instrument]['params'])
 
                                         # Now, figure out if a phase-curve model is being fit or not:
-                                        if (not self.dictionary[instrument]['PhaseCurveFit']) and (not self.dictionary[instrument]['CowanAgolPCFit']) and (not self.dictionary[instrument]['LambertPCFit']) and (not self.dictionary[instrument]['KelpHomoPCFit']) and (not self.dictionary[instrument]['KelpThmPCFit']) and (not self.dictionary[instrument]['KelpInhomoPCFit']):
+                                        if not phase_curve:
 
                                             eclipse_model = eclipse_model - self.model[instrument]['params'].fp
                                             self.model[instrument]['p'+str(i)] = transit_model * eclipse_model
@@ -4640,11 +4668,11 @@ class model(object):
                                             # We are creating one more variable, called phase_curve_model, and defining it outside of this if/else loop
                                             # This is because if there are more than one phase curve models (e.g., reflected + thermal), we can add them
 
-                                            phase_curve_model = np.zeros( len( self.model[instrument]['m'][1].t ) )
+                                            phase_curve_model = np.zeros( len( eclipse_object.t ) )
 
                                             if self.dictionary[instrument]['PhaseCurveFit']:
 
-                                                orbital_phase = ( ( ( self.model[instrument]['m'][1].t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
+                                                orbital_phase = ( ( ( eclipse_object.t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
                                                 center_phase = - np.pi / 2.
 
                                                 # Build model. First, the basis sine function:
@@ -4663,7 +4691,7 @@ class model(object):
                                             if self.dictionary[instrument]['CowanAgolPCFit']:
 
                                                 # Computing (sort of phase: I am following Zhang et al. 2024)
-                                                omega_t = 2 * np.pi * (self.model[instrument]['m'][1].t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
+                                                omega_t = 2 * np.pi * (eclipse_object.t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
 
                                                 # 2nd order Phase curve model: Fp + C1*cos(wt) - C1 + D1*sin(wt) + C2*cos(2wt) - C2 + D2*sin(2wt)
                                                 pc_CA08 = self.model[instrument]['params'].fp + ( C1_CA08 * (np.cos( omega_t ) - 1.) ) + ( D1_CA08 * np.sin( omega_t ) ) + ( C2_CA08 * (np.cos( 2*omega_t ) - 1.) ) + ( D2_CA08 * np.sin( 2*omega_t ) )
@@ -4679,22 +4707,22 @@ class model(object):
                                                 # The Lambertian model is from Deline et al. (2022); see their Section 4.4.3.
 
                                                 ## First we need to find true anomaly
-                                                true_anomaly = self.model[instrument]['m'][1].get_true_anomaly()
+                                                true_anomaly = eclipse_object.get_true_anomaly()
 
                                                 # Now computing alpha
-                                                alpha_phs = np.arccos( -np.sin( np.radians(self.model[instrument]['m'][1].w) + true_anomaly ) * np.sin( np.radians( self.model[instrument]['m'][1].inc ) ) )
+                                                alpha_phs = np.arccos( -np.sin( np.radians(eclipse_object.w) + true_anomaly ) * np.sin( np.radians( eclipse_object.inc ) ) )
 
                                                 # Eccentricity factor
-                                                ecc_facs = ( 1 + self.model[instrument]['m'][1].ecc * np.cos( true_anomaly ) ) / ( 1 - self.model[instrument]['m'][1].ecc**2 )
+                                                ecc_facs = ( 1 + eclipse_object.ecc * np.cos( true_anomaly ) ) / ( 1 - eclipse_object.ecc**2 )
 
-                                                lambert_model = Ag_Lambert * ( self.model[instrument]['m'][1].rp * ecc_facs / self.model[instrument]['m'][1].a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
+                                                lambert_model = Ag_Lambert * ( eclipse_object.rp * ecc_facs / eclipse_object.a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
 
                                                 # Finally, adding Lambert model to the phase curve model
                                                 phase_curve_model = phase_curve_model + lambert_model
 
                                             if self.dictionary[instrument]['KelpHomoPCFit']:
 
-                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                    t0=self.model[instrument]['params'].t0,\
                                                                                                    per=self.model[instrument]['params'].per,\
                                                                                                    ar=self.model[instrument]['params'].a,\
@@ -4707,7 +4735,7 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpThmPCFit']:
 
-                                                kelp_thm_pc = kelp_thermal_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_thm_pc = kelp_thermal_pc_model(times=eclipse_object.t,\
                                                                                     t0=self.model[instrument]['params'].t0,\
                                                                                     per=self.model[instrument]['params'].per,\
                                                                                     ar=self.model[instrument]['params'].a,\
@@ -4724,7 +4752,7 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpInhomoPCFit']:
 
-                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                       t0=self.model[instrument]['params'].t0,\
                                                                                                       per=self.model[instrument]['params'].per,\
                                                                                                       ar=self.model[instrument]['params'].a,\
