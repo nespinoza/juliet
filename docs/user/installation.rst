@@ -79,7 +79,7 @@ to use ``pymultinest``. To not move that file around in your system, you can inc
 
 **Dependencies**
 
-The above installation instructuins for ``juliet`` assume you have a Python installation. ``juliet``, in turn, 
+The above installation instructions for ``juliet`` assume you have a Python installation, version 3.10 or later. ``juliet``, in turn, 
 depends on the following libraries/packages, all of which will be installed automatically if you follow the instructions 
 above:
 
@@ -91,8 +91,11 @@ above:
 6. `celerite <https://celerite.readthedocs.io/en/stable/>`_,
 7. `dynesty <https://dynesty.readthedocs.io>`_,
 8. `h5py <https://docs.h5py.org/en/stable/>`_,
-9. `pymultinest <https://github.com/JohannesBuchner/PyMultiNest>`_ (optional),
-10. `matplotlib <https://matplotlib.org/>`_ (optional), and
-11. `seaborn <https://seaborn.pydata.org/>`_ (optional).
+9. `astropy <https://www.astropy.org/>`_,
+10. `emcee <https://emcee.readthedocs.io>`_,
+11. `ultranest <https://johannesbuchner.github.io/UltraNest/>`_,
+12. `setuptools <https://setuptools.pypa.io>`_ (``batman`` needs it to be imported with Python 3.12 or later),
+13. `pymultinest <https://github.com/JohannesBuchner/PyMultiNest>`_ (optional), and
+14. `matplotlib <https://matplotlib.org/>`_ (optional).
 
-The last are only needed for certain plotting functions within ``juliet``. The ``pymultinest`` installation is optional, but highly recommended. 
+``matplotlib`` is only needed to make plots. The ``pymultinest`` installation is optional, but highly recommended. 

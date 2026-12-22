@@ -208,4 +208,7 @@ Which will give us a nice plot of the data and the ``juliet`` fit:
 .. figure:: juliet_transit_fit.png
    :alt: Juliet fit of TOI-141b.
 
-.. WARNING:: When using MultiNest, make sure that the ``out_folder`` full path is less than 69 characters long. This is because MultiNest internally has a character limit for the full output path of 100 characters (`see this fun discussion <https://github.com/JohannesBuchner/PyMultiNest/issues/107>`_). Because the largest MultiNest output ``juliet`` produces (produced by MultiNest itself) is called ``jomnest_post_equal_weights.dat``, which has 30 characters, this leaves the possible total character length of the folder to be 69 characters not counting the backlash at the end. Bottom line: when using MultiNest, stick to small ``out_folder`` lengths.
+.. WARNING:: When using MultiNest, keep ``out_folder`` short: up to 69 characters, not counting a slash at the end. MultiNest versions up to 3.10 allow 100 characters for the whole path of their files (`see this fun discussion <https://github.com/JohannesBuchner/PyMultiNest/issues/107>`_), and ``juliet`` and MultiNest add up to 31 to the folder (``/jomnest_post_equal_weights.dat``). With a longer path these versions fail, sometimes stopping Python itself; later versions accept longer paths. What counts is the path as you give it, so a path relative to the current directory can be much shorter than the full one.
+
+.. versionchanged:: 2.2.11
+   In ``juliet`` < 2.2.11, a path that was too long failed with an error about a missing file, or with no Python error at all. From 2.2.11, ``juliet`` warns before running MultiNest, and the error, if there is one, gives the reason.

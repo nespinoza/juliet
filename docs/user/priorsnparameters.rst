@@ -118,7 +118,12 @@ string defines the names and laws to be used for each instrument separated by co
 common within instruments, too. To force this, simply give all the instruments that should be common to different instruments 
 separated by underscores when passing the `priors` (see below) to ``juliet``, e.g., ``q1_TESS_K2``.
 
-.. WARNING:: Because in `juliet` the internal parameters include underscores (`_`), the instrument names **should not** contain underscores. In this way, for example, instead of naming your instrument `My_Instrument` (as in, e.g., `mdilution_My_instrument`), prefer `My-Instrument` or `MyInstrument` instead.
+.. WARNING:: Because in ``juliet`` the names of the parameters use underscores (``_``) to separate instruments, the instrument names **should not** contain underscores: ``juliet`` would not recognize their parameters and, for example, would leave the transit out of the model. Instead of ``My_Instrument`` (as in, e.g., ``mdilution_My_Instrument``), use ``My-Instrument`` or ``MyInstrument``.
+
+.. NOTE:: Sharing a parameter among instruments, as in ``q1_TESS_K2``, is not possible for the ``mu`` and ``sigma_w`` of radial-velocity instruments: give each its own (e.g., ``mu_HARPS`` and ``mu_FEROS``).
+
+.. versionchanged:: 2.2.11
+   In ``juliet`` < 2.2.11, an underscore in the name of an instrument gave no warning, a hyphen (``-``) raised an error if ``ld_laws`` named the instrument, and shared radial-velocity parameters raised a ``KeyError`` when fitting. From 2.2.11, ``juliet.load`` warns about underscores in photometric instruments (and in radial-velocity ones with a GP or a linear model), hyphens work, and the error for shared radial-velocity parameters says what to do.
 
 Exoplanets with juliet, pt. III: linear models & gaussian processes
 --------------------------------

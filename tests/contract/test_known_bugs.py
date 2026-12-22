@@ -46,16 +46,13 @@ def test_ttv_shift_of_a_planet_leaves_other_planets_alone():
     np.testing.assert_array_equal(moved, ttv_model(**base).model['A']['p1'])
 
 
-@xfail(AssertionError, 'non_linear_functions is ignored for RVs, with no warning.')
-def test_rv_non_linear_function_changes_the_model():
-    params = rv_parameters()
+@pytest.mark.parametrize('name,message', [('A', 'photometry only'), ('typo', 'no photometric instrument')])
+def test_ignored_non_linear_functions_give_a_warning(name, message):
+    # Since 2.2.11. RVs don't support them, and a wrong name had no effect either.
     data = rv_data()
-    _, without = build(params, 'rv', **data)
     function = {'function': lambda X, p: 1000. * np.ones(len(X)), 'regressor': data['t_rv']['A']}
-    _, using = build(params, 'rv', non_linear_functions={'A': function}, **data)
-    without.generate(params)
-    using.generate(params)
-    assert using.get_log_likelihood(params) != without.get_log_likelihood(params)
+    with pytest.warns(UserWarning, match=message):
+        build(rv_parameters(), 'rv', non_linear_functions={name: function}, **data)
 
 
 PHASE_CURVES = {'sine': dict(phaseoffset_p1=60.),
@@ -309,13 +306,12 @@ def test_shared_jitter_with_gp(mode):
 @pytest.mark.parametrize('remove,add', [(('mu_A', 'mu_B'), {'mu_A_B': 2.}),
                                         (('sigma_w_A', 'sigma_w_B'), {'sigma_w_A_B': 1.})],
                          ids=['mu', 'sigma_w'])
-@xfail(KeyError, 'RVs don\'t support shared instrument parameters, unlike photometry: fit.py:2614, 2617.')
-def test_rv_shared_instrument_parameters(remove, add):
+def test_rv_shared_instrument_parameters_give_a_clear_error(remove, add):
+    # RVs don't support them, unlike photometry. Before 2.2.11, the error was "KeyError: mu_A" when fitting.
     params = {k: v for k, v in rv_parameters(('A', 'B')).items() if k not in remove}
     params.update(add)
-    _, model = build(params, 'rv', **rv_data(('A', 'B')))
-    model.generate(params)
-    assert np.isfinite(model.get_log_likelihood(params))
+    with pytest.raises(ValueError, match='only photometry supports'):
+        build(params, 'rv', **rv_data(('A', 'B')))
 
 
 def global_gp_likelihood(regressor, data):
@@ -350,7 +346,7 @@ def unknown_gp_input():
     return params, data
 
 
-@xfail(AssertionError, 'Unknown GP parameter names give "KeyError: None" instead of naming the problem: fit.py:5625.')
+# Fixed in 2.2.11: the error was "KeyError: None".
 def test_unknown_gp_parameter_has_a_useful_message():
     params, data = unknown_gp_input()
     with pytest.raises(Exception, match='nonsense'):
@@ -374,7 +370,7 @@ def test_instrument_named_like_a_gp_parameter():
     assert qp_likelihood(('A', 'B')) == qp_likelihood(('A', 'Z'))
 
 
-@xfail(ImportError, 'plots.py imports mpl_toolkits.axes_grid, which matplotlib has removed, and seaborn: plots.py:2.')
+# Fixed in 2.2.11: it imported mpl_toolkits.axes_grid, which matplotlib has removed.
 def test_plots_module_imports():
     import juliet.plots  # noqa: F401
 
