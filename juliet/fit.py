@@ -280,14 +280,15 @@ class load(object):
         If a ``string``, this has to contain the filename to a proper juliet prior file; the prior ``dict`` will
         then be generated from there. A proper prior file has in the first column the name of the parameter,
         in the second the name of the distribution, and in the third the hyperparameters of that distribution for
-        the parameter.
+        the parameter. If using MCMC, a fourth column has the starting value of the parameter (see ``starting_point``).
 
         Note that this along with either lightcurve or RV data or a ``input_folder`` has to be given in order to properly
         load a juliet data object.
 
     :param starting_point: (mandatory if using MCMC, useless if using nested samplers, dict)
-        Dictionary indicating the starting value of each of the parameters for the MCMC run (i.e., currently only of use for ``emcee``). Keys should be consistent with the ``prior`` namings above;
+        Dictionary indicating the starting value of each of the parameters for the MCMC run (i.e., currently only of use for ``emcee`` and ``zeus``). Keys should be consistent with the ``prior`` namings above;
         each key should have an associated float with the starting value. This is of no use if using nested samplers (which sample directly from the prior).
+        If ``priors`` is a prior file, this input is ignored: give the starting values in a fourth column of that file instead.
 
     :param input_folder: (optional, string)
         Python ``string`` containing the path to a folder containing all the input data --- this will thus be load into a
@@ -331,7 +332,7 @@ class load(object):
                                     >>> GP_regressors_lc = {}
                                     >>> GP_regressors_lc['TESS'] = np.linspace(-1,1,100)
 
-        If a global model wants to be used, then the instrument should be ``rv``, and each of the ``m`` rows should correspond to the ``m`` times.
+        If a global model wants to be used, then the instrument should be ``lc``, and each of the ``m`` rows should correspond to the ``m`` times.
 
     :param linear_regressors_lc: (optional, dictionary)
         Similarly as for ``GP_regressors_lc``, this is a dictionary whose keys are names of instruments where a linear regression is to be fit.
@@ -339,7 +340,7 @@ class load(object):
         photometric measurements. Again, note the order of each regressor of each instrument has to match the corresponding order in the ``t_lc`` array.
 
     :param GP_regressors_rv: (optional, dictionary)
-        Same as ``GP_regressors_lc`` but for the radial-velocity data. If a global model wants to be used, then the instrument should be ``lc``, and each of the ``m`` rows should correspond to the ``m`` times.
+        Same as ``GP_regressors_lc`` but for the radial-velocity data. If a global model wants to be used, then the instrument should be ``rv``, and each of the ``m`` rows should correspond to the ``m`` times.
 
     :param linear_regressors_rv: (optional, dictionary)
         Same as ``linear_regressors_lc``, but for the radial-velocities.
@@ -391,10 +392,10 @@ class load(object):
     :param LMlceparamfile: (optional, string)
         If a path to a file is given, the columns of that file will be used as linear regressors for the lightcurve fit. The file format is a pure ascii file
         where regressors are given in different columns, and the last column holds the instrument name. The order of this file has to be consistent with
-        ``t_lc`` and/or the ``lcfilename`` file. If a global model wants to be used, set the instrument names of all regressors to ``lc``.
+        ``t_lc`` and/or the ``lcfilename`` file. Linear models are always defined for each instrument, also if a global model is used.
 
     :param LMrveparamfile: (optional, string)
-        Same as ``LMlceparamfile`` but for the radial-velocities. If a global model wants to be used, set the instrument names of all regressors to ``rv``.
+        Same as ``LMlceparamfile`` but for the radial-velocities.
 
     :param lctimedef: (optional, string)
         Time definitions for each of the lightcurve instruments. Default is to assume all instruments (in lcs and rvs) have the same time definitions. If more than one instrument is given, this string
@@ -437,7 +438,10 @@ class load(object):
         Define pickle encoding in case fit was done with Python 2.7 and results are read with Python 3.
 
     :param non_linear_functions: (optional, dict)
-        Dictionary containing any non-linear functions (`non_linear_functions['function']`) and regressors (`non_linear_functions['regressor']`) that want to be fit.
+        Dictionary whose keys are names of instruments, containing any non-linear functions (``non_linear_functions['TESS']['function']``) and
+        regressors (``non_linear_functions['TESS']['regressor']``) that want to be fit. The function receives the regressor and a dictionary with
+        the current value of every parameter in the priors. Its output is added to the model, or multiplies it
+        if ``non_linear_functions['TESS']['multiplicative']`` is ``True``. Added in 2.2.8.
 
         .. versionchanged:: 2.2.11
             They act on photometry only: from 2.2.11, ``juliet`` warns if they are given for a radial-velocity instrument.
@@ -1775,7 +1779,7 @@ class fit(object):
     :param sampler: (optional, string)
         String defining the sampler to be used on the fit. Current possible options include ``multinest`` to use `PyMultiNest <https://github.com/JohannesBuchner/PyMultiNest>`_ (via importance nested sampling),
         ``dynesty`` to use `Dynesty <https://github.com/joshspeagle/dynesty>`_'s importance nested sampling, ``dynamic_dynesty`` to use Dynesty's dynamic nested sampling algorithm, ``ultranest`` to use
-        `Ultranest <https://github.com/JohannesBuchner/UltraNest/>`_, ``slicesampler_ultranest`` to use Ultranest's slice sampler and ``emcee`` to use `emcee <https://github.com/dfm/emcee>`_. Default is
+        `Ultranest <https://github.com/JohannesBuchner/UltraNest/>`_, ``slicesampler_ultranest`` to use Ultranest's slice sampler, ``emcee`` to use `emcee <https://github.com/dfm/emcee>`_ and ``zeus`` to use `zeus <https://github.com/minaskar/zeus>`_. Default is
         ``multinest`` if PyMultiNest is installed; ``dynesty`` if not.
 
     :param n_live_points: (optional, int)
@@ -1825,6 +1829,33 @@ class fit(object):
 
     :param kelp_refl_interpolation_knots: (optional, int)
         Number of knots in case interpolation is to be performed along phases for kelp reflection phase curves. Default is None.
+
+    :param kelp_thm_interpolation_knots: (optional, int)
+        Same as ``kelp_refl_interpolation_knots``, but for the kelp thermal phase curves. Default is None.
+
+    :param stellar_teff: (optional, float)
+        Effective temperature of the star (in K). Needed for the kelp thermal phase curves.
+
+    :param kelp_filt_wav: (optional, dict)
+        Dictionary whose keys are instrument names, with an array of wavelengths (in meters) at which the transmittance of the bandpass of each
+        instrument is given. Needed for the kelp thermal phase curves.
+
+    :param kelp_filt_trans: (optional, dict)
+        Same as ``kelp_filt_wav``, but with the transmittances at those wavelengths.
+
+    :param kelp_ntheta: (optional, int)
+        Number of grid points in latitude for the kelp thermal phase curves. Default is 5.
+
+    :param kelp_nphi: (optional, int)
+        Number of grid points in longitude for the kelp thermal phase curves. Default is 75.
+
+    :param dynesty_save_states: (optional, boolean)
+        If ``True``, the state of the ``dynesty`` sampler is saved to ``out_folder`` during the fit, every ``checkpoint_every`` seconds (an extra
+        keyword that is passed to ``dynesty``, 60 by default). Default is ``False``. Added in 2.2.9.
+
+    :param dynesty_resume: (optional, boolean)
+        If ``True``, start from the state saved in ``out_folder`` by a fit with ``dynesty_save_states = True``. Give also ``resume = True`` (passed to
+        ``dynesty``): without it, ``dynamic_dynesty`` starts again from the beginning. Default is ``False``. Added in 2.2.9.
 
     In addition, any number of extra optional keywords can be given to the call, which will be directly ingested into the sampler of choice. For a full list of optional keywords for...
 

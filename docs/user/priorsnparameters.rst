@@ -32,7 +32,7 @@ course be modified --- we refer the users to the API on this documentation for d
 Exoplanets with juliet, pt. I: planetary parameters
 --------------------------------
 
-To date, ``juliet`` is able to model transit and radial-velocities (RVs), each of which have their own set of 
+To date, ``juliet`` is able to model transits, eclipses, phase curves and radial-velocities (RVs), each of which have their own set of
 parameters. We have divided the types of parameters into what we call the **planetary parameters** and 
 the **instrument parameters**. Within ``juliet``, the former set of parameters are always of the form 
 ``parameter_pN``, where ``N`` is a number identifier for a given planet (yes, ``juliet`` handles 
@@ -77,13 +77,165 @@ parameters:
 
 - **The second parametrization** allowed by ``juliet`` is to define a prior for the stellar density, ``rho`` (in kg/m^3) instead of the scaled semi-major axis of the planets, ``a``. This is useful because setting this for a system, using Kepler's third law one can recover ``a`` for each planet using only the period, ``P``, which is a mandatory parameter for any ``juliet`` run. In this way, instead of fitting for ``a`` for different planetary systems, a single value of ``rho`` can be defined for the system.
 
-- **The third parametrization** has to do with the eccentricity and the argument of periastron. ``juliet`` allows either to (1) fit for them directly (via the ``ecc`` and ``omega`` parameters), (2) to fit for the parameters ``esinomega`` = ``ecc*sin(omega*pi/180)`` and ``ecosomega`` = ``ecc*cos(omega*pi/180)`` or (3) to fit for the parameters ``sesinomega`` = ``sqrt(ecc)*sin(omega*pi/180)`` and ``secosomega`` = ``sqrt(ecc)*cos(omega*pi/180)``. The latter two are typically defined between -1 and 1, and within ``juliet`` it is always ensured that the eccentricity is smaller than 1.
+- **The third parametrization** has to do with the eccentricity and the argument of periastron. ``juliet`` allows either to (1) fit for them directly (via the ``ecc`` and ``omega`` parameters), (2) to fit for the parameters ``esinomega`` = ``ecc*sin(omega*pi/180)`` and ``ecosomega`` = ``ecc*cos(omega*pi/180)`` or (3) to fit for the parameters ``sesinomega`` = ``sqrt(ecc)*sin(omega*pi/180)`` and ``secosomega`` = ``sqrt(ecc)*cos(omega*pi/180)``. The latter two are typically defined between -1 and 1, and within ``juliet`` it is always ensured that the eccentricity is smaller than 1. To set a lower limit than that on the largest eccentricity allowed, simply do ``dataset.fit(..., ecclim = yourlimit)``.
 
 Finally, for RVs there are three additional "planetary parameters" that can be passed, which are helpful to model long-period planets for 
 which no full cycles have been observed in the data yet. These are the ``rv_intercept``, ``rv_slope`` and ``rv_quad``. These fit a long-term 
 trend to the RVs which is added to the Keplerian model and is of the form ``rv_intercept + (t-ta)*rv_slope + (t-ta)**2*rv_quad``. ``ta`` is 
 an arbitrary time, which within ``juliet`` is defined to be ``2458460`` --- this arbitrary time can of course be changed by the user. To 
 do it, when fitting a ``dataset`` simply do ``dataset.fit(..., ta = yourdate)``.
+
+Radius ratios for each instrument
+++++++++++++++++++++++++++++++++++
+
+The planet-to-star radius ratio can be different for different instruments (since ``juliet`` 2.2.3). To do this, simply add the name of the instrument
+to the parameter, e.g., ``p_p1_TESS`` and ``p_p1_K2`` instead of ``p_p1``. As with the instrumental parameters below, instruments separated by underscores
+share the parameter (e.g., ``p_p1_TESS_K2``).
+
+Asymmetric transits
+++++++++++++++++++++++++++++++++++
+
+``juliet`` can also fit for transits in which the two halves of the planet have different radii (since version 2.0.9), using
+`catwoman <https://catwoman.readthedocs.io>`_ (`Jones & Espinoza 2020 <https://arxiv.org/abs/2106.15643>`_,
+`Espinoza & Jones 2021 <https://arxiv.org/abs/2106.15687>`_), which has to be installed separately (use version 1.1.0 or later --- ``juliet`` warns
+about earlier ones, which have a bug that can bias your results). To use it, define these parameters instead of ``p_p1``:
+
++------------------------+--------------------------------------------------------------------------------------------+
+| Parameter name         |           Description                                                                      |
++========================+============================================================================================+
+| ``p1_p1``              | Planet-to-star radius ratio of the first half of the planet.                               |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``p2_p1``              | Planet-to-star radius ratio of the second half of the planet.                              |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``phi_p1``             | Angle between the line that divides the two halves and the direction of the orbital        |
+|                        | motion (in degrees, between -90 and 90). For 90, the two halves are the limbs: ``p1``      |
+|                        | is the trailing one (the last to leave the star), and ``p2`` the leading one.              |
++------------------------+--------------------------------------------------------------------------------------------+
+
+``p1`` and ``p2`` can also be given for each instrument (e.g., ``p1_p1_TESS``). For now, these transits can't be combined with eclipses, phase curves or
+the non-linear limb-darkening law.
+
+Eclipses
+++++++++++++++++++++++++++++++++++
+
+To fit for (secondary) eclipses (since ``juliet`` 2.2.0), define these parameters on top of the ones used for transits:
+
++------------------------+--------------------------------------------------------------------------------------------+
+| Parameter name         |           Description                                                                      |
++========================+============================================================================================+
+| ``fp_p1``              | Planet-to-star flux ratio, i.e., the depth of the eclipse (in relative flux, **not**       |
+|                        | in ppm).                                                                                   |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``t_secondary_p1``     | Time of secondary eclipse center (days).                                                   |
++------------------------+--------------------------------------------------------------------------------------------+
+
+``juliet`` identifies what to fit for each photometric instrument from the priors. A transit is fit if the instrument has limb-darkening coefficients (see
+below), and an eclipse if it has an ``fp``: either ``fp_p1``, which is common to all the instruments, or one for that instrument (e.g., ``fp_p1_TESS``, since
+``juliet`` 2.2.3). With both, a joint transit and eclipse model is fit. So, to fit only an eclipse, simply don't give limb-darkening coefficients.
+
+Note the normalization of these models. If only an eclipse is fit, the model is 1 during the eclipse, when we only see the star, and ``1 + fp`` out of it.
+In the joint transit and eclipse model, the model is 1 out of transit and eclipse, and ``1 - fp`` during the eclipse.
+
+Instead of fitting for ``t_secondary``, ``juliet`` can calculate the time of secondary eclipse from the orbit, including the light-travel time delay (since
+version 2.2.5). To do this, pass the stellar radius (in solar radii) when fitting the dataset,
+i.e., ``dataset.fit(..., light_travel_delay = True, stellar_radius = yourradius)``. The delay is measured with respect to the time of transit.
+
+Phase curves
+++++++++++++++++++++++++++++++++++
+
+Several phase curve models can be added to an eclipse, or to a joint transit and eclipse model. ``juliet`` identifies which ones to use from the name of the
+parameters in the priors --- if you give the parameters of more than one, the models are added up. In all of them the model is 1 during the eclipse, and 1 plus the phase
+curve out of it (multiplied by the transit, if there is one). All the parameters below can be common to all the instruments (e.g., ``phaseoffset_p1``) or
+be given for one or more of them (e.g., ``phaseoffset_p1_TESS``). They all need ``t_secondary_p1`` too, unless ``light_travel_delay = True``.
+
+.. versionchanged:: 2.2.11
+   In ``juliet`` < 2.2.11, phase curves were ignored for instruments with an eclipse and no transit. From 2.2.11, they are part of the model.
+
+**Sinusoid** (since ``juliet`` 2.2.5). The phase curve is :math:`f_p [1 + \sin(2\pi\phi - \pi/2 + \theta)]/2`, with :math:`\phi` the orbital phase (zero at transit):
+
++------------------------+--------------------------------------------------------------------------------------------+
+| Parameter name         |           Description                                                                      |
++========================+============================================================================================+
+| ``fp_p1``              | Amplitude of the phase curve, from minimum to maximum (in relative flux).                  |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``phaseoffset_p1``     | Phase offset :math:`\theta` (in degrees). If positive, the maximum is before the eclipse.  |
++------------------------+--------------------------------------------------------------------------------------------+
+
+**Second-order sinusoids** (since ``juliet`` 2.2.9), following `Cowan & Agol (2008) <https://arxiv.org/abs/0803.3622>`_ and
+`Zhang et al. (2024) <https://arxiv.org/abs/2401.01400>`_. The phase curve is
+:math:`f_p + C_1(\cos\omega t - 1) + D_1\sin\omega t + C_2(\cos 2\omega t - 1) + D_2\sin 2\omega t`, with :math:`\omega t = 2\pi(t - t_{secondary})/P`:
+
++------------------------+--------------------------------------------------------------------------------------------+
+| Parameter name         |           Description                                                                      |
++========================+============================================================================================+
+| ``fp_p1``              | Planet-to-star flux ratio at the center of the eclipse (in relative flux).                 |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``C1_p1``, ``D1_p1``   | Coefficients of the first-order terms (in relative flux).                                  |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``C2_p1``, ``D2_p1``   | Coefficients of the second-order terms (in relative flux).                                 |
++------------------------+--------------------------------------------------------------------------------------------+
+
+All of them have to be defined; to leave a term out, fix it to zero. Give them for the same instruments as ``fp``: all with ``fp_p1``, or, e.g., all with
+``fp_p1_TESS``.
+
+**Reflected light from a Lambertian sphere** (since ``juliet`` 2.2.9), following Section 4.4.3 of `Deline et al. (2022) <https://arxiv.org/abs/2201.04518>`_:
+
++------------------------+--------------------------------------------------------------------------------------------+
+| Parameter name         |           Description                                                                      |
++========================+============================================================================================+
+| ``aglambert_p1``       | Geometric albedo of the planet.                                                            |
++------------------------+--------------------------------------------------------------------------------------------+
+
+Here ``fp`` is not needed: the depth of the eclipse follows from the albedo, ``p`` and ``a``. It is not needed for the models below either.
+
+**Physical models with kelp** (since ``juliet`` 2.2.9). These use the `kelp <https://kelp.readthedocs.io>`_ package, which has to be installed separately along
+with ``jax``. The first one is the reflected light of a homogeneous atmosphere (`Heng et al. 2021 <https://arxiv.org/abs/2103.02673>`_):
+
++------------------------+--------------------------------------------------------------------------------------------+
+| Parameter name         |           Description                                                                      |
++========================+============================================================================================+
+| ``singlescat_p1``      | Single scattering albedo.                                                                  |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``g_p1``               | Scattering asymmetry factor.                                                               |
++------------------------+--------------------------------------------------------------------------------------------+
+
+The second one is the reflected light of an inhomogeneous atmosphere, with a darker region between two longitudes
+(`Heng et al. 2021 <https://arxiv.org/abs/2103.02673>`_, `Morris et al. 2024 <https://arxiv.org/abs/2401.13635>`_):
+
++------------------------+--------------------------------------------------------------------------------------------+
+| Parameter name         |           Description                                                                      |
++========================+============================================================================================+
+| ``agkelp_p1``          | Geometric albedo of the planet.                                                            |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``w0_p1``              | Single scattering albedo of the darker region (between 0 and 1).                           |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``wp_p1``              | Single scattering albedo that the brighter region has on top of ``w0`` (between 0 and      |
+|                        | ``1 - w0``).                                                                               |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``x1_p1``, ``x2_p1``   | Longitudes where the darker region starts and ends (in degrees, between -90 and 90).       |
+|                        | You can fit for their sines instead, with ``x1prime_p1`` and ``x2prime_p1``.               |
++------------------------+--------------------------------------------------------------------------------------------+
+
+The third one is the thermal emission of the planet (`Morris et al. 2022 <https://arxiv.org/abs/2110.11837>`_):
+
++------------------------+--------------------------------------------------------------------------------------------+
+| Parameter name         |           Description                                                                      |
++========================+============================================================================================+
+| ``hotspotoff_p1``      | Offset of the hotspot (in degrees).                                                        |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``cml11_p1``           | Power of the spherical harmonic with m = 1 and l = 1.                                      |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``fprime_p1``          | Greenhouse parameter.                                                                      |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``alpha_p1``           | Dimensionless fluid number.                                                                |
++------------------------+--------------------------------------------------------------------------------------------+
+| ``wdrag_p1``           | Dimensionless drag frequency.                                                              |
++------------------------+--------------------------------------------------------------------------------------------+
+
+The thermal model also needs the effective temperature of the star (in K) and the bandpass of each instrument when fitting the dataset, i.e.,
+``dataset.fit(..., stellar_teff = yourteff, kelp_filt_wav = wavelengths, kelp_filt_trans = transmittances)``, where ``wavelengths`` (in meters) and
+``transmittances`` are dictionaries with an array for each instrument. As these models can be slow, they can be calculated at a number of phases and
+interpolated: check the ``kelp_*`` options of ``juliet.fit`` in the :ref:`api`.
 
 Exoplanets with juliet, pt. II: instrumental parameters
 --------------------------------
@@ -103,6 +255,13 @@ The **instrument parameters** currently supported by ``juliet`` are:
 +----------------------------+-------------------------------------------------------------------------------------+
 | ``q2_instrument``          | Limb-darkening parametrization for photometric `instrument`.                        |
 +----------------------------+-------------------------------------------------------------------------------------+
+| ``u1_instrument``          | First limb-darkening coefficient for photometric `instrument`.                      |
++----------------------------+-------------------------------------------------------------------------------------+
+| ``u2_instrument``          | Second limb-darkening coefficient for photometric `instrument`.                     |
++----------------------------+-------------------------------------------------------------------------------------+
+| ``c1_instrument`` to       | Coefficients of the non-linear limb-darkening law for photometric `instrument`.     |
+| ``c4_instrument``          |                                                                                     |
++----------------------------+-------------------------------------------------------------------------------------+
 | ``mu_instrument``          | Systemic radial-velocity for a radial-velocity `instrument` (same units as data).   |
 +----------------------------+-------------------------------------------------------------------------------------+
 
@@ -113,10 +272,16 @@ for two-parameter limb-darkening laws for all laws except for the logarithmic, w
 ``mdilution, mflux, sigma_w, q1`` and ``q2`` have to defined. For analyses only using radial-velocity measurements, ``mu`` and ``sigma_w`` 
 have to be defined. All must be defined in the case of joint fits. 
 
+Since ``juliet`` 2.2.8, one can also fit directly for the limb-darkening coefficients, giving ``u1`` and ``u2`` instead of ``q1`` and ``q2`` (only ``u1`` for the
+linear law). This works with the linear, quadratic, squareroot and logarithmic laws, and is the only way to use the exponential and power2 laws. The (four-parameter)
+nonlinear law can be used too, giving ``c1``, ``c2``, ``c3`` and ``c4``. All of these follow the definitions
+`in batman <https://lkreidberg.github.io/batman/docs/html/tutorial.html#limb-darkening-options>`_.
+
 By default, the limb-darkening law assumed in the fits for all instruments is the quadratic law. However, one can define different 
 limb-darkening laws for different instruments passing a string to the ``ld_laws`` input of the ``juliet.load()`` object, where the 
 string defines the names and laws to be used for each instrument separated by commas (e.g., 
-``juliet.load(...,ld_laws = 'TESS-quadratic,K2-logarithmic,LCOGT-linear')``. Limb-darkening coefficients and dilution factors can be 
+``juliet.load(...,ld_laws = 'TESS-quadratic,K2-logarithmic,LCOGT-linear')``. The names of the laws are ``linear``, ``quadratic``, ``squareroot``,
+``logarithmic``, ``exponential``, ``power2`` and ``nonlinear``. Limb-darkening coefficients and dilution factors can be
 common within instruments, too. To force this, simply give all the instruments that should be common to different instruments 
 separated by underscores when passing the `priors` (see below) to ``juliet``, e.g., ``q1_TESS_K2``.
 
@@ -137,6 +302,38 @@ the ``juliet.load`` call (through the ``linear_regressors_lc`` input for lightcu
 linear regressors for the radial-velocities), or as extra columns in any input lightcurve or radial-velocity file the user is giving as input to that 
 same call. For details, check out the :ref:`linearmodels` tutorial.
 
+If a linear model is not enough, you can also add your own function to the model of a photometric instrument (since ``juliet`` 2.2.8), via the
+``non_linear_functions`` input. This is a dictionary that has, for each instrument, the function and the regressor on which to evaluate it. The function receives
+the regressor and a dictionary with the current value of all the parameters in the priors, so you can simply add the parameters of your function to them, with any name that
+is not already used by ``juliet``. For example, for a sinusoid with parameters ``amplitude`` and ``frequency``:
+
+.. code-block:: python
+
+    def sinusoid(regressor, parameters):
+        return parameters['amplitude'] * np.sin(2. * np.pi * parameters['frequency'] * regressor)
+
+    non_linear_functions = {}
+    non_linear_functions['TESS'] = {}
+    non_linear_functions['TESS']['function'] = sinusoid
+    non_linear_functions['TESS']['regressor'] = times['TESS']
+
+    dataset = juliet.load(..., non_linear_functions = non_linear_functions)
+
+By default the function is added to the model. To multiply the model by it instead, set ``non_linear_functions['TESS']['multiplicative'] = True``.
+
+In a similar way, you can add your own term to the log-likelihood (e.g., to include data that ``juliet`` doesn't model) via the ``extra_loglikelihood`` input. This is a
+dictionary with a function that receives the parameters and returns the log-likelihood to add:
+
+.. code-block:: python
+
+    def my_loglikelihood(parameters):
+        return -0.5 * ((parameters['rho'] - 1400.) / 100.)**2
+
+    dataset = juliet.load(..., extra_loglikelihood = {'loglikelihood': my_loglikelihood})
+
+.. versionchanged:: 2.2.11
+   ``extra_loglikelihood`` was added in 2.2.8, but in ``juliet`` < 2.2.11 it raised an error in every fit. From 2.2.11, it works.
+
 For `Gaussian Processes` (GPs), the regressors can be given in a similar manner as for linear regressors when doing the ``juliet.load`` call (i.e., via the 
 analogous ``GP_regressors_lc`` and ``GP_regressors_rv`` inputs). Alternatively, the name of a file which contains the different regressors on each column with the 
 last column being the instrument name can be given through the same ``juliet.load`` call using the ``GPlceparamfile`` for the file defining the GP regressors 
@@ -149,9 +346,19 @@ which are models that are `not` instrument-specific (for more details on the dif
 :ref:`gps` tutorial), the parameter names follow the ``pname_lc`` form for global lightcurve models, and ``pname_rv`` for radial-velocity global models. 
 
 Below we list the GP kernels implemented so far within `juliet`. More kernels can be implemented upon request and/or via git push to the `juliet` repository --- 
-again, for usage details, please check out the :ref:`gps` tutorial:
+again, for usage details, please check out the :ref:`gps` tutorial. In the expressions below, :math:`\tau` is the difference between two values of the external
+parameter (e.g., the time), and "units of the data" are relative flux for the photometry (**not** ppm) and the units of the measurements for RVs:
+
+.. versionchanged:: 2.2.11
+   Only the documentation of the celerite kernels changed here, not the code. Before 2.2.11, this page said that ``GP_B`` and ``GP_sigma`` are amplitudes in ppm for the
+   photometry in all of them, and that ``GP_timescale`` is a time/length-scale. The code has always used the definitions below: these parameters are in the units of the data, ``GP_B`` and
+   the ``GP_sigma`` of the exponential and Matern multiplied by exponential kernels are variances, and ``GP_timescale`` is the inverse of a time/length-scale. If you
+   set your priors from this page, revisit them.
 
 **Multi-dimensional squared-exponential kernel**
+
+Its covariance is :math:`k = n \sigma^2 \exp(-\sum_i \alpha_i \tau_i^2/2)`, with :math:`n` the number of external parameters. Note the :math:`n`: ``GP_sigma`` is the
+standard deviation of the GP only if there is one external parameter; with more, it is ``sqrt(n)*GP_sigma``.
 
 +------------------------------+--------------------------------------------------------------------------------------+
 | Hyperparameters              |           Description                                                                |   
@@ -165,6 +372,25 @@ again, for usage details, please check out the :ref:`gps` tutorial:
 | ...                          | ...                                                                                  |
 +------------------------------+--------------------------------------------------------------------------------------+
 | ``GP_alphan``                | Inverse (squared) length-scale/normalized amplitude of the n+1 external parameter    |
++------------------------------+--------------------------------------------------------------------------------------+
+
+**Multi-dimensional Matern 3/2 kernel**
+
+Its covariance is :math:`k = n \sigma^2 (1 + r)\exp(-r)`, with :math:`r^2 = 3\sum_i \alpha_i \tau_i^2` and :math:`n` the number of external parameters (see the note on
+:math:`n` in the kernel above). This kernel is in ``juliet`` since version 2.0.26.
+
++------------------------------+--------------------------------------------------------------------------------------+
+| Hyperparameters              |           Description                                                                |
++==============================+======================================================================================+
+| ``GP_sigma``                 |   Amplitude of the GP (in ppm for the photometry, units of measurements for RVs)     |
++------------------------------+--------------------------------------------------------------------------------------+
+| ``GP_malpha0``               | Inverse (squared) length-scale of the first external parameter                       |
++------------------------------+--------------------------------------------------------------------------------------+
+| ``GP_malpha1``               | Inverse (squared) length-scale of the second external parameter                      |
++------------------------------+--------------------------------------------------------------------------------------+
+| ...                          | ...                                                                                  |
++------------------------------+--------------------------------------------------------------------------------------+
+| ``GP_malphan``               | Inverse (squared) length-scale of the n+1 external parameter                         |
 +------------------------------+--------------------------------------------------------------------------------------+
 
 **Exp-sine-squared kernel**
@@ -190,10 +416,12 @@ Its covariance is :math:`k(\tau) = \sigma^2 \exp(-\alpha \tau^2/2) \exp\left[-\G
 
 **celerite quasi-periodic kernel**
 
+Its covariance is :math:`k(\tau) = \frac{B}{2+C} \exp(-\tau/L)\left[\cos(2\pi\tau/P_{rot}) + (1+C)\right]`.
+
 +------------------------------+-------------------------------------------------------------------------------------+
 | Hyperparameters              |           Description                                                               |
 +==============================+=====================================================================================+
-| ``GP_B``                     |   Amplitude of the GP (in ppm for the photometry, units of measurements for RVs)    |
+| ``GP_B``                     |         Variance of the GP (in units of the data squared, **not** in ppm)           |
 +------------------------------+-------------------------------------------------------------------------------------+
 | ``GP_C``                     |                   Additive factor impacting on the amplitude of the GP              |
 +------------------------------+-------------------------------------------------------------------------------------+
@@ -203,6 +431,9 @@ Its covariance is :math:`k(\tau) = \sigma^2 \exp(-\alpha \tau^2/2) \exp\left[-\G
 +------------------------------+-------------------------------------------------------------------------------------+
 
 **celerite Simple Harmonic Oscillator (SHO) kernel**
+
+The variance of this GP is :math:`S_0 \omega_0 Q`, in units of the data squared (**not** in ppm). The frequency :math:`\omega_0` is an angular one, i.e.,
+:math:`2\pi` over the period.
 
 +------------------------------+-------------------------------------------------------------------------------------+
 | Hyperparameters              |           Description                                                               |
@@ -243,35 +474,59 @@ The sum of two SHOs, at the rotation period and half of it. It's the same parame
 
 **celerite (approximate) Matern kernel**
 
+Its covariance is (approximately) :math:`k(\tau) = \sigma^2 (1 + \sqrt{3}\tau/\rho)\exp(-\sqrt{3}\tau/\rho)`.
+
 +------------------------------+-------------------------------------------------------------------------------------+
 | Hyperparameters              |           Description                                                               |
 +==============================+=====================================================================================+
-|       ``GP_sigma``           | Amplitude of the GP (in ppm for the photometry, units of measurements for RVs)      |
+|       ``GP_sigma``           |      Standard deviation of the GP (in the units of the data, **not** in ppm)        |
 +------------------------------+-------------------------------------------------------------------------------------+
 |          ``GP_rho``          |                          Time/length-scale of the GP                                |
 +------------------------------+-------------------------------------------------------------------------------------+
 
 **celerite exponential kernel**
 
+Its covariance is :math:`k(\tau) = \sigma_{GP} \exp(-T\tau)`, with :math:`\sigma_{GP}` being ``GP_sigma`` (note it is **not** squared) and :math:`T` being ``GP_timescale``.
+
 +------------------------------+-------------------------------------------------------------------------------------+
 | Hyperparameters              |           Description                                                               |
 +==============================+=====================================================================================+
-| ``GP_sigma``                 |   Amplitude of the GP (in ppm for the photometry, units of measurements for RVs)    |
+| ``GP_sigma``                 |         Variance of the GP (in units of the data squared, **not** in ppm)           |
 +------------------------------+-------------------------------------------------------------------------------------+
-| ``GP_timescale``             |                   Time/length-scale of the GP                                       |
+| ``GP_timescale``             |         Inverse of the time/length-scale of the GP (e.g., in 1/days)                |
 +------------------------------+-------------------------------------------------------------------------------------+
 
 **celerite (approximate) Matern multiplied by exponential kernel**
 
+Its covariance is the one of the exponential kernel above multiplied by a Matern of unit variance.
+
 +----------------------------+-------------------------------------------------------------------------------------+
 | Hyperparameters            |           Description                                                               |
 +============================+=====================================================================================+
-| ``GP_sigma``               | Amplitude of the GP (in ppm for the photometry, units of measurements for RVs)      |
+| ``GP_sigma``               |        Variance of the GP (in units of the data squared, **not** in ppm)            |
 +----------------------------+-------------------------------------------------------------------------------------+
 | ``GP_rho``                 |                  Time/length-scale of the Matern part of the GP                     |
 +----------------------------+-------------------------------------------------------------------------------------+
-| ``GP_timescale``           |               Time/length-scale of the exponential part of the GP                   |
+| ``GP_timescale``           |    Inverse of the time/length-scale of the exponential part of the GP               |
 +----------------------------+-------------------------------------------------------------------------------------+
+
+**celerite (approximate) Matern plus SHO kernel**
+
+The sum of the (approximate) Matern and the SHO kernels above, with the same definitions and units (since ``juliet`` 2.2.3).
+
++------------------------------+-------------------------------------------------------------------------------------+
+| Hyperparameters              |           Description                                                               |
++==============================+=====================================================================================+
+| ``GP_sigma``                 | Standard deviation of the Matern part (in the units of the data, **not** in ppm)    |
++------------------------------+-------------------------------------------------------------------------------------+
+| ``GP_rho``                   |               Time/length-scale of the Matern part of the GP                        |
++------------------------------+-------------------------------------------------------------------------------------+
+| ``GP_S0``                    |                          Characteristic power of the SHO                            |
++------------------------------+-------------------------------------------------------------------------------------+
+| ``GP_omega0``                |                        Characteristic frequency of the SHO                          |
++------------------------------+-------------------------------------------------------------------------------------+
+| ``GP_Q``                     |                              Quality factor of the SHO                              |
++------------------------------+-------------------------------------------------------------------------------------+
 
 
 Priors
@@ -322,6 +577,15 @@ If a parameter wants to be fixed to a known value, then the prior distribution c
     In juliet < 2.2.11, ``loguniform``, ``jeffreys`` and ``fixed`` had to be in lower case in a prior dictionary (not in a prior
     file). From 2.2.11, any capitalisation works in both.
 
+If you use the MCMC samplers (``sampler = 'emcee'``, since ``juliet`` 2.1.0, or ``sampler = 'zeus'``, since 2.2.0), you also have to give a starting value for each of the
+free parameters. If the priors are in a dictionary, pass another dictionary with these values through the ``starting_point`` input, e.g.,
+``juliet.load(..., starting_point = {'P_p1': 1.0079, 't0_p1': 1325.53, ...})``. If the priors are in a file, add them to it as a fourth column:
+
+.. code-block:: bash
+
+   P_p1       normal     1.0,0.1      1.0079
+   t0_p1      normal     1325.5,0.1   1325.53
+
 Outputs
 -------
 
@@ -360,3 +624,25 @@ results (e.g., model evaluations, predictions, plots) check out the tutorials!
     In juliet < 2.2.11, the derived inclination (``inc_p1``) was wrong when ``ecc_p1`` or ``omega_p1`` was fixed, unless the orbit was
     circular. From 2.2.11, it uses the fixed values. This file is only written if it doesn't exist: to correct the one of an
     earlier fit, delete it, load the folder and call ``fit`` again, which reads the saved samples.
+
+Saving and resuming dynesty fits
+--------------------------------
+
+Fits can take a long time, and sometimes they get interrupted. If you are using ``dynesty``, ``juliet`` can save the state of the sampler every now and then (since
+version 2.2.9). To do this, simply do:
+
+.. code-block:: python
+
+    dataset = juliet.load(..., out_folder = yourfolder)
+    results = dataset.fit(sampler = 'dynesty', dynesty_save_states = True, checkpoint_every = 600)
+
+where ``checkpoint_every`` is the time between saves in seconds (60 by default). The state is saved in ``yourfolder``, in a file whose name ends in
+``_checkpoint.pkl``. If the fit is interrupted, load the same dataset with the same ``out_folder`` and resume it with:
+
+.. code-block:: python
+
+    results = dataset.fit(sampler = 'dynesty', dynesty_resume = True, resume = True, \
+                          dynesty_save_states = True, checkpoint_every = 600)
+
+This works in the same way with ``sampler = 'dynamic_dynesty'``. In that case, don't forget the ``resume = True`` (which ``juliet`` passes on to ``dynesty``): without it,
+the fit starts again from the beginning.
