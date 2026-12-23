@@ -112,6 +112,21 @@ def batman_light_curve(m, params):
     params.rp = rp
     return light_curve
 
+def lambertian_phase_curve(t, params, geometric_albedo):
+    """
+    Light reflected by a Lambertian sphere at the times t, relative to the star's flux (Deline et al. 2022, Section 4.4.3).
+
+    The params are the ones of batman, after computing the eclipse with them (see batman_light_curve), which sets params.t0
+    to the time of conjunction.
+    """
+    true_anomaly = batman._rsky._getf(t, params.t0, params.per, params.a, np.radians(params.inc), params.ecc,
+                                      np.radians(params.w), 2, 1)
+    phase_angle = np.arccos(-np.sin(np.radians(params.w) + true_anomaly) * np.sin(np.radians(params.inc)))
+    ecc_factor = (1 + params.ecc * np.cos(true_anomaly)) / (1 - params.ecc**2)
+    return geometric_albedo * (full_disk_rp(params) * ecc_factor / params.a)**2 * \
+        (np.sin(phase_angle) + (np.pi - phase_angle) * np.cos(phase_angle)) / np.pi
+
+
 def init_catwoman(t, ld_law, nresampling = None, etresampling = None, eclipse = False):
     """  
     This function initializes the catwoman code. If eclipse is True, the model returned is a list, as in init_batman: the

@@ -4680,16 +4680,7 @@ class model(object):
 
                                                 # The Lambertian model is from Deline et al. (2022); see their Section 4.4.3.
 
-                                                ## First we need to find true anomaly
-                                                true_anomaly = eclipse_object.get_true_anomaly()
-
-                                                # Now computing alpha
-                                                alpha_phs = np.arccos( -np.sin( np.radians(eclipse_object.w) + true_anomaly ) * np.sin( np.radians( eclipse_object.inc ) ) )
-
-                                                # Eccentricity factor
-                                                ecc_facs = ( 1 + eclipse_object.ecc * np.cos( true_anomaly ) ) / ( 1 - eclipse_object.ecc**2 )
-
-                                                lambert_model = Ag_Lambert * ( eclipse_object.rp * ecc_facs / eclipse_object.a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
+                                                lambert_model = lambertian_phase_curve(eclipse_object.t, self.model[instrument]['params'], Ag_Lambert)
 
                                                 # Finally, adding Lambert model to the phase curve model
                                                 phase_curve_model = phase_curve_model + lambert_model
@@ -4818,16 +4809,7 @@ class model(object):
 
                                                 # The Lambertian model is from Deline et al. (2022); see their Section 4.4.3.
 
-                                                ## First we need to find true anomaly
-                                                true_anomaly = eclipse_object.get_true_anomaly()
-
-                                                # Now computing alpha
-                                                alpha_phs = np.arccos( -np.sin( np.radians(eclipse_object.w) + true_anomaly ) * np.sin( np.radians( eclipse_object.inc ) ) )
-
-                                                # Eccentricity factor
-                                                ecc_facs = ( 1 + eclipse_object.ecc * np.cos( true_anomaly ) ) / ( 1 - eclipse_object.ecc**2 )
-
-                                                lambert_model = Ag_Lambert * ( eclipse_object.rp * ecc_facs / eclipse_object.a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
+                                                lambert_model = lambertian_phase_curve(eclipse_object.t, self.model[instrument]['params'], Ag_Lambert)
 
                                                 # Finally, adding Lambert model to the phase curve model
                                                 phase_curve_model = phase_curve_model + lambert_model
@@ -4989,16 +4971,7 @@ class model(object):
 
                                                 # The Lambertian model is from Deline et al. (2022); see their Section 4.4.3.
 
-                                                ## First we need to find true anomaly
-                                                true_anomaly = eclipse_object.get_true_anomaly()
-
-                                                # Now computing alpha
-                                                alpha_phs = np.arccos( -np.sin( np.radians(eclipse_object.w) + true_anomaly ) * np.sin( np.radians( eclipse_object.inc ) ) )
-
-                                                # Eccentricity factor
-                                                ecc_facs = ( 1 + eclipse_object.ecc * np.cos( true_anomaly ) ) / ( 1 - eclipse_object.ecc**2 )
-
-                                                lambert_model = Ag_Lambert * ( eclipse_object.rp * ecc_facs / eclipse_object.a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
+                                                lambert_model = lambertian_phase_curve(eclipse_object.t, self.model[instrument]['params'], Ag_Lambert)
 
                                                 # Finally, adding Lambert model to the phase curve model
                                                 phase_curve_model = phase_curve_model + lambert_model
@@ -5120,16 +5093,7 @@ class model(object):
 
                                                 # The Lambertian model is from Deline et al. (2022); see their Section 4.4.3.
 
-                                                ## First we need to find true anomaly
-                                                true_anomaly = eclipse_object.get_true_anomaly()
-
-                                                # Now computing alpha
-                                                alpha_phs = np.arccos( -np.sin( np.radians(eclipse_object.w) + true_anomaly ) * np.sin( np.radians( eclipse_object.inc ) ) )
-
-                                                # Eccentricity factor
-                                                ecc_facs = ( 1 + eclipse_object.ecc * np.cos( true_anomaly ) ) / ( 1 - eclipse_object.ecc**2 )
-
-                                                lambert_model = Ag_Lambert * ( eclipse_object.rp * ecc_facs / eclipse_object.a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
+                                                lambert_model = lambertian_phase_curve(eclipse_object.t, self.model[instrument]['params'], Ag_Lambert)
 
                                                 # Finally, adding Lambert model to the phase curve model
                                                 phase_curve_model = phase_curve_model + lambert_model

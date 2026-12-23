@@ -54,7 +54,7 @@ def test_equal_halves_are_a_symmetric_planet(added, law, ttvs):
     if added != 'nothing':
         eclipse_side = TIMES > 0.5
         np.testing.assert_allclose(computed[eclipse_side], expected[eclipse_side], rtol=0., atol=1e-12)
-        assert np.ptp(computed[eclipse_side]) > 1e-5  # and there is something to compare
+        assert np.ptp(computed[eclipse_side]) > 5e-5  # and there is something to compare
 
 
 def test_with_light_travel_delay():

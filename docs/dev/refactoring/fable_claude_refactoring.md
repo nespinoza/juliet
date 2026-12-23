@@ -684,9 +684,9 @@ Found so far (step 0.5c, 2026-12-21):
 - **Category:** C for the kernels (approved by the maintainer), B for the rest. **Depends on:** 1.7d.
 - **Do:** fix the six items listed in step 1.7d, with tests, docs and CHANGELOG entries.
 - **Status (2026-12-23):** done, on branch `p1/remaining-bugs`. The kernels' variance is `GP_sigma**2` whatever the number of external parameters, checked against dense matrices (`tests/unit/test_gp_dense.py`); eight golden baselines (`gp_*_two_regressors`) were updated. catwoman transits work with eclipses, phase curves and the nonlinear law, checked against batman with equal halves (`tests/unit/test_catwoman.py`); in the eclipse, the planet is a disk with the area of the two halves.
-- **Found on the way, not fixed** (the maintainer decides):
-  1. The Lambertian phase curve (`aglambert`) of an instrument with TTVs uses the orbit, radius and eccentricity the model was created with, not the ones being fitted. Fixing it changes results (category C). Strict xfail in `tests/contract/test_known_bugs.py`.
-  2. With `p1` and `p2`, transits with `b > 1 + min(p1, p2)` are rejected, although those up to `1 + max(p1, p2)` can graze the star.
+- **Found on the way:**
+  1. The Lambertian phase curve (`aglambert`) of an instrument with TTVs used the orbit, radius and eccentricity the model was created with, not the ones being fitted. Fixed here (category C, approved by the maintainer); no baseline has this case. It also raised an error with supersampling. The four copies of its equation are now `utils.lambertian_phase_curve`.
+  2. Left for 3.0 (decided by the maintainer): with `p1` and `p2`, transits with `b > 1 + min(p1, p2)` are rejected, although those up to `1 + max(p1, p2)` can graze the star.
 
 #### Step 1.8: release 2.2.11
 

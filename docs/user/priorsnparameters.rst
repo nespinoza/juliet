@@ -193,6 +193,10 @@ All of them have to be defined; to leave a term out, fix it to zero.
 
 Here ``fp`` is not needed: the depth of the eclipse follows from the albedo, ``p`` and ``a``. It is not needed for the models below either.
 
+.. versionchanged:: 2.2.11
+   In ``juliet`` < 2.2.11, this phase curve was wrong for instruments with transit timing variations (the orbit and the radius of the planet in it were not the ones being fit), and
+   raised an error for instruments with supersampling. From 2.2.11, it works with both.
+
 **Physical models with kelp** (since ``juliet`` 2.2.9). These use the `kelp <https://kelp.readthedocs.io>`_ package, which has to be installed separately along
 with ``jax``. The first one is the reflected light of a homogeneous atmosphere (`Heng et al. 2021 <https://arxiv.org/abs/2103.02673>`_):
 

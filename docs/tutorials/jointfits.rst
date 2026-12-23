@@ -98,7 +98,7 @@ from 1347.5 to 1349.3 (in BJD - 2457000), when the pointing jitter of the spacec
 The extra noise of those data is not that of the rest of the lightcurve, and a single jitter term ``sigma_w_TESS`` can't describe both: with 
 them, the jitter of the whole lightcurve is overestimated.
 
-Note also that this fit has 21 free parameters, and a posterior with more than one mode, as we'll see below. With few live points, nested sampling 
+Note also that this fit has 21 (!) free parameters, and a posterior with more than one mode, as we'll see below. With few live points, nested sampling 
 can miss the mode that holds most of the evidence, so here we use 2000 instead of the default of 500. To check that they are enough, run the fit twice 
 (each time in its own ``out_folder``) and compare the log-evidences and the posteriors.
 This is a long fit: with ``MultiNest``, each of our two runs took between five and six hours on a busy laptop.
