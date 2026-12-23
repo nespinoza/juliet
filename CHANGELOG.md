@@ -69,6 +69,14 @@ Earlier changes that were badly documented, corrected in 2.2.11:
 - `extra_loglikelihood`, an argument of `load` added in 2.2.8, had no CHANGELOG entry and no documentation. It is now in the docstring of `load` (and it works: see "Fixed" above).
 - The 2.2.5 entry "Bug of multi-planet TTV fits (issues #110 and #97)" fixed which parametrization (`dt` or `T`) each planet's TTVs were recorded with (PR #111). Multi-planet TTV fits stayed wrong until 2.2.11 (#135, under "Changed results" above).
 
+Tutorials:
+- The transit tutorials (quick test, transit fits, joint fits, Gaussian processes, linear models, transit-timing variations) sampled `r1_p1` and `r2_p1`. They now sample `p_p1` and `b_p1`. The `r1`, `r2` parametrization still works, but it is no longer recommended: in our tests with `dynesty`, fits with it often ended in a grazing transit instead of in the planet's.
+- Fits whose posterior can have several modes use 2000 live points instead of 300, with the way to check that they are enough. With 300 to 500, repeated fits could give different answers. The others use `juliet`'s default (500), which has not changed. The docstring of `fit` says the same next to `n_live_points`.
+- The HATS-46 fits have a prior on the stellar density (Louden & Hartman 2021): without it, the impact parameter and a/R* trade off, and a/R* came out about 2 sigma above the published values.
+- The joint fit of TOI-141 leaves out the two stretches of the TESS light curve that the paper leaves out. With them, the TESS jitter came out 16 ppm above the paper's.
+- The prior on `t0_p2` in the TOI-141 fits cut the posterior at both of its edges. It is as wide as before, and shifted by two days.
+- The figures and numbers were remade with these fits. Ten blocks of code that raised an error now run, and the file with the regressors of the FEROS-only GP fit, which was missing, is in `docs/tutorials`.
+
 ## [2.2.10] - 2026-02-16
 ### Fixed
 - Bug on catwoman check.

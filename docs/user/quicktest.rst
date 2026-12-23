@@ -90,9 +90,8 @@ will be dictionaries themselves, containing the ``distribution`` of the paramete
 what each parameter name mean, see the next section of this document: :ref:`priorsnparameters`). 
 
 Let us give normal priors for the period ``P_p1``, time-of-transit center ``t0_p1``, mean out-of-transit
-flux ``mflux_TESS``, uniform distributions for the parameters ``r1_p1`` and ``r2_p1`` of the 
-`Espinoza (2018) <https://ui.adsabs.harvard.edu/abs/2018RNAAS...2d.209E/abstract>`_ parametrization
-for the impact parameter and planet-to-star radius ratio, same for the ``q1_p1`` and ``q2_p1`` 
+flux ``mflux_TESS``, uniform distributions for the planet-to-star radius ratio ``p_p1`` and the impact
+parameter ``b_p1``, same for the ``q1_TESS`` and ``q2_TESS`` 
 `Kipping (2013) <https://ui.adsabs.harvard.edu/abs/2013MNRAS.435.2152K/abstract>`_
 limb-darkening parametrization (``juliet`` assumes a quadratic limb-darkening by default --- other laws can 
 be easily defined, as it will be shown in the tutorials), log-uniform distributions for the stellar density 
@@ -105,7 +104,7 @@ parameters (eccentricity ``ecc_p1``, argument of periastron (in degrees) ``omega
     priors = {}
 
     # Name of the parameters to be fit:
-    params = ['P_p1','t0_p1','r1_p1','r2_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
+    params = ['P_p1','t0_p1','p_p1','b_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
                   'rho', 'mdilution_TESS', 'mflux_TESS', 'sigma_w_TESS']
 
     # Distribution for each of the parameters:
@@ -132,7 +131,7 @@ With these definitions, to fit this dataset with ``juliet`` one would simply do:
                           yerr_lc = fluxes_error, out_folder = 'toi141_fit')
 
     # Fit and absorb results into a juliet.fit object:
-    results = dataset.fit(n_live_points = 300)
+    results = dataset.fit()
 
 This code will run ``juliet`` and save the results both to the ``results`` object and to the ``toi141_fit`` 
 folder.
@@ -145,8 +144,8 @@ in the third column the ``hyperparameters``. The priors defined above would look
 
     P_p1                 normal               1.0,0.1   
     t0_p1                normal               1325.55,0.1 
-    r1_p1                uniform              0.0,1.0 
-    r2_p1                uniform              0.0,1.0    
+    p_p1                 uniform              0.0,1.0 
+    b_p1                 uniform              0.0,1.0    
     q1_TESS              uniform              0.0,1.0 
     q2_TESS              uniform              0.0,1.0 
     ecc_p1               fixed                0.0 
@@ -166,7 +165,7 @@ dataset into ``juliet`` and fit it, one would do:
                           yerr_lc = fluxes_error, out_folder = 'toi141_fit')
 
     # Fit and absorb results into a juliet.fit object:
-    results = dataset.fit(n_live_points = 300)
+    results = dataset.fit()
 
 And that's it! Cool ``juliet`` fact is that, once you have defined an ``out_folder``, **all your data will be saved there --- 
 not only the prior file and the results of the fit, but also the photometry or radial-velocity you fed into juliet will 

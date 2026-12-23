@@ -656,6 +656,14 @@ Found so far (step 0.5c, 2026-12-21):
   6. In `transitfits.rst` (HATS-46), add a prior on the stellar density and say why: with one TESS sector and no density prior, b and a/R* trade off, and a/R* comes out 2σ above the four publications that agree on it (R6a–c, 0.5c).
   7. The literature test marks these differences in `EXPLAINED` (`tests/scientific/test_tutorials.py`). Once the tutorials change, the next reference fits them as the tutorials do; remove those entries when the new fits agree.
 - **Done when:** the tutorials' text and code use the new values, and the tutorial replay test (`tests/contract/test_tutorial_replay.py`) passes.
+- **Status (2026-12-22):** done, on branch `p1/tutorial-live-points`. All the figures that come from fits, and the numbers in the text, were remade with MultiNest (importance nested sampling off, one seed). Where the list above left a choice, or it changed:
+  - Item 1: with p and b, 500 live points are enough for the transit fits (`quicktest.rst`, `transitfits.rst`, `ttvs.rst`, `linearmodels.rst`, HATS-46 in `gps.rst`), so they use juliet's default. 2000 are used where the second planet's period is free: the two- and three-planet and trend fits of `rvfits.rst`, the RV GP fits of `gps.rst` and `jointfits.rst`. Repeats agree: lnZ to 0.35 or better, 0.43 for the linear trend. Run only once: `linearmodels.rst`, the one-planet RV fit, the transit-times fit of `ttvs.rst`, and the detrending and detrended-transit fits of `gps.rst`. The two joint fits of `jointfits.rst` took 5.2 and 6.4 hours on a busy laptop.
+  - The prior on `t0_p2` (TOI-141) moved from 2458325 to 2458330, to 2458327 to 2458332. The old one cut the 4.760 d solution at both edges. The two solutions (4.785 and 4.760 d) remain, and the text says so.
+  - The stellar density prior (item 6) is also in the HATS-46 fits of `ttvs.rst` and `gps.rst`.
+  - Item 7: the catalog has three new datasets for the next reference, R5b (TOI-141 without the two stretches), R6d and R6e (HATS-46 with the density prior). R5 and R6a to R6c stay, to compare with ref-2.2.10, and so do their `EXPLAINED` entries. R4b, R4c, R8a and R8b keep the old `t0_p2` prior, to avoid more server time. Local fit of R5b: TESS jitter 111 ± 4 ppm.
+  - The ten blocks of the tutorials that raised an error, planned for step 7.4, were fixed here, since the figures needed them. `FAILING` in the replay test is empty.
+  - lnZ from dynesty (static, 500 or 2000 live points) is lower than MultiNest's, by 1.7 (R3, HATS-46) to 7.7 (the HATS-46 joint fit), with the same posteriors where compared. Compare log-evidences only within one sampler.
+  - Left: `docs/notebooks/Using juliet for TESS analysis in 5 minutes.ipynb` still samples r1, r2, with stored outputs. R4d in the catalog is one planet with a trend, while the tutorial has two.
 
 #### Step 1.7d: document what never reached the docs
 

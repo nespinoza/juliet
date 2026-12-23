@@ -73,6 +73,8 @@ parameters:
 
 - **The first** is the one proposed by `Espinoza (2018) <https://ui.adsabs.harvard.edu/abs/2018RNAAS...2d.209E/abstract>`_, in which instead of fitting for ``p`` and ``b``, one fits for the parameters ``r1`` and ``r2`` which, if sampled with uniform priors between 0 and 1, are able to allow only physically plausible values for ``p`` and ``b`` (i.e., ``b < 1 + p``). This parametrization needs one to define the smallest planet-to-star radius ratio to be considered, ``pl`` and the maximum planet-to-star radius ratio to be considered, ``pu``. For a coarse search, one could set ``pl`` to zero and ``pu`` to 1 --- these are the default values within ``juliet``.
 
+  **We no longer recommend this parametrization**: it is kept so that old fits still work. In our tests with TOI-141 b, half of the ``dynesty`` fits with it, even with 2000 live points, ended in a grazing transit of a large planet instead of in the true solution, which has a much larger evidence. Fit for ``p_p1`` and ``b_p1`` directly instead, as all the tutorials do, for example with uniform priors between 0 and 1. ``juliet`` rejects the combinations with ``b > 1 + p``.
+
 - **The second parametrization** allowed by ``juliet`` is to define a prior for the stellar density, ``rho`` (in kg/m^3) instead of the scaled semi-major axis of the planets, ``a``. This is useful because setting this for a system, using Kepler's third law one can recover ``a`` for each planet using only the period, ``P``, which is a mandatory parameter for any ``juliet`` run. In this way, instead of fitting for ``a`` for different planetary systems, a single value of ``rho`` can be defined for the system.
 
 - **The third parametrization** has to do with the eccentricity and the argument of periastron. ``juliet`` allows either to (1) fit for them directly (via the ``ecc`` and ``omega`` parameters), (2) to fit for the parameters ``esinomega`` = ``ecc*sin(omega*pi/180)`` and ``ecosomega`` = ``ecc*cos(omega*pi/180)`` or (3) to fit for the parameters ``sesinomega`` = ``sqrt(ecc)*sin(omega*pi/180)`` and ``secosomega`` = ``sqrt(ecc)*cos(omega*pi/180)``. The latter two are typically defined between -1 and 1, and within ``juliet`` it is always ensured that the eccentricity is smaller than 1.
@@ -338,14 +340,12 @@ In addition, a file called ``posteriors.dat`` file is also printed out if an out
    P_p1                             1.0079166018            0.0000827690            0.0000545234
    a_p1                             4.5224665335            0.5972474545            1.3392152148
    q1_TESS                          0.2178116586            0.2583946746            0.1424332922
-   r2_p1                            0.0146632299            0.0008468341            0.0006147659
    p_p1                             0.0146632299            0.0008468341            0.0006147659
    b_p1                             0.5122384103            0.2961574900            0.3206523210
    inc_p1                           83.5179400288           4.3439922509            8.1734713106
    mflux_TESS                       -0.0000154812           0.0000021394            0.0000020902
    rho                              1722.5385338667         776.2573107345          1121.9672108451
    t0_p1                            1325.5386166342         0.0008056050            0.0012949209
-   r1_p1                            0.6748256069            0.1974383267            0.2137682140
    sigma_w_TESS                     127.3813413245          3.6857084428            3.3647860049
 
 This contains on the first column the parameter name, in the second the median, in the third the upper 68% credibility band in 

@@ -8,7 +8,7 @@ The datasets and reference fits of the scientific validation (section 5 and step
 | `data/<system>/` | Real data, each folder with a README giving the source and the reference paper. Files that the documentation links to (`tutorial1/`, `tutorial2/`, `docs/tutorials/`) are copied unchanged and stay where they are. |
 | `data/sources.json` | URL, retrieval date and checksums of the TESS light curves. |
 | `data/synthetic/` | Datasets with known truth. |
-| `catalog.py` | The `juliet.load` and fit arguments of every dataset, by ID (R1 to R9c, S1a to S6, A1). |
+| `catalog.py` | The `juliet.load` and fit arguments of every dataset, by ID (R1 to R9c, S1a to S6, A1; R5b, R6d and R6e are the tutorials of 2.2.11). |
 | `analytic.py` | The exact posterior and evidence of A1, which checks the samplers. |
 | `settings.py` | The runs of a reference: every dataset with dynesty, and some with each other sampler. |
 | `environment.yml` | The conda environment the reference fits run in. |

@@ -45,6 +45,7 @@ of 0.1 days (i.e., about 2.4 hours) for the planet. We define these along the ot
 .. code-block:: python
 
     import juliet
+    import numpy as np
 
     # First, load original dataset we used in the previous tutorial:
     t, f, ferr  = juliet.get_TESS_data('https://archive.stsci.edu/hlsps/'+\
@@ -57,14 +58,14 @@ of 0.1 days (i.e., about 2.4 hours) for the planet. We define these along the ot
 
     # Define same parameters, distributions and hyperparameters defined in 
     # that same tutorial:
-    params = ['r1_p1','r2_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
+    params = ['p_p1','b_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
               'rho', 'mdilution_TESS', 'mflux_TESS', 'sigma_w_TESS']
 
     dists = ['uniform','uniform','uniform','uniform','fixed','fixed',\
-                     'loguniform', 'fixed', 'normal', 'loguniform']
+                     'normal', 'fixed', 'normal', 'loguniform']
 
     hyperps = [[0.,1], [0.,1.], [0., 1.], [0., 1.], 0.0, 90.,\
-                       [100., 10000.], 1.0, [0.,0.1], [0.1, 1000.]]
+                       [1715., 200.], 1.0, [0.,0.1], [0.1, 1000.]]
 
     # Add to these the transit times:
     params = params + ['T_p1_TESS_0','T_p1_TESS_1', 'T_p1_TESS_3', 'T_p1_TESS_4']
@@ -115,23 +116,20 @@ First of all, the ``posteriors.dat`` file for this fit shows the following summa
 .. code-block:: bash 
 
     # Parameter Name                 Median                  Upper 68 CI             Lower 68 CI 
-    r1_p1                            0.5416863162            0.1568514219            0.1434447471
-    r2_p1                            0.1111807484            0.0034296154            0.0035118401
-    p_p1                             0.1111807484            0.0034296154            0.0035118401
-    b_p1                             0.3125294743            0.2352771328            0.2151671206
-    inc_p1                           88.9071308890           0.7710955693            1.0698162411
-    q1_TESS                          0.2692194780            0.3474123320            0.1815095451
-    q2_TESS                          0.3763637953            0.3601869056            0.2406970909
-    rho                              3681.1771806645         728.0596617015          1160.9706095575
-    mflux_TESS                       -0.0000894483           0.0000568777            0.0000560349
-    sigma_w_TESS                     4.4343278327            57.2232056206           4.1133207064
-    T_p1_TESS_0                      1358.3561072664         0.0018110928            0.0021025622
-    T_p1_TESS_1                      1363.1001349693         0.0020743972            0.0019741023
-    T_p1_TESS_3                      1372.5833491831         0.0017507552            0.0019396261
-    T_p1_TESS_4                      1377.3292128814         0.0016890000            0.0014434932
-    P_p1                             4.7429737505            0.0005494323            0.0005702781
-    a_p1                             16.3556306970           1.0182669217            1.9356637282
-    t0_p1                            1358.3562648736         0.0016147678            0.0016588470
+    p_p1                             0.1155860578            0.0029815158            0.0034330425
+    b_p1                             0.6569119961            0.0403438938            0.0460229724
+    q1_TESS                          0.3339432042            0.3467789999            0.2231081371
+    q2_TESS                          0.3789583997            0.3749596781            0.2582993577
+    rho                              1797.3823127077         180.8261009932          184.6188565422
+    mflux_TESS                       -0.0000896563           0.0000549161            0.0000574178
+    sigma_w_TESS                     4.7050849850            61.8173722870           4.3786091240
+    T_p1_TESS_0                      1358.3555898520         0.0020343974            0.0020164177
+    T_p1_TESS_1                      1363.1003394333         0.0021880012            0.0019563003
+    T_p1_TESS_3                      1372.5835224591         0.0020701386            0.0020502272
+    T_p1_TESS_4                      1377.3295974184         0.0021718008            0.0020191371
+    P_p1                             4.7431219462            0.0006343806            0.0006480422
+    a_p1                             12.8817313911           0.4181336330            0.4566697437
+    t0_p1                            1358.3560646234         0.0016621284            0.0016719330
 
 First of all, note how ``juliet`` spits out not only the posterior distributions for the ``T`` parameters (i.e., the :math:`T(n)` in our notation above), but also for the 
 corresponding slope (``P_p1``) and intercept (``t0_p1``) that best fits the transit times. These are actually pretty useful to plot the observed (i.e., the :math:`T(n)`) 
@@ -193,16 +191,16 @@ would do the following. First, we set the usual priors (the same as the original
 .. code-block:: python
 
     # Name of the parameters to be fit:
-    params = ['P_p1','t0_p1','r1_p1','r2_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
+    params = ['P_p1','t0_p1','p_p1','b_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
                   'rho', 'mdilution_TESS', 'mflux_TESS', 'sigma_w_TESS']
 
     # Distributions:
     dists = ['normal','normal','uniform','uniform','uniform','uniform','fixed','fixed',\
-                     'loguniform', 'fixed', 'normal', 'loguniform']
+                     'normal', 'fixed', 'normal', 'loguniform']
 
     # Hyperparameters
     hyperps = [[4.7,0.1], [1358.4,0.1], [0.,1], [0.,1.], [0., 1.], [0., 1.], 0.0, 90.,\
-                       [100., 10000.], 1.0, [0.,0.1], [0.1, 1000.]]
+                       [1715., 200.], 1.0, [0.,0.1], [0.1, 1000.]]
 
     # Populate the priors dictionary:
     for param, dist, hyperp in zip(params, dists, hyperps):
@@ -224,16 +222,16 @@ However, we now add the perturbation to the third transit. We wrap up the ``prio
     dataset = juliet.load(priors=priors, t_lc = times, y_lc = fluxes, \
                        yerr_lc = fluxes_error, out_folder = 'hats46-ttvs-perturbations', verbose = True)
 
-    results = dataset.fit(n_live_points)
+    results = dataset.fit()
 
 The resulting posterior on the timing perturbation looks as follows:
 
 .. figure:: delta_3_pdf.png
    :alt: Posterior distribution on the timing perturbation of the third transit.
 
-Is this convincing evidence for something special happening in transit 3? Luckily, ``juliet`` reports the bayesian evidence of this fit, which is :math:`\ln Z_{per} = 64199`. The corresponding 
-evidence for the fit done in the :ref:`transitfit` section (with no perturbation) is :math:`\ln Z_{no-per} = 64202.1` --- so a :math:`\Delta \ln Z = 3` in favour of **no** perturbation. The model 
-without this timing perturbation is *about 20 times more likely given the data at hand* than the one with the perturbation. A pretty good bet against something special happening on transit 
+Is this convincing evidence for something special happening in transit 3? Luckily, ``juliet`` reports the bayesian evidence of this fit, which is :math:`\ln Z_{per} = 64201.8`. The corresponding 
+evidence for the fit done in the :ref:`transitfit` section (with no perturbation) is :math:`\ln Z_{no-per} = 64204.4` --- so a :math:`\Delta \ln Z = 2.6` in favour of **no** perturbation. The model 
+without this timing perturbation is *about 13 times more likely given the data at hand* than the one with the perturbation. A pretty good bet against something special happening on transit 
 number 3 for me (and probably you, your colleague and the referee!).
 
 .. note::
