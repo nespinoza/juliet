@@ -670,6 +670,14 @@ Found so far (step 0.5c, 2026-12-21):
 - **Category:** documentation. **Depends on:** 1.1 to 1.7c (each fix has already corrected the pages it touches).
 - **Do:** write the user documentation of the features in the table at the top of phase 1 that are in the code but not in the docs: eclipses, phase curves and light-travel delay (`fp`, `t_secondary`, `phaseoffset`), `non_linear_functions`, `extra_loglikelihood`, the u1/u2 and c1–c4 limb-darkening coefficients, `dynesty_save_states` and `dynesty_resume`, `ecclim`, `starting_point`, catwoman and kelp, `CeleriteDoubleSHOKernel`. Each says what it does in 2.2.11 and since which version it exists, and its units. Fix the GP tables of `priorsnparameters.rst` kernel by kernel, with a `.. versionchanged:: 2.2.11` note where only the documentation changed ("Before 2.2.11 this page gave X; the code has always used Y").
 - **Done when:** every row of that table is documented or struck through with the reason, and the tutorial replay test passes.
+- **Status (2026-12-23):** done, on branch `p1/documentation-gaps`. Only documentation and docstrings changed. Every row of the table at the top of phase 1 is documented: the ExpSine2, TTV, double SHO, `evaluate`, `get_quantiles`/`bin_data` and MultiNest rows by the steps they name, the rest here, in `priorsnparameters.rst`, `gps.rst` and the docstrings of `load` and `fit`. Everything was checked by running the code, except the kelp models: kelp doesn't build in our environments, so they are documented from the code. Also added: the multi-dimensional Matérn 3/2 and the Matérn + SHO kernels, and radius ratios for each instrument, which weren't in the docs either.
+- **Found on the way, documented as they are and not fixed** (the maintainer decides):
+  1. The `george` kernels (`SEKernel`, `M32Kernel`) with n external parameters have n times the variance `GP_sigma**2`. Fixing it changes results (category C).
+  2. `dynesty_resume=True` with `dynamic_dynesty` starts again from the beginning unless `resume=True` is given too. Static `dynesty` resumes either way.
+  3. `catwoman` transits raise an error when combined with an eclipse, or with the nonlinear limb-darkening law.
+  4. `starting_point` is ignored without a warning if the priors are in a file.
+  5. The exponential and power2 laws with `q1`, `q2` raise an `UnboundLocalError` instead of a clear message; so do `C1`, `D1`, `C2`, `D2` given for other instruments than `fp` (a `KeyError`).
+  6. `docs/tutorials/photometry.rst` is a leftover from the first version of the docs, in no table of contents.
 
 #### Step 1.8: release 2.2.11
 
