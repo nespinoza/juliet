@@ -112,8 +112,11 @@ about earlier ones, which have a bug that can bias your results). To use it, def
 |                        | is the trailing one (the last to leave the star), and ``p2`` the leading one.              |
 +------------------------+--------------------------------------------------------------------------------------------+
 
-``p1`` and ``p2`` can also be given for each instrument (e.g., ``p1_p1_TESS``). For now, these transits can't be combined with eclipses, phase curves or
-the non-linear limb-darkening law.
+``p1`` and ``p2`` can also be given for each instrument (e.g., ``p1_p1_TESS``). If you combine them with
+an eclipse or a phase curve (see below), the planet in those is a disk with the same area as the two halves.
+
+.. versionchanged:: 2.2.11
+   In ``juliet`` < 2.2.11, asymmetric transits raised an error when combined with an eclipse, a phase curve or the nonlinear limb-darkening law. From 2.2.11, they work with all of them.
 
 Eclipses
 ++++++++++++++++++++++++++++++++++
@@ -175,8 +178,10 @@ be given for one or more of them (e.g., ``phaseoffset_p1_TESS``). They all need 
 | ``C2_p1``, ``D2_p1``   | Coefficients of the second-order terms (in relative flux).                                 |
 +------------------------+--------------------------------------------------------------------------------------------+
 
-All of them have to be defined; to leave a term out, fix it to zero. Give them for the same instruments as ``fp``: all with ``fp_p1``, or, e.g., all with
-``fp_p1_TESS``.
+All of them have to be defined; to leave a term out, fix it to zero.
+
+.. versionchanged:: 2.2.11
+   In ``juliet`` < 2.2.11, these coefficients had to be given for the same instruments as ``fp`` (e.g., all with ``fp_p1_TESS``); otherwise, an error was raised. From 2.2.11, each parameter can be given for its own instruments.
 
 **Reflected light from a Lambertian sphere** (since ``juliet`` 2.2.9), following Section 4.4.3 of `Deline et al. (2022) <https://arxiv.org/abs/2201.04518>`_:
 
@@ -273,7 +278,8 @@ for two-parameter limb-darkening laws for all laws except for the logarithmic, w
 have to be defined. All must be defined in the case of joint fits. 
 
 Since ``juliet`` 2.2.8, one can also fit directly for the limb-darkening coefficients, giving ``u1`` and ``u2`` instead of ``q1`` and ``q2`` (only ``u1`` for the
-linear law). This works with the linear, quadratic, squareroot and logarithmic laws, and is the only way to use the exponential and power2 laws. The (four-parameter)
+linear law). This works with the linear, quadratic, squareroot and logarithmic laws, and is the only way to use the exponential and power2 laws
+(``juliet`` raises an error if ``q1`` and ``q2`` are given for them). The (four-parameter)
 nonlinear law can be used too, giving ``c1``, ``c2``, ``c3`` and ``c4``. All of these follow the definitions
 `in batman <https://lkreidberg.github.io/batman/docs/html/tutorial.html#limb-darkening-options>`_.
 
@@ -357,8 +363,12 @@ parameter (e.g., the time), and "units of the data" are relative flux for the ph
 
 **Multi-dimensional squared-exponential kernel**
 
-Its covariance is :math:`k = n \sigma^2 \exp(-\sum_i \alpha_i \tau_i^2/2)`, with :math:`n` the number of external parameters. Note the :math:`n`: ``GP_sigma`` is the
-standard deviation of the GP only if there is one external parameter; with more, it is ``sqrt(n)*GP_sigma``.
+Its covariance is :math:`k = \sigma^2 \exp(-\sum_i \alpha_i \tau_i^2/2)`, with the sum over the external parameters.
+
+.. versionchanged:: 2.2.11
+   In ``juliet`` < 2.2.11, the variance of this kernel and of the Matern 3/2 one below was :math:`n\sigma^2`, with :math:`n` the number of external parameters. From 2.2.11, it is
+   :math:`\sigma^2`, so ``GP_sigma`` is always the standard deviation of the GP. Nothing changes with one external parameter. With more, multiply the ``GP_sigma`` of earlier fits (and the
+   limits of its prior) by :math:`\sqrt{n}` to get the same GP.
 
 +------------------------------+--------------------------------------------------------------------------------------+
 | Hyperparameters              |           Description                                                                |   
@@ -376,8 +386,7 @@ standard deviation of the GP only if there is one external parameter; with more,
 
 **Multi-dimensional Matern 3/2 kernel**
 
-Its covariance is :math:`k = n \sigma^2 (1 + r)\exp(-r)`, with :math:`r^2 = 3\sum_i \alpha_i \tau_i^2` and :math:`n` the number of external parameters (see the note on
-:math:`n` in the kernel above). This kernel is in ``juliet`` since version 2.0.26.
+Its covariance is :math:`k = \sigma^2 (1 + r)\exp(-r)`, with :math:`r^2 = 3\sum_i \alpha_i \tau_i^2` (see the note on the variance in the kernel above). This kernel is in ``juliet`` since version 2.0.26.
 
 +------------------------------+--------------------------------------------------------------------------------------+
 | Hyperparameters              |           Description                                                                |
@@ -586,6 +595,11 @@ free parameters. If the priors are in a dictionary, pass another dictionary with
    P_p1       normal     1.0,0.1      1.0079
    t0_p1      normal     1325.5,0.1   1325.53
 
+If you give both, the values in ``starting_point`` are used over the ones in the file.
+
+.. versionchanged:: 2.2.11
+   In ``juliet`` < 2.2.11, ``starting_point`` was ignored without a warning if the priors were in a file. From 2.2.11, it is used.
+
 Outputs
 -------
 
@@ -641,8 +655,10 @@ where ``checkpoint_every`` is the time between saves in seconds (60 by default).
 
 .. code-block:: python
 
-    results = dataset.fit(sampler = 'dynesty', dynesty_resume = True, resume = True, \
+    results = dataset.fit(sampler = 'dynesty', dynesty_resume = True, \
                           dynesty_save_states = True, checkpoint_every = 600)
 
-This works in the same way with ``sampler = 'dynamic_dynesty'``. In that case, don't forget the ``resume = True`` (which ``juliet`` passes on to ``dynesty``): without it,
-the fit starts again from the beginning.
+This works in the same way with ``sampler = 'dynamic_dynesty'``.
+
+.. versionchanged:: 2.2.11
+   In ``juliet`` < 2.2.11, ``dynamic_dynesty`` fits started again from the beginning unless ``resume = True`` was given too. From 2.2.11, ``dynesty_resume = True`` is enough.

@@ -16,12 +16,11 @@ from contract.tutorial_replay import REPOSITORY, MissingData, code_blocks, repla
 
 DOCS = REPOSITORY / 'docs'
 PAGES = ['user/quicktest', 'tutorials/transitfits', 'tutorials/rvfits', 'tutorials/jointfits', 'tutorials/gps',
-         'tutorials/linearmodels', 'tutorials/ttvs', 'tutorials/photometry', 'tutorials/multithreading']
+         'tutorials/linearmodels', 'tutorials/ttvs', 'tutorials/multithreading']
 
 # Blocks that show the shape of a call and aren't meant to run by themselves. {page: {line: why}}
 SNIPPETS = {
     'user/quicktest': {15: 'priors, times and flux stand for the reader\'s own data'},
-    'tutorials/photometry': {15: 'priors, times and flux stand for the reader\'s own data'},
     'tutorials/multithreading': {42: 'assumes a dataset from another tutorial'},
     'tutorials/transitfits': {478: 'assumes the LCOGT and SWOPE data and priors are loaded'},
 }

@@ -288,7 +288,7 @@ class load(object):
     :param starting_point: (mandatory if using MCMC, useless if using nested samplers, dict)
         Dictionary indicating the starting value of each of the parameters for the MCMC run (i.e., currently only of use for ``emcee`` and ``zeus``). Keys should be consistent with the ``prior`` namings above;
         each key should have an associated float with the starting value. This is of no use if using nested samplers (which sample directly from the prior).
-        If ``priors`` is a prior file, this input is ignored: give the starting values in a fourth column of that file instead.
+        If ``priors`` is a prior file, the starting values can also be given in a fourth column of that file; the ones given here are used over those.
 
     :param input_folder: (optional, string)
         Python ``string`` containing the path to a folder containing all the input data --- this will thus be load into a
@@ -605,7 +605,7 @@ class load(object):
                 # (An exponential prior has only one hyperparameter, which can be given as a number.)
                 value = ','.join(
                     np.atleast_1d(self.priors[pname]['hyperparameters']).astype(str))
-                if self.starting_point is not None:
+                if self.starting_point is not None and pname in self.starting_point:
                     fout.write('{0: <20} {1: <20} {2: <20} {3: <20}\n'.format(
                         pname, self.priors[pname]['distribution'], value,
                         self.starting_point[pname]))
@@ -907,6 +907,15 @@ class load(object):
 
                         dictionary[instrument]['ldlaw'] = 'none'
                         dictionary[instrument]['ldparametrization'] = 'none'
+
+        # q1 and q2 only exist for some laws (before 2.2.11, this failed at the first evaluation of the model):
+        if dictype == 'lc':
+            for instrument in inames:
+                ldlaw = dictionary[instrument].get('ldlaw')
+                if dictionary[instrument]['ldparametrization'] == 'kipping2013' and ldlaw is not None \
+                        and ldlaw not in kipping2013_ld_laws:
+                    raise ValueError('INPUT ERROR: q1 and q2 are given for instrument ' + instrument + '. ' +
+                                     no_kipping2013_message(ldlaw))
 
         # Extract supersampling parameters if given.
         # For now this only allows inputs from lightcurves; TODO: add supersampling for RVs.
@@ -1543,7 +1552,7 @@ class load(object):
         if type(priors) == str:
 
            self.prior_fname = priors
-           priors, n_transit, n_rv, numbering_transit, numbering_rv, n_params, starting_point = readpriors(priors)
+           priors, n_transit, n_rv, numbering_transit, numbering_rv, n_params, file_starting_point = readpriors(priors)
            # Save information stored in the prior: the dictionary, number of transiting planets,
            # number of RV planets, numbering of transiting and rv planets (e.g., if p1 and p3 transit
            # and all of them are RV planets, numbering_transit = [1,3] and numbering_rv = [1,2,3]).
@@ -1554,7 +1563,12 @@ class load(object):
            self.numbering_transiting_planets = numbering_transit
            self.numbering_rv_planets = numbering_rv
            self.nparams = n_params
-           self.starting_point = starting_point
+           # The starting points given by the user are used over the ones in the prior file (before 2.2.11, they were
+           # ignored):
+           if starting_point is None:
+               self.starting_point = file_starting_point
+           elif file_starting_point is not None:
+               self.starting_point = {**file_starting_point, **starting_point}
             
         elif type(priors) == dict:
             # Dictionary was passed, so save it.
@@ -1854,8 +1868,8 @@ class fit(object):
         keyword that is passed to ``dynesty``, 60 by default). Default is ``False``. Added in 2.2.9.
 
     :param dynesty_resume: (optional, boolean)
-        If ``True``, start from the state saved in ``out_folder`` by a fit with ``dynesty_save_states = True``. Give also ``resume = True`` (passed to
-        ``dynesty``): without it, ``dynamic_dynesty`` starts again from the beginning. Default is ``False``. Added in 2.2.9.
+        If ``True``, start from the state saved in ``out_folder`` by a fit with ``dynesty_save_states = True``. Default is ``False``. Added in 2.2.9.
+        Before 2.2.11, ``dynamic_dynesty`` also needed ``resume = True``; without it, it started again from the beginning.
 
     In addition, any number of extra optional keywords can be given to the call, which will be directly ingested into the sampler of choice. For a full list of optional keywords for...
 
@@ -2545,6 +2559,10 @@ class fit(object):
                     if self.dynesty_save_states:
                         ds_args['checkpoint_file'] = self.out_folder + self.sampler_prefix + '_checkpoint.pkl'
 
+                    # Without this, dynesty's dynamic sampler starts a new run instead of resuming the restored one:
+                    if self.dynesty_resume:
+                        ds_args.setdefault('resume', True)
+
                     # Now run:
                     sampler.run_nested(**ds_args)
 
@@ -2589,6 +2607,10 @@ class fit(object):
                     ### See, #127 for more details.
                     if self.dynesty_save_states:
                         ds_args['checkpoint_file'] = self.out_folder + self.sampler_prefix + '_checkpoint.pkl'
+
+                    # Without this, dynesty's dynamic sampler starts a new run instead of resuming the restored one:
+                    if self.dynesty_resume:
+                        ds_args.setdefault('resume', True)
 
                     # Now run all with multiprocessing:
                     """
@@ -3344,7 +3366,8 @@ class model(object):
                                                                                                         nresampling=nresampling, etresampling=etresampling)
                 else:
                     self.model[instrument_name]['params'], self.model[instrument_name]['m'] = init_catwoman(self.times[instrument_name], self.dictionary[instrument_name]['ldlaw'],
-                                                                                                    nresampling=nresampling, etresampling=etresampling)
+                                                                                                    nresampling=nresampling, etresampling=etresampling,
+                                                                                                            eclipse=self.dictionary[instrument_name]['TranEclFit'])
 
 
         # Save the original inames in the case of non-global models, and set self.inames to the input model. This is because if the model
@@ -3468,9 +3491,11 @@ class model(object):
 
                                     else:
                                         supersample_params[ginstrument],supersample_m[ginstrument] = init_catwoman(t, self.dictionary[ginstrument]['ldlaw'],
-                                                                                                                   nresampling=nresampling, etresampling=etresampling)
+                                                                                                                   nresampling=nresampling, etresampling=etresampling,
+                                                                                                                   eclipse=self.dictionary[ginstrument]['TranEclFit'])
                                         sample_params[ginstrument],sample_m[ginstrument] = init_catwoman(self.times[ginstrument], self.dictionary[ginstrument]['ldlaw'],
-                                                                                                         nresampling=nresampling, etresampling=etresampling)
+                                                                                                         nresampling=nresampling, etresampling=etresampling,
+                                                                                                         eclipse=self.dictionary[ginstrument]['TranEclFit'])
                         else:
                             # If model is not global, the variables saved are not dictionaries but simply the objects, as we are just going to evaluate the
                             # model for one dataset (the one of the input instrument):
@@ -3508,9 +3533,11 @@ class model(object):
 
                                 else:
                                     supersample_params,supersample_m = init_catwoman(t, self.dictionary[instrument]['ldlaw'],
-                                                                                     nresampling=nresampling, etresampling=etresampling)
+                                                                                     nresampling=nresampling, etresampling=etresampling,
+                                                                                     eclipse=self.dictionary[instrument]['TranEclFit'])
                                     sample_params,sample_m = init_catwoman(self.times[instrument], self.dictionary[instrument]['ldlaw'],
-                                                                           nresampling=nresampling, etresampling=etresampling)
+                                                                           nresampling=nresampling, etresampling=etresampling,
+                                                                           eclipse=self.dictionary[instrument]['TranEclFit'])
 
                     else:
                         # If we are trying to evaluate radial-velocities, we don't need to generate objects because radvel receives the times as inputs
@@ -4358,10 +4385,10 @@ class model(object):
                         
                         if self.dictionary[instrument]['CowanAgolPCFit']:
 
-                            C1_CA08 = parameter_values['C1_p' + str(i) + self.fp_iname['p' + str(i)][instrument]]
-                            D1_CA08 = parameter_values['D1_p' + str(i) + self.fp_iname['p' + str(i)][instrument]]
-                            C2_CA08 = parameter_values['C2_p' + str(i) + self.fp_iname['p' + str(i)][instrument]]
-                            D2_CA08 = parameter_values['D2_p' + str(i) + self.fp_iname['p' + str(i)][instrument]]
+                            C1_CA08 = parameter_values['C1_p' + str(i) + self.cowanagol_iname['C1']['p' + str(i)][instrument]]
+                            D1_CA08 = parameter_values['D1_p' + str(i) + self.cowanagol_iname['D1']['p' + str(i)][instrument]]
+                            C2_CA08 = parameter_values['C2_p' + str(i) + self.cowanagol_iname['C2']['p' + str(i)][instrument]]
+                            D2_CA08 = parameter_values['D2_p' + str(i) + self.cowanagol_iname['D2']['p' + str(i)][instrument]]
 
                         if self.dictionary[instrument]['LambertPCFit']:
 
@@ -4673,7 +4700,7 @@ class model(object):
                                                                                                    t0=self.model[instrument]['params'].t0,\
                                                                                                    per=self.model[instrument]['params'].per,\
                                                                                                    ar=self.model[instrument]['params'].a,\
-                                                                                                   rprs=self.model[instrument]['params'].rp,\
+                                                                                                   rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                    g=g_scatasym, single_scat_albedo=w_singlescat,\
                                                                                                    nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4686,7 +4713,7 @@ class model(object):
                                                                                     t0=self.model[instrument]['params'].t0,\
                                                                                     per=self.model[instrument]['params'].per,\
                                                                                     ar=self.model[instrument]['params'].a,\
-                                                                                    rprs=self.model[instrument]['params'].rp,\
+                                                                                    rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                     filter_wavelength=self.kelp_filt_wav[instrument],\
                                                                                     filter_transmittance=self.kelp_filt_trans[instrument],\
                                                                                     hotspot_offset=hotspot_off, c11=cml11, fprime=fprime,\
@@ -4703,7 +4730,7 @@ class model(object):
                                                                                                       t0=self.model[instrument]['params'].t0,\
                                                                                                       per=self.model[instrument]['params'].per,\
                                                                                                       ar=self.model[instrument]['params'].a,\
-                                                                                                      rprs=self.model[instrument]['params'].rp,\
+                                                                                                      rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                       w0=w0, wp=wp, Ag=agkelp, x1=x1, x2=x2,\
                                                                                                       nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4811,7 +4838,7 @@ class model(object):
                                                                                                    t0=self.model[instrument]['params'].t0,\
                                                                                                    per=self.model[instrument]['params'].per,\
                                                                                                    ar=self.model[instrument]['params'].a,\
-                                                                                                   rprs=self.model[instrument]['params'].rp,\
+                                                                                                   rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                    g=g_scatasym, single_scat_albedo=w_singlescat,\
                                                                                                    nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4824,7 +4851,7 @@ class model(object):
                                                                                     t0=self.model[instrument]['params'].t0,\
                                                                                     per=self.model[instrument]['params'].per,\
                                                                                     ar=self.model[instrument]['params'].a,\
-                                                                                    rprs=self.model[instrument]['params'].rp,\
+                                                                                    rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                     filter_wavelength=self.kelp_filt_wav[instrument],\
                                                                                     filter_transmittance=self.kelp_filt_trans[instrument],\
                                                                                     hotspot_offset=hotspot_off, c11=cml11, fprime=fprime,\
@@ -4841,7 +4868,7 @@ class model(object):
                                                                                                       t0=self.model[instrument]['params'].t0,\
                                                                                                       per=self.model[instrument]['params'].per,\
                                                                                                       ar=self.model[instrument]['params'].a,\
-                                                                                                      rprs=self.model[instrument]['params'].rp,\
+                                                                                                      rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                       w0=w0, wp=wp, Ag=agkelp, x1=x1, x2=x2,\
                                                                                                       nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4884,12 +4911,14 @@ class model(object):
                                             'resampling']:
                                         pm, m = init_catwoman(dummy_times[i], self.dictionary[instrument]['ldlaw'], \
                                                                  nresampling = self.dictionary[instrument]['nresampling'], \
-                                                                 etresampling = self.dictionary[instrument]['exptimeresampling'])
+                                                                 etresampling = self.dictionary[instrument]['exptimeresampling'],
+                                                              eclipse=self.dictionary[instrument]['TranEclFit'])
                                     else:
                                         pm, m = init_catwoman(
                                             dummy_times[i],
                                             self.dictionary[instrument]
-                                            ['ldlaw'])
+                                            ['ldlaw'],
+                                                              eclipse=self.dictionary[instrument]['TranEclFit'])
 
                                 # If log_like_calc is True (by default during juliet.fit), don't bother saving the lightcurve of planet p_i:
                                 if self.log_like_calc:
@@ -4980,7 +5009,7 @@ class model(object):
                                                                                                    t0=self.model[instrument]['params'].t0,\
                                                                                                    per=self.model[instrument]['params'].per,\
                                                                                                    ar=self.model[instrument]['params'].a,\
-                                                                                                   rprs=self.model[instrument]['params'].rp,\
+                                                                                                   rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                    g=g_scatasym, single_scat_albedo=w_singlescat,\
                                                                                                    nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4993,7 +5022,7 @@ class model(object):
                                                                                     t0=self.model[instrument]['params'].t0,\
                                                                                     per=self.model[instrument]['params'].per,\
                                                                                     ar=self.model[instrument]['params'].a,\
-                                                                                    rprs=self.model[instrument]['params'].rp,\
+                                                                                    rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                     filter_wavelength=self.kelp_filt_wav[instrument],\
                                                                                     filter_transmittance=self.kelp_filt_trans[instrument],\
                                                                                     hotspot_offset=hotspot_off, c11=cml11, fprime=fprime,\
@@ -5010,7 +5039,7 @@ class model(object):
                                                                                                       t0=self.model[instrument]['params'].t0,\
                                                                                                       per=self.model[instrument]['params'].per,\
                                                                                                       ar=self.model[instrument]['params'].a,\
-                                                                                                      rprs=self.model[instrument]['params'].rp,\
+                                                                                                      rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                       w0=w0, wp=wp, Ag=agkelp, x1=x1, x2=x2,\
                                                                                                       nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -5111,7 +5140,7 @@ class model(object):
                                                                                                    t0=self.model[instrument]['params'].t0,\
                                                                                                    per=self.model[instrument]['params'].per,\
                                                                                                    ar=self.model[instrument]['params'].a,\
-                                                                                                   rprs=self.model[instrument]['params'].rp,\
+                                                                                                   rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                    g=g_scatasym, single_scat_albedo=w_singlescat,\
                                                                                                    nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -5124,7 +5153,7 @@ class model(object):
                                                                                     t0=self.model[instrument]['params'].t0,\
                                                                                     per=self.model[instrument]['params'].per,\
                                                                                     ar=self.model[instrument]['params'].a,\
-                                                                                    rprs=self.model[instrument]['params'].rp,\
+                                                                                    rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                     filter_wavelength=self.kelp_filt_wav[instrument],\
                                                                                     filter_transmittance=self.kelp_filt_trans[instrument],\
                                                                                     hotspot_offset=hotspot_off, c11=cml11, fprime=fprime,\
@@ -5141,7 +5170,7 @@ class model(object):
                                                                                                       t0=self.model[instrument]['params'].t0,\
                                                                                                       per=self.model[instrument]['params'].per,\
                                                                                                       ar=self.model[instrument]['params'].a,\
-                                                                                                      rprs=self.model[instrument]['params'].rp,\
+                                                                                                      rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                       w0=w0, wp=wp, Ag=agkelp, x1=x1, x2=x2,\
                                                                                                       nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -5411,6 +5440,8 @@ class model(object):
             self.kelpinhomo_iname = {}
             self.kelpthm_iname = {}
             self.phaseoffset_iname = {}
+            # (Each of these coefficients can be given for its own instruments.)
+            self.cowanagol_iname = {'C1': {}, 'D1': {}, 'C2': {}, 'D2': {}}
             # To make transit depth (for batman and catwoman models) will be shared by different instruments, set the correct variable name for each:
             self.p_iname = {}
             self.p1_iname = {}
@@ -5425,6 +5456,8 @@ class model(object):
                 self.kelpinhomo_iname['p' + str(i)] = {}
                 self.kelpthm_iname['p' + str(i)] = {}
                 self.phaseoffset_iname['p' + str(i)] = {}
+                for coefficient in self.cowanagol_iname:
+                    self.cowanagol_iname[coefficient]['p' + str(i)] = {}
             self.ndatapoints_all_instruments = 0
             # Variable that turns to false only if there are no TTVs. Otherwise, always positive:
             self.Tflag = False
@@ -5493,7 +5526,8 @@ class model(object):
                         else:
                             self.model[instrument]['params'], self.model[instrument]['m'] = init_catwoman(self.times[instrument], self.dictionary[instrument]['ldlaw'],\
                                                                                                         nresampling = self.dictionary[instrument]['nresampling'],\
-                                                                                                        etresampling = self.dictionary[instrument]['exptimeresampling'])
+                                                                                                        etresampling = self.dictionary[instrument]['exptimeresampling'],
+                                                                                                          eclipse=self.dictionary[instrument]['TranEclFit'])
                     else:
                         if not self.dictionary[instrument]['TransitFitCatwoman']:
                             if self.dictionary[instrument]['TransitFit']:
@@ -5507,7 +5541,8 @@ class model(object):
                                                                                                                 self.dictionary[instrument]['ldlaw'])
                         else:
                             self.model[instrument]['params'], self.model[instrument]['m'] = init_catwoman(self.times[instrument], \
-                                                                                                               self.dictionary[instrument]['ldlaw'])
+                                                                                                               self.dictionary[instrument]['ldlaw'],
+                                                                                                          eclipse=self.dictionary[instrument]['TranEclFit'])
                     # Individual transit lightcurves for each planet:
                     for i in self.numbering:
                         self.model[instrument]['p' + str(i)] = np.ones(
@@ -5605,6 +5640,18 @@ class model(object):
 
                             raise Exception('Prior for fp is not properly defined: must be, e.g., fp_p1, fp_p1_inst or fp_p1_inst1_inst2. Currently is '+pname)
                         
+                    vec = pname.split('_')
+                    if vec[0] in self.cowanagol_iname and len(vec) > 1 and vec[1] in self.cowanagol_iname[vec[0]]:
+
+                        # As fp: C1_p1 is for all instruments; C1_p1_inst and C1_p1_inst1_inst2, for the ones named
+                        if len(vec) == 2:
+
+                            self.cowanagol_iname[vec[0]][vec[1]][instrument] = ''
+
+                        elif instrument in vec[2:]:
+
+                            self.cowanagol_iname[vec[0]][vec[1]][instrument] = '_' + '_'.join(vec[2:])
+
                     if pname[0:9] == 'aglambert':
 
                         # Note that amplitude can be a planetary and instrumental parameter
@@ -6066,9 +6113,10 @@ class gaussian_process(object):
                     (parameter_values['sigma_w_' + self.jitter_instrument] *
                      self.sigma_factor)**2)
                 base_index += 1
+            # george adds this constant up once per dimension of the kernel, so we divide the variance by them:
             self.parameter_vector[base_index] = np.log(
                 (parameter_values['GP_sigma_' + self.input_instrument[0]] *
-                 self.sigma_factor)**2.)
+                 self.sigma_factor)**2. / self.nX)
             alpha_name = 'alpha' if self.kernel_name == 'SEKernel' else 'malpha'
             for i in range(self.nX):
                 self.parameter_vector[base_index + 1 + i] = np.log(

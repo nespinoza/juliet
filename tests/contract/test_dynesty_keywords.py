@@ -10,6 +10,7 @@ The fits here are tiny (a few dozen live points, a few hundred iterations): they
 the posterior.
 """
 import functools
+import glob
 import warnings
 
 import numpy as np
@@ -85,3 +86,32 @@ def test_the_same_seed_gives_the_same_samples(sampler, tmp_path):
         results = fit(sampler, str(tmp_path / str(repeat)) + '/', rstate=np.random.default_rng(7))
         samples.append(np.column_stack([results.posteriors['posterior_samples'][name] for name in TRUTH]))
     np.testing.assert_array_equal(samples[0], samples[1])
+
+
+class Interrupted(Exception):
+    pass
+
+
+@pytest.mark.parametrize('sampler', ['dynesty', 'dynamic_dynesty'])
+def test_dynesty_resume_continues_an_interrupted_fit(sampler, monkeypatch, out_folder):
+    """Until 2.2.10, dynamic_dynesty started again from the beginning unless resume=True was given too."""
+    loglike, calls = juliet.fit.loglike, []
+
+    def interrupted(self, *args, **kwargs):
+        calls.append(1)
+        if len(calls) == 400:
+            raise Interrupted
+        return loglike(self, *args, **kwargs)
+
+    interrupted.__name__ = 'loglike'  # the name under which it is saved in the checkpoint
+    with monkeypatch.context() as patch, pytest.raises(Interrupted):
+        patch.setattr(juliet.fit, 'loglike', interrupted)
+        fit(sampler, out_folder, dynesty_save_states=True, checkpoint_every=1e-6)
+    checkpoint, = glob.glob(out_folder + '*_checkpoint.pkl')
+    before = np.array(dynesty.utils.restore_sampler(checkpoint).saved_run['logl'])
+    assert len(before) > 20
+
+    results = fit(sampler, out_folder, dynesty_resume=True)
+    after = results.posteriors['dynesty_output'].logl
+    assert np.isin(before, after).all()
+    assert len(after) > len(before)

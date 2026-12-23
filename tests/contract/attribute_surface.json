@@ -194,6 +194,7 @@
   "Tflag": "bool",
   "Tparametrization": "dict",
   "aglambert_iname": "dict",
+  "cowanagol_iname": "dict",
   "data": "dict",
   "dictionary": "dict",
   "ecclim": "number",
