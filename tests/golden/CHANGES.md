@@ -29,3 +29,10 @@ Every change to `tests/golden/data/` is recorded here, automatically, by `pytest
 - **Commit:** 202799e (with uncommitted changes under juliet/)
 - **Dependencies:** python=3.12.14, numpy=2.2.6, scipy=1.17.1, batman-package=2.5.3, radvel=1.6.4, george=0.4.4, celerite=0.4.3, dynesty=2.1.5, catwoman=1.1.0
 - **Files (11):** joint_one_planet, rv_ecc_omega, rv_ecosomega, rv_fixed_priors, rv_linear_model, rv_one_planet, rv_secosomega, rv_trend_custom_ta, rv_trend_line, rv_trend_quadratic, rv_two_planets
+
+## 2026-12-23 12:38 UTC
+
+- **Reason:** Category C, approved by the maintainer. The variance of SEKernel and M32Kernel with n external parameters is now GP_sigma**2; it was n GP_sigma**2 (step 1.7e).
+- **Commit:** 4212c3a (with uncommitted changes under juliet/)
+- **Dependencies:** python=3.12.14, numpy=2.2.6, scipy=1.17.1, batman-package=2.5.3, radvel=1.6.4, george=0.4.4, celerite=0.4.3, dynesty=2.1.5, catwoman=1.1.0
+- **Files (8):** gp_lc_global_M32Kernel_two_regressors, gp_lc_global_SEKernel_two_regressors, gp_lc_instrument_M32Kernel_two_regressors, gp_lc_instrument_SEKernel_two_regressors, gp_rv_global_M32Kernel_two_regressors, gp_rv_global_SEKernel_two_regressors, gp_rv_instrument_M32Kernel_two_regressors, gp_rv_instrument_SEKernel_two_regressors

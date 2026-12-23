@@ -17,6 +17,8 @@ These are checked by `tests/unit/test_gp_dense.py`, whose closed forms are in `t
 | `CeleriteDoubleSHOKernel` | Sum of two SHOs, the same as celerite2's `RotationTerm`, with `ω₂ = 8π Q₂ / (P sqrt(4 Q₂² − 1))` | Not in the kernel list of the paper. Before 2.2.11, `ω₂` used `Q₁`. |
 | `CeleriteMaternSHOKernel` | Matern plus SHO | **`GP_sigma` isn't converted from ppm.** |
 
+With several external parameters, `α τ²` in `SEKernel` and `M32Kernel` is `Σᵢ αᵢ τᵢ²`. Before 2.2.11, their variance was then `n (f σ)²`, with `n` the number of parameters.
+
 ## Noise terms
 
 - **Jitter:** per-instrument GPs carry it as a kernel term. Global GPs add it to `yerr`. For celerite kernels the per-instrument jitter parameter is `log(f σ_w)`, for george kernels it is `log((f σ_w)²)`; both give the same variance.

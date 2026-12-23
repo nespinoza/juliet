@@ -135,3 +135,38 @@ def test_multinest_warns_about_a_long_path_but_still_runs(tmp_path, monkeypatch)
 def test_multinest_without_results_for_a_long_path_gives_a_clear_error(tmp_path, monkeypatch):
     with pytest.warns(UserWarning, match='MultiNest output files'), pytest.raises(RuntimeError, match='shorter out_folder'):
         multinest_fit(tmp_path, monkeypatch, 70, writes=False)
+
+
+@pytest.mark.parametrize('law,use', [('exponential', 'u1 and u2'), ('power2', 'u1 and u2'), ('nonlinear', 'c1, c2, c3 and c4')])
+def test_q1_and_q2_with_a_law_that_has_none(law, use):
+    # It was an UnboundLocalError when fitting.
+    with pytest.raises(ValueError, match='instrument A.*' + use):
+        juliet.load(priors=make_priors(transit_parameters()), ld_laws=law, **lc_data())
+
+
+def prior_file(tmp_path, params, starts=None):
+    lines = [' '.join([name, 'uniform', '0.,1e10'] + ([repr(starts[name])] if starts else [])) for name in params]
+    path = tmp_path / 'priors_in.dat'
+    path.write_text('\n'.join(lines) + '\n')
+    return str(path)
+
+
+def test_starting_point_with_a_prior_file(tmp_path):
+    """It was ignored without a warning. It now has precedence over the fourth column of the file."""
+    params, data = transit_parameters(), lc_data()
+    without = juliet.load(priors=prior_file(tmp_path, params), starting_point=params, **data)
+    assert without.starting_point == params
+    path = prior_file(tmp_path, params, starts=params)
+    assert juliet.load(priors=path, **data).starting_point == params
+    given = {'p_p1': 0.123}
+    assert juliet.load(priors=path, starting_point=given, **data).starting_point == dict(params, **given)
+    assert given == {'p_p1': 0.123}
+
+
+def test_starting_point_for_some_parameters_is_written_to_the_output_folder(tmp_path):
+    params = transit_parameters()
+    out = str(tmp_path / 'out') + '/'
+    juliet.load(priors=prior_file(tmp_path, params), starting_point={'p_p1': 0.123}, out_folder=out, **lc_data())
+    lines = {line.split()[0]: line.split() for line in open(out + 'priors.dat') if line.strip()}
+    assert len(lines['p_p1']) == 4 and float(lines['p_p1'][3]) == 0.123
+    assert len(lines['P_p1']) == 3

@@ -89,6 +89,59 @@ def test_phase_curve_of_an_eclipse_only_model(name, extra, log_like_calc):
     assert np.ptp(computed) > 1e-6  # and there is something to compare
 
 
+# Fixed in 2.2.11: with TTVs, the Lambertian phase curve used an orbit and a radius that were never updated.
+@pytest.mark.parametrize('log_like_calc', [False, True])
+@pytest.mark.parametrize('orbit', [{}, {'ecc_p1': 0.3, 'omega_p1': 70.}], ids=['circular', 'eccentric'])
+@pytest.mark.parametrize('name', PHASE_CURVES)
+def test_ttvs_of_zero_leave_the_phase_curve_alone(name, orbit, log_like_calc):
+    params = dict(NORMALIZED, **PHASE_CURVES[name])
+    params.update(orbit)
+    if name != 'lambert':
+        params['fp_p1'] = 5e-4
+    fluxes = []
+    for extra in ({}, {'dt_p1_A_0': 0.}):
+        _, model = build(dict(params, **extra), 'lc', **lc_data())
+        model.log_like_calc = log_like_calc
+        model.generate(dict(params, **extra))
+        fluxes.append(model.model['A']['M'].copy())
+    np.testing.assert_allclose(fluxes[0], fluxes[1], rtol=1e-12)
+
+
+@pytest.mark.parametrize('supersampled', [False, True])  # it raised an error until 2.2.10
+@pytest.mark.parametrize('ttvs', [{}, {'dt_p1_A_0': 0.01}], ids=['no_ttvs', 'ttvs'])
+def test_lambertian_phase_curve_against_its_equation(ttvs, supersampled):
+    """Equations of Section 4.4.3 of Deline et al. (2022), for a circular orbit."""
+    params, data = dict(NORMALIZED, aglambert_p1=0.3, **ttvs), lc_data()
+    if supersampled:
+        data.update(lc_instrument_supersamp=['A'], lc_n_supersamp=[5], lc_exptime_supersamp=[0.001])
+    _, model = build(params, 'lc', **data)
+    model.generate(params)
+    phase = (data['t_lc']['A'] - params['t0_p1']) / params['P_p1']
+    z = np.arccos(-np.cos(2. * np.pi * phase) * np.sqrt(1. - (params['b_p1'] / params['a_p1'])**2))
+    expected = 1. + 0.3 * (params['p_p1'] / params['a_p1'])**2 * (np.sin(z) + (np.pi - z) * np.cos(z)) / np.pi
+    from_event = np.abs((phase + 0.25) % 0.5 - 0.25) * params['P_p1']
+    outside = from_event > 0.15
+    assert outside.sum() > 10
+    np.testing.assert_allclose(model.model['A']['M'][outside], expected[outside], rtol=0., atol=1e-12)
+
+
+# Fixed in 2.2.11: these coefficients had to be given for the same instruments as fp (KeyError otherwise).
+@pytest.mark.parametrize('fp,coefficients', [('fp_p1_{}', '{}_p1'), ('fp_p1', '{}_p1_{}'), ('fp_p1_A_B', '{}_p1')])
+def test_cowan_agol_coefficients_can_be_given_for_other_instruments_than_fp(fp, coefficients):
+    names, curve = ('A', 'B'), PHASE_CURVES['cowan_agol']
+    base = dict(transit_parameters(names), t_secondary_p1=2458460.5 + 0.85)
+
+    def fluxes(extra):
+        params = dict(base, **extra)
+        _, model = build(params, 'lc', **lc_data(names))
+        model.generate(params)
+        return [model.model[name]['M'].copy() for name in names]
+
+    mixed = {fp.format(name): 5e-4 for name in names}
+    mixed.update({coefficients.format(key[:2], name): value for key, value in curve.items() for name in names})
+    np.testing.assert_array_equal(fluxes(mixed), fluxes(dict(curve, fp_p1=5e-4)))
+
+
 def test_phase_offset_of_an_eclipse_only_model_against_its_equation():
     """Out of eclipse, the sine model is 1 + fp (1 + sin(2 pi phase - pi/2 + offset)) / 2."""
     params = {k: v for k, v in NORMALIZED.items() if k not in ('q1_A', 'q2_A')}

@@ -61,3 +61,11 @@ def test_reverse_bp_stays_in_the_allowed_triangle(pl, pu):
     b, p = utils.reverse_bp(r1, r2, pl, pu)
     assert np.all((b >= 0.) & (b <= 1. + p + 1e-12))
     assert np.all((p >= pl - 1e-12) & (p <= pu + 1e-12))
+
+
+@pytest.mark.parametrize('law', ['exponential', 'power2', 'nonlinear'])
+@pytest.mark.parametrize('function', [utils.reverse_ld_coeffs, utils.reverse_q_coeffs, utils.convert_ld_coeffs])
+def test_laws_without_q1_and_q2(function, law):
+    # It was an UnboundLocalError (or it returned nothing).
+    with pytest.raises(ValueError, match=law):
+        function(law, 0.2, 0.3)

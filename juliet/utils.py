@@ -84,6 +84,14 @@ def init_batman(t, ld_law, nresampling=None, etresampling=None):
 
      return params,m
 
+def full_disk_rp(params):
+    """
+    Radius of the planet as a full disk: rp or, for the two semi-circles (rp and rp2) of an asymmetric transit, the radius
+    of the disk with their same area.
+    """
+    rp2 = getattr(params, 'rp2', None)
+    return params.rp if rp2 is None else np.sqrt((params.rp**2 + rp2**2) / 2.)
+
 def batman_light_curve(m, params):
     """
     m.light_curve(params), for a transit or an eclipse model. For an eclipse, batman finds the time of conjunction
@@ -91,14 +99,38 @@ def batman_light_curve(m, params):
     has just set, which ignores t_secondary. So evaluating the same sample twice in a row gave two different eclipses
     (and the stored log-likelihoods of the repeated posterior samples were wrong). Setting the time of conjunction here
     gives the same model whatever was evaluated before.
-    """
-    if getattr(m, 'transittype', 1) == 2:
-        params.t0 = m.get_t_conjunction(params)
-    return m.light_curve(params)
 
-def init_catwoman(t, ld_law, nresampling = None, etresampling = None):
+    The planet of an eclipse is a full disk (see full_disk_rp).
+    """
+    if getattr(m, 'transittype', 1) != 2:
+        return m.light_curve(params)
+
+    params.t0 = m.get_t_conjunction(params)
+    rp = params.rp
+    params.rp = full_disk_rp(params)
+    light_curve = m.light_curve(params)
+    params.rp = rp
+    return light_curve
+
+def lambertian_phase_curve(t, params, geometric_albedo):
+    """
+    Light reflected by a Lambertian sphere at the times t, relative to the star's flux (Deline et al. 2022, Section 4.4.3).
+
+    The params are the ones of batman, after computing the eclipse with them (see batman_light_curve), which sets params.t0
+    to the time of conjunction.
+    """
+    true_anomaly = batman._rsky._getf(t, params.t0, params.per, params.a, np.radians(params.inc), params.ecc,
+                                      np.radians(params.w), 2, 1)
+    phase_angle = np.arccos(-np.sin(np.radians(params.w) + true_anomaly) * np.sin(np.radians(params.inc)))
+    ecc_factor = (1 + params.ecc * np.cos(true_anomaly)) / (1 - params.ecc**2)
+    return geometric_albedo * (full_disk_rp(params) * ecc_factor / params.a)**2 * \
+        (np.sin(phase_angle) + (np.pi - phase_angle) * np.cos(phase_angle)) / np.pi
+
+
+def init_catwoman(t, ld_law, nresampling = None, etresampling = None, eclipse = False):
     """  
-    This function initializes the catwoman code.
+    This function initializes the catwoman code. If eclipse is True, the model returned is a list, as in init_batman: the
+    catwoman model of the transit and the batman model of the eclipse (see batman_light_curve).
     """
 
     params = catwoman.TransitParams()
@@ -113,6 +145,8 @@ def init_catwoman(t, ld_law, nresampling = None, etresampling = None):
     params.phi = 90.
     if ld_law == 'linear':
         params.u = [0.5]
+    elif ld_law == 'nonlinear':
+        params.u = [0.1, 0.1, 0.1, 0.1]
     else:
         params.u = [0.1, 0.3]
     params.limb_dark = ld_law
@@ -123,6 +157,8 @@ def init_catwoman(t, ld_law, nresampling = None, etresampling = None):
                                   t,
                                   supersample_factor=nresampling,
                                   exp_time=etresampling)
+    if eclipse:
+        m = [m, init_batman(t, ld_law, nresampling=nresampling, etresampling=etresampling)[1][1]]
     return params, m
 
 def correct_light_travel_time(times, params):
@@ -556,6 +592,16 @@ def get_all_TESS_data(object_name, radius = ".02 deg", get_PDC = True, get_all =
         return times, fluxes, fluxes_errors
 
 
+# Laws that can be sampled with q1 and q2 (Kipping 2013), or with q1 alone for the linear one:
+kipping2013_ld_laws = ['linear', 'quadratic', 'squareroot', 'logarithmic']
+
+
+def no_kipping2013_message(ld_law):
+    return ('The ' + str(ld_law) + ' limb-darkening law has no q1 and q2 parametrization (only the ' +
+            ', '.join(kipping2013_ld_laws) + ' ones do). Use ' +
+            ('c1, c2, c3 and c4' if ld_law == 'nonlinear' else 'u1 and u2') + ' instead.')
+
+
 def reverse_ld_coeffs(ld_law, q1, q2):
     if ld_law == 'quadratic':
         coeff1 = 2. * np.sqrt(q1) * q2
@@ -568,6 +614,8 @@ def reverse_ld_coeffs(ld_law, q1, q2):
         coeff2 = 1. - np.sqrt(q1)
     elif ld_law == 'linear':
         return q1, q2
+    else:
+        raise ValueError(no_kipping2013_message(ld_law))
     return coeff1, coeff2
 
 
@@ -581,6 +629,8 @@ def reverse_q_coeffs(ld_law, u1, u2):
     elif ld_law == 'logarithmic':
         q1 = (1. - u2)**2
         q2 = (1. - u1) / (1. - u2)
+    else:
+        raise ValueError(no_kipping2013_message(ld_law))
     return q1, q2
 
 
@@ -594,6 +644,8 @@ def convert_ld_coeffs(ld_law, coeff1, coeff2):
     elif ld_law == 'logarithmic':
         q1 = (1 - coeff2)**2
         q2 = (1. - coeff1) / (1. - coeff2)
+    else:
+        raise ValueError(no_kipping2013_message(ld_law))
     return q1, q2
 
 

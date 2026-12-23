@@ -119,3 +119,34 @@ def test_every_kernel_in_juliet_is_covered():
     data, params = setup('CeleriteMaternKernel', 'rv', 'instrument')
     dataset, _ = build(params, 'rv', **data)
     assert set(dataset.rv_options['X']['noise_model'].all_kernel_variables) == set(KERNELS)
+
+
+# The george kernels with two external parameters. Until 2.2.10, their variance was twice GP_sigma**2.
+TWO_REGRESSORS = {'SEKernel': ('alpha', lambda s: np.exp(-0.5 * s)),
+                  'M32Kernel': ('malpha', lambda s: (1. + np.sqrt(3. * s)) * np.exp(-np.sqrt(3. * s)))}
+
+
+@pytest.mark.parametrize('mode', ['instrument', 'global'])
+@pytest.mark.parametrize('kind', ['lc', 'rv'])
+@pytest.mark.parametrize('kernel', TWO_REGRESSORS)
+def test_two_external_parameters(kernel, kind, mode):
+    """GP_sigma is the standard deviation of the GP, whatever the number of external parameters."""
+    data, params = setup(kernel, kind, mode)
+    alpha, shape = TWO_REGRESSORS[kernel]
+    suffixes = (kind,) if mode == 'global' else INSTRUMENTS
+    X = {name: np.column_stack([x, np.sin(x)]) for name, x in data['GP_regressors_' + kind].items()}
+    data['GP_regressors_' + kind] = X
+    for suffix in suffixes:
+        params['GP_{}1_{}'.format(alpha, suffix)] = 0.7
+    _, model = build(params, kind, **data)
+    model.generate(params)
+
+    expected = 0.
+    for suffix in suffixes:
+        names = INSTRUMENTS if mode == 'global' else (suffix,)
+        _, r, variances = arrays(kind, data, params, names, kernel)
+        alphas = [params['GP_{}{}_{}'.format(alpha, i, suffix)] for i in range(2)]
+        s = sum(a * (x[:, None] - x[None, :])**2 for a, x in zip(alphas, X[suffix].T))
+        sigma = params['GP_sigma_' + suffix] * (1e-6 if kind == 'lc' else 1.)
+        expected += gaussian_loglike(r, sigma**2 * shape(s), variances)
+    assert model.get_log_likelihood(params) == pytest.approx(expected, abs=TOLERANCE[kind]['loglike'])
