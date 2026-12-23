@@ -73,7 +73,7 @@ linear model:
     priors = {}
 
     # Name of the parameters to be fit:
-    params = ['P_p1','t0_p1','r1_p1','r2_p1','q1_CHAT','q2_CHAT','ecc_p1','omega_p1',\
+    params = ['P_p1','t0_p1','p_p1','b_p1','q1_CHAT','q2_CHAT','ecc_p1','omega_p1',\
                   'rho', 'mdilution_CHAT', 'mflux_CHAT', 'sigma_w_CHAT', 'theta0_CHAT']
 
     # Distributions:
@@ -92,7 +92,7 @@ linear model:
 
     # Load dataset:
     dataset = juliet.load(priors=priors, lcfilename = 'lc_lm.dat', out_folder = 'lm_transit_fit')
-    results = dataset.fit(n_live_points = 300)
+    results = dataset.fit()
 
 Now let's plot it:
 

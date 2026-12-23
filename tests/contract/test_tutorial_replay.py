@@ -23,31 +23,11 @@ SNIPPETS = {
     'user/quicktest': {15: 'priors, times and flux stand for the reader\'s own data'},
     'tutorials/photometry': {15: 'priors, times and flux stand for the reader\'s own data'},
     'tutorials/multithreading': {42: 'assumes a dataset from another tutorial'},
-    'tutorials/transitfits': {480: 'assumes the LCOGT and SWOPE data and priors are loaded'},
+    'tutorials/transitfits': {478: 'assumes the LCOGT and SWOPE data and priors are loaded'},
 }
 
-SUBPLOT_STRING = 'plt.subplot is given a string such as \'211\', which matplotlib no longer accepts (it needs 211).'
-# Blocks that raise today. {page: {line: why}}
-FAILING = {
-    'tutorials/transitfits': {
-        198: 'SyntaxError: a space follows the line-continuation backslash.',
-        250: 'plt.errorbar gets xerr of shape (1, 2) for one point, which matplotlib no longer accepts.',
-        345: SUBPLOT_STRING,
-    },
-    'tutorials/rvfits': {
-        218: 'SyntaxError: a space follows the line-continuation backslash.',
-    },
-    'tutorials/gps': {
-        531: SUBPLOT_STRING,
-        570: 'Reads GP_regressors_rv_i-i-FEROS.dat, which isn\'t in docs/tutorials.',
-        618: SUBPLOT_STRING + ' It also needs the results of the block at line 570.',
-    },
-    'tutorials/ttvs': {
-        90: 'Uses np, but the tutorial never imports numpy.',
-        141: 'Uses np, but the tutorial never imports numpy.',
-        214: 'Uses n_live_points, which is never defined, and the priors of the block at line 141.',
-    },
-}
+# Blocks that raise today. {page: {line: why}}; none since juliet 2.2.11 (step 1.7c).
+FAILING = {}
 
 
 def page_path(page):

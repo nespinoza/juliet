@@ -25,7 +25,7 @@ import re
 
 
 DATASET_IDS = ['R1', 'R2', 'R3', 'R4a', 'R4b', 'R4c', 'R4d', 'R5', 'R6a', 'R6b', 'R6c', 'R7', 'R8a', 'R8b', 'R9a', 'R9b',
-               'R9c', 'S1a', 'S1b', 'S2', 'S3', 'S4', 'S5', 'S6', 'A1']
+               'R9c', 'S1a', 'S1b', 'S2', 'S3', 'S4', 'S5', 'S6', 'A1', 'R5b', 'R6d', 'R6e']
 
 # The main fits use dynesty's static sampler, juliet's default when pymultinest isn't installed:
 MAIN_SAMPLER = 'dynesty'
@@ -53,7 +53,7 @@ for name in ('R1', 'R2'):
     SETTINGS[name]['n_live_points'] = 1000
 # With 500 or 1000 live points, these landed in different posterior modes from one repeat to the next in ref-2.2.10
 # (by 4 to 2500 sigma; on R3, R5 and R6b a grazing solution instead of the planet). Set before ref-2.2.10 was merged:
-MULTIMODAL = ['R2', 'R3', 'R4b', 'R4c', 'R5', 'R6b', 'R8a', 'R8b', 'S6']
+MULTIMODAL = ['R2', 'R3', 'R4b', 'R4c', 'R5', 'R6b', 'R8a', 'R8b', 'S6', 'R5b', 'R6e']
 for name in MULTIMODAL:
     SETTINGS[name]['n_live_points'] = 2000
 # Fixed per run, as ref-2.2.10 used them, so that a run keeps its seed when others are added or dropped (205 and 206

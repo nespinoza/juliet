@@ -113,16 +113,33 @@ JOINT_RV = (['mu_CORALIE14', 'mu_CORALIE07', 'mu_HARPS', 'mu_FEROS', 'K_p1', 'si
              [1e-3, 100.], [1e-3, 100.], [1., 10.], [2458325., 2458330.], [0., 100.], 0., 90.])
 
 
-def r5():
+def r5(cuts=False):
+    """cuts leaves out the two stretches of the light curve that Espinoza et al. (2020, Section 2) remove, as the tutorial
+    does from juliet 2.2.11 on, and has its prior on t0_p2."""
     priors = priors_from(TRANSIT_PARAMS, TRANSIT_DISTS, transit_hyperps(1., TESS_JD + 1325.55))
     priors.update(priors_from(*JOINT_RV))
-    return dict(priors=priors, rvfilename=str(TOI141_RVS), **tess('toi-141/TOI-141_TESS_s01.dat', offset=TESS_JD))
+    data = tess('toi-141/TOI-141_TESS_s01.dat', offset=TESS_JD)
+    if cuts:
+        # Same width as before, but with one transit time of each period alias inside, away from the edges:
+        priors['t0_p2']['hyperparameters'] = [2458327., 2458332.]
+        t = data['t_lc']['TESS'] - TESS_JD
+        good = ((t < 1347.5) | (t > 1349.3)) & (t < 1352.)
+        data = {key: {'TESS': values['TESS'][good]} for key, values in data.items()}
+    return dict(priors=priors, rvfilename=str(TOI141_RVS), **data)
 
 
 # ---------------------------------------------------------------- R6: docs/tutorials/transitfits.rst
-def r6(ground=False, ld_laws=None):
+# The stellar density of HATS-46 from Louden & Hartman (2021, MNRAS 501, 5393), Table 3: 1715 +/- 97 kg/m3, widened as
+# the tutorial explains.
+HATS_46_DENSITY = (['rho'], ['normal'], [[1715., 200.]])
+
+
+def r6(ground=False, ld_laws=None, density_prior=False):
+    """density_prior is the prior on rho that the tutorial has from juliet 2.2.11 on."""
     import numpy as np
     priors = priors_from(TRANSIT_PARAMS, TRANSIT_DISTS, transit_hyperps(4.7, 1358.4))
+    if density_prior:
+        priors.update(priors_from(*HATS_46_DENSITY))
     data = tess('hats-46/HATS-46_TESS_s02.dat')
     if ground:
         for instrument in ['LCOGT', 'SWOPE']:
@@ -298,13 +315,19 @@ DATASETS = {
            lambda: synthetic_lc('catwoman-asymmetric-transit')),
     'A1': ('Synthetic: a linear model with a Gaussian likelihood, whose posterior and evidence are known exactly '
            '(validation/analytic.py)', a1),
+    # The tutorials of 2.2.11 (plan, step 1.7c). New rows, so that R5 and R6 stay comparable with ref-2.2.10:
+    'R5b': ('TOI-141: as R5, without two noisier stretches of the TESS light curve (jointfits.rst)',
+            lambda: r5(cuts=True)),
+    'R6d': ('HATS-46: as R6a, with a prior on the stellar density (transitfits.rst)', lambda: r6(density_prior=True)),
+    'R6e': ('HATS-46: as R6b, with a prior on the stellar density (transitfits.rst)',
+            lambda: r6(ground=True, density_prior=True)),
 }
 # Datasets whose posterior has two peaks that the samplers weigh differently from one fit to the next: TOI-141 c's
 # period and its alias (4.760 and 4.785 d; Espinoza et al. 2020 find both). Each peak is compared on its own between
 # fits, and how the samples split between them (and anywhere else) is reported, not tested.
 # dataset: (parameter, {peak name: (low, high)}).
 TOI_141_C_ALIAS = ('P_p2', {'P_p2 near 4.760': (4.740, 4.772), 'P_p2 near 4.785': (4.772, 4.800)})
-MODES = {name: TOI_141_C_ALIAS for name in ('R4b', 'R4c', 'R5', 'R8a', 'R8b')}
+MODES = {name: TOI_141_C_ALIAS for name in ('R4b', 'R4c', 'R5', 'R5b', 'R8a', 'R8b')}
 # Parameters whose posterior a median and a width can't describe, so that comparing them between fits says nothing
 # about juliet: they are left out of compare_references.py, with the reason, and reported as left out.
 TOI_141_C_T0 = ('the prior on t0_p2 (2458325 to 2458330) is wider than the period (4.76 d), so the same orbit is '

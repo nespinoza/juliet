@@ -258,16 +258,16 @@ class load(object):
     :param priors: (optional, dict or string)
         This can be either a python ``string`` or a python ``dict``. If a ``dict``, this has to contain each of
         the parameters to be fit, along with their respective prior distributions and hyperparameters. Each key
-        of this dictionary has to have a parameter name (e.g., ``r1_p1``, ``sigma_w_TESS``), and each of
+        of this dictionary has to have a parameter name (e.g., ``p_p1``, ``sigma_w_TESS``), and each of
         those elements are, in turn, dictionaries as well containing two keys: a ``distribution``
         key which defines the prior distribution of the parameter and a ``hyperparameters`` key,
         which contains the hyperparameters of that distribution.
 
         Example setup of the ``priors`` dictionary:
             >>> priors = {}
-            >>> priors['r1_p1'] = {}
-            >>> priors['r1_p1']['distribution'] = 'Uniform'
-            >>> priors['r1_p1']['hyperparameters'] = [0.,1.]
+            >>> priors['p_p1'] = {}
+            >>> priors['p_p1']['distribution'] = 'Uniform'
+            >>> priors['p_p1']['hyperparameters'] = [0.,1.]
 
         The distributions (in any capitalisation) are ``uniform`` (hyperparameters: lower and upper limits), ``normal`` (mean and
         standard deviation), ``truncatednormal`` (mean, standard deviation, lower and upper limits), ``loguniform`` or its synonym
@@ -1779,7 +1779,12 @@ class fit(object):
         ``multinest`` if PyMultiNest is installed; ``dynesty`` if not.
 
     :param n_live_points: (optional, int)
-        Number of live-points to use on the nested sampling samplers. Default is 500.
+        Number of live-points to use on the nested sampling samplers. Default is 500. With few live-points, nested
+        sampling can miss the mode that holds most of the evidence, without any warning. If the posterior may have
+        several modes (e.g., radial-velocities with planets of unknown period, or transits with a low signal-to-noise),
+        use more live-points (e.g., 2000), and run the fit twice (each in its own ``out_folder``): the
+        log-evidences and the posteriors should agree within their errors. The posteriors of a second sampler should agree
+        too, but its log-evidences can differ by more than their errors, so only compare log-evidences from the same sampler.
 
     :param nwalkers: (optional if using emcee, int)
         Number of walkers to use by emcee. Default is 100.

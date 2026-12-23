@@ -61,7 +61,7 @@ is much smaller than the one for Sector 1 (which we tackle in the :ref:`gps` tut
    import matplotlib.pyplot as plt 
 
    # First, get arrays of times, normalized-fluxes and errors for HATS-46 
-   # from Sector 1 from MAST:
+   # from Sector 2 from MAST:
    t, f, ferr  = juliet.get_TESS_data('https://archive.stsci.edu/hlsps/'+\
                                       'tess-data-alerts/hlsp_tess-data-'+\
                                       'alerts_tess_phot_00281541555-s02_'+\
@@ -81,24 +81,34 @@ is much smaller than the one for Sector 1 (which we tackle in the :ref:`gps` tut
 Pretty nice dataset! The transits can be clearly seen by eye. The period seems to be about :math:`P \sim 4.7` days, in 
 agreement with the `Brahm et al., 2017 <https://arxiv.org/abs/1707.07093>`_ study, and the time-of-transit center 
 seems to be about :math:`t_0 \sim 1358.4` days. Let us now fit this lightcurve using these timing constraints as priors. 
-We will use the same "non-informative" priors for the rest of the transit parameters as was already done for TOI-141b 
-in the :ref:`quicktest` tutorial:
+For most of the other parameters we will use the same "non-informative" priors as was already done for TOI-141b 
+in the :ref:`quicktest` tutorial.
+
+The exception is the stellar density, ``rho``. The shape of a transit constrains the impact parameter and the stellar density together: 
+a planet that crosses the star closer to its limb, in front of a less dense star, gives almost the same lightcurve as one that crosses 
+closer to its center, in front of a denser one. Data like these, with four transits of a faint star, can't tell the two apart. But we know 
+more about this star than what its transits tell us, so let us use it: from its parallax, its colors and its spectrum (together with the 
+radial-velocities and earlier transits), `Louden & Hartman (2021) <https://arxiv.org/abs/2102.05420>`_ find a density of 
+:math:`1715 \pm 97` kg/m3 (their Table 3, for a circular orbit). We will use a normal prior with that mean and a standard deviation of 
+200 kg/m3. The prior is wider than their error for two reasons: the density depends on how the star is modelled (they get 1786 kg/m3 with 
+another set of stellar models, and 2204 kg/m3 with a mostly empirical method), and their fit includes the ground-based lightcurves that we 
+add below, whose information should not be used twice at full weight:
 
 .. code-block:: python
 
     priors = {}
 
     # Name of the parameters to be fit:
-    params = ['P_p1','t0_p1','r1_p1','r2_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
+    params = ['P_p1','t0_p1','p_p1','b_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
                   'rho', 'mdilution_TESS', 'mflux_TESS', 'sigma_w_TESS']
  
     # Distributions:
     dists = ['normal','normal','uniform','uniform','uniform','uniform','fixed','fixed',\
-                     'loguniform', 'fixed', 'normal', 'loguniform']
+                     'normal', 'fixed', 'normal', 'loguniform']
 
     # Hyperparameters
     hyperps = [[4.7,0.1], [1358.4,0.1], [0.,1], [0.,1.], [0., 1.], [0., 1.], 0.0, 90.,\
-                       [100., 10000.], 1.0, [0.,0.1], [0.1, 1000.]]   
+                       [1715., 200.], 1.0, [0.,0.1], [0.1, 1000.]]   
 
     # Populate the priors dictionary:
     for param, dist, hyperp in zip(params, dists, hyperps):
@@ -180,30 +190,18 @@ stores the posterior distribution of the fitted parameters --- we make use of th
 Transit parameter transformations
 ---------------------------------
 
-In the fit done in the previous section we fitted the Sector 2 *TESS* lightcurve of HATS-46b. There, however, we fitted for the transformed parameters 
-``r1_p1`` and ``r2_p1`` which parametrize the planet-to-star radius ratio, :math:`p = R_p/R_*`, and the impact parameter, in our case given by 
-:math:`b = (a/R_*)\cos i`, and the limb-darkening parametrization ``q1_TESS`` and ``q2_TESS``, which in our case parametrize the coefficients :math:`u_1` and 
-:math:`u_2` of the quadratic limb-darkening law. How do we transform the posterior distributions of those parametrizations, stored in the 
-``results.posteriors['posterior_samples']`` dictionary back to their physical parameters? ``juliet`` has built-in functions to do just this. 
-
-To transform from the :math:`(r_1,r_2)` plane to the :math:`(b,p)` plane, we have implemented the transformations described in 
-`Espinoza (2018) <https://ui.adsabs.harvard.edu/abs/2018RNAAS...2d.209E/abstract>`_. These require one defines the minimum and maximum allowed 
-planet-to-star radius ratio --- by default, within ``juliet`` the parametrization allows to 
-search for all planet-to-star radius ratios from :math:`p_l = 0` to :math:`p_u = 1` (and these can be modified in the ``fit`` object --- e.g., 
-``dataset.fit(...,pl= 0.0, pu = 0.2)``). The values used for each fit are always stored in ``results.posteriors['pl']`` and ``results.posteriors['pu']``. 
-In our case, then, to obtain the posterior distribution of :math:`b` and :math:`p`, we can use the ``juliet.utils.reverse_bp(r1,r2,pl,pu)`` function which 
-takes samples from the :math:`(r_1,r_2)` plane and converts them back to the :math:`(b,p)` plane. Let us do this transformation for the HATS-46b fit done above 
-and compare with the results obtained in `Brahm et al., 2017 <https://arxiv.org/abs/1707.07093>`_:
+In the fit done in the previous section we fitted the Sector 2 *TESS* lightcurve of HATS-46b. Two of the parameters we fitted for are the 
+planet-to-star radius ratio, :math:`p = R_p/R_*` (``p_p1``), and the impact parameter, in our case given by :math:`b = (a/R_*)\cos i` 
+(``b_p1``). These are physical parameters, so we can use their posterior distributions, stored in the ``results.posteriors['posterior_samples']`` 
+dictionary, as they are. Let us plot them for the HATS-46b fit done above and compare with the results obtained in 
+`Brahm et al., 2017 <https://arxiv.org/abs/1707.07093>`_:
 
 .. code-block:: python
 
     fig = plt.figure(figsize=(5,5))
-    # Store posterior samples for r1 and r2:
-    r1, r2 = results.posteriors['posterior_samples']['r1_p1'],\
-             results.posteriors['posterior_samples']['r2_p1'] 
-
-    # Transform back to (b,p):
-    b,p = juliet.utils.reverse_bp(r1, r2, 0., 1.)
+    # Store posterior samples for b and p:
+    b, p = results.posteriors['posterior_samples']['b_p1'],\
+           results.posteriors['posterior_samples']['p_p1']
 
     # Plot posterior distribution:
     plt.plot(b,p,'.',alpha=0.5)
@@ -215,16 +213,16 @@ and compare with the results obtained in `Brahm et al., 2017 <https://arxiv.org/
 
     # Plot them:
     plt.errorbar(np.array([bm]),np.array([pm]),\
-                 xerr = np.array([[bu-bm,bm-bl]]),\
-                 yerr = np.array([[pu-pm,pm-pl]]),\
+                 xerr = np.array([[bm-bl],[bu-bm]]),\
+                 yerr = np.array([[pm-pl],[pu-pm]]),\
                  fmt = 'o', mfc = 'white', mec = 'black',\
                  ecolor='black', ms = 15, elinewidth = 3, \
                  zorder = 5, label = 'This work')
 
     # Plot values in Brahm et al. (2017):
     plt.errorbar(np.array([0.634]),np.array([0.1088]),\
-                 xerr = np.array([[0.042,0.034]]), \
-                 yerr = np.array([0.0027]),zorder = 5,\ 
+                 xerr = np.array([[0.034],[0.042]]), \
+                 yerr = np.array([0.0027]),zorder = 5,\
                  label = 'Brahm et al. (2017)', fmt='o', \
                  mfc = 'white', elinewidth = 3, ms = 15) 
 
@@ -237,12 +235,13 @@ and compare with the results obtained in `Brahm et al., 2017 <https://arxiv.org/
 .. figure:: posterior_bp.png
    :alt: Posterior distribution of the impact parameter and planet-to-star radius ratio.
 
-The agreement with `Brahm et al., 2017 <https://arxiv.org/abs/1707.07093>`_ is pretty good! The planet-to-star 
-radius ratios are consistent within one-sigma, and the (uncertain for *TESS*) impact parameter is consistent at 
-less thant 2-sigma with the one published in that work. 
+The agreement with `Brahm et al., 2017 <https://arxiv.org/abs/1707.07093>`_ is pretty good! The impact 
+parameters are consistent within one-sigma, and the planet-to-star radius ratio is consistent at less than 2-sigma with the one 
+published in that work. 
 
-What about the limb-darkening coefficients? ``juliet`` also has a built-in function to perform the inverse 
-transformation in order to obtain them --- this is the ``juliet.utils.reverse_ld_coeffs()`` function --- given 
+What about the limb-darkening coefficients? We didn't fit for them directly, but for ``q1_TESS`` and ``q2_TESS``, which in our case 
+parametrize the coefficients :math:`u_1` and :math:`u_2` of the quadratic limb-darkening law. ``juliet`` has a built-in function to perform 
+the inverse transformation in order to obtain them --- this is the ``juliet.utils.reverse_ld_coeffs()`` function --- given 
 a limb-darkening law and the parameters :math:`q_1` and :math:`q_2`, this function gives back the limb-darkening 
 coefficients :math:`u_1` and :math:`u_2`. Let us plot the posterior distribution of the limb-darkening coefficients; 
 let's compare them to theoretical limb-darkening coefficients using `limb-darkening <https://github.com/nespinoza/limb-darkening>`_ (`Espinoza & Jordan, 2015 <http://adsabs.harvard.edu/abs/2015MNRAS.450.1879E>`_):
@@ -264,8 +263,8 @@ let's compare them to theoretical limb-darkening coefficients using `limb-darken
     u1m,u1u,u1l = juliet.utils.get_quantiles(u1)
     u2m,u2u,u2l = juliet.utils.get_quantiles(u2)
     plt.errorbar(np.array([u1m]),np.array([u2m]),\
-                 xerr = np.array([[u1u-u1m,u1m-u1l]]),\
-                 yerr = np.array([[u2u-u2m,u2m-u2l]]),\
+                 xerr = np.array([[u1m-u1l],[u1u-u1m]]),\
+                 yerr = np.array([[u2m-u2l],[u2u-u2m]]),\
                  fmt = 'o', mfc = 'white', mec = 'black',\
                  ecolor='black', ms = 13, elinewidth = 3, \
                  zorder = 5, label = 'This work')
@@ -337,9 +336,9 @@ And with this one can simply run a ``juliet`` fit again:
     dataset = juliet.load(priors=priors, t_lc = times, y_lc = fluxes, \
                           yerr_lc = fluxes_error, out_folder = 'hats46-extra')
 
-    results = dataset.fit(n_live_points=300)
+    results = dataset.fit()
 
-This can actually take a little bit longer than just fitting the *TESS* data (a couple of extra minutes) --- 
+This can actually take longer than just fitting the *TESS* data (in our runs, seven minutes instead of one) --- 
 it is a 17-dimensional problem after all. Let us plot the results of the joint instrument fit:
 
 .. code-block:: python
@@ -358,7 +357,7 @@ it is a 17-dimensional problem after all. Let us plot the results of the joint i
    alphas = [0.1, 0.5, 0.5]
    for i in range(3):
        instrument = instruments[i]
-       plt.subplot('13'+str(i+1))
+       plt.subplot(1,3,i+1)
        # Plot phase-folded data:
        phases = juliet.utils.get_phases(dataset.times_lc[instrument], P, t0)
        plt.errorbar(phases, dataset.data_lc[instrument], \
@@ -376,7 +375,7 @@ it is a 17-dimensional problem after all. Let us plot the results of the joint i
 .. figure:: lc_final_joint_model.png
    :alt: Final fit involving TESS, Swope and LCOGT data.
 
-Pretty nice fit! The Swope data actually shows a little bit more scatter --- indeed, the :math:`\sigma_{w,SWOPE} = 1269^{+185}_{-155}` ppm, which 
+Pretty nice fit! The Swope data actually shows a little bit more scatter --- indeed, the :math:`\sigma_{w,SWOPE} = 1275^{+180}_{-154}` ppm, which 
 indicates that there seems to be some extra process happening in the lightcurve (e.g., systematics), which are being modelled in our fit with a 
 simple jitter term. So, how does the posteriors of our parameters compare with that of the *TESS*-only fit? We can repeat the plot made above for 
 the planet-to-star radius ratio and impact parameter to check:
@@ -384,9 +383,9 @@ the planet-to-star radius ratio and impact parameter to check:
 .. figure:: posterior_bp_joint.png
    :alt: Posterior distribution of a TESS-only fit and a TESS+LCOGT+Swope fit; compared with Brahm et al. (2017)
 
-Interesting! The transit depth is consistent between fits and with the work of `Brahm et al., 2017 <https://arxiv.org/abs/1707.07093>`_. Interestingly, 
-the impact parameter is practically the same as the *TESS*-only fit, and just shrinked a little bit. It is still consistent at 2-sigma with the 
-work of `Brahm et al., 2017 <https://arxiv.org/abs/1707.07093>`_, however.
+Interesting! The impact parameter is practically the same as in the *TESS*-only fit, and its distribution just shrinked a little bit. The planet-to-star radius 
+ratio is now about two times more precise, and smaller than in the *TESS*-only fit (but consistent with it at less than 2-sigma). Both parameters are now consistent within 
+one-sigma with the work of `Brahm et al., 2017 <https://arxiv.org/abs/1707.07093>`_ --- which is expected, as the LCOGT and Swope lightcurves are the ones of that work.
 
 A word on limb-darkening and model selection
 --------------------------------------------
@@ -411,7 +410,7 @@ model comparison tool:
 
 .. code-block:: python 
 
-   # Load Sector 1 data for HATS-46b again:
+   # Load Sector 2 data for HATS-46b again:
    t, f, ferr  = juliet.get_TESS_data('https://archive.stsci.edu/hlsps/'+\
                                       'tess-data-alerts/hlsp_tess-data-'+\
                                       'alerts_tess_phot_00281541555-s02_'+\
@@ -428,23 +427,23 @@ model comparison tool:
         priors = {}
         # If law is not the linear, set priors for q1 and q2. If linear, set only for q1:
         if ld_law != 'linear':
-            params = ['P_p1','t0_p1','r1_p1','r2_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
+            params = ['P_p1','t0_p1','p_p1','b_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
                       'rho', 'mdilution_TESS', 'mflux_TESS', 'sigma_w_TESS']
 
             dists = ['normal','normal','uniform','uniform','uniform','uniform','fixed','fixed',\
-                         'loguniform', 'fixed', 'normal', 'loguniform']
+                         'normal', 'fixed', 'normal', 'loguniform']
 
             hyperps = [[4.7,0.1], [1358.4,0.1], [0.,1], [0.,1.], [0., 1.], [0., 1.], 0.0, 90.,\
-                           [100., 10000.], 1.0, [0.,0.1], [0.1, 1000.]]
+                           [1715., 200.], 1.0, [0.,0.1], [0.1, 1000.]]
         else:
-            params = ['P_p1','t0_p1','r1_p1','r2_p1','q1_TESS','ecc_p1','omega_p1',\
+            params = ['P_p1','t0_p1','p_p1','b_p1','q1_TESS','ecc_p1','omega_p1',\
                       'rho', 'mdilution_TESS', 'mflux_TESS', 'sigma_w_TESS']
 
             dists = ['normal','normal','uniform','uniform','uniform','fixed','fixed',\
-                         'loguniform', 'fixed', 'normal', 'loguniform']
+                         'normal', 'fixed', 'normal', 'loguniform']
 
             hyperps = [[4.7,0.1], [1358.4,0.1], [0.,1], [0.,1.], [0., 1.], 0.0, 90.,\
-                           [100., 10000.], 1.0, [0.,0.1], [0.1, 1000.]]
+                           [1715., 200.], 1.0, [0.,0.1], [0.1, 1000.]]
 
         for param, dist, hyperp in zip(params, dists, hyperps):
             priors[param] = {}
@@ -462,16 +461,15 @@ In our runs this gave:
 
 .. code-block:: bash 
 
-    lnZ for linear limb-darkening law is:      64202.653 +- 0.040
-    lnZ for quadratic limb-darkening law is:   64202.182 +- 0.018
-    lnZ for logarithmic limb-darkening law is: 64202.652 +- 0.077
-    lnZ for squareroot limb-darkening law is:  64202.786 +- 0.041
+    lnZ for linear limb-darkening law is:      64204.372 +- 0.209
+    lnZ for quadratic limb-darkening law is:   64204.427 +- 0.209
+    lnZ for logarithmic limb-darkening law is: 64204.769 +- 0.208
+    lnZ for squareroot limb-darkening law is:  64204.839 +- 0.207
 
-At face value, the model with the largest log-evidence is the square-root law, whereas the one with the lowest log-evidence is the quadratic law. However, the difference between those two log-evidences 
-is very small: only :math:`\Delta \ln Z = 0.60` in favor of the square-root law, or an odds ratio between those laws of :math:`\exp\left(\Delta \ln Z\right) \approx 2` --- given the data, the square-root 
-law model is only about two times more likely than the quadratic law. Not much, to be honest --- I wouldn't bet my money on the quadratic law being wrong, so our assumption of a quadratic limb-darkening law 
-in our analyses above seems to be very good. It is unlikely more complex limb-darkening laws would have given better results, by the way: note how the simpler linear law is basically equally likely to the 
-square-root law (:math:`\exp\left(\Delta \ln Z\right) \approx 1`).
+At face value, the model with the largest log-evidence is the square-root law, whereas the one with the lowest log-evidence is the linear law. However, the difference between those two log-evidences 
+is very small: only :math:`\Delta \ln Z = 0.47` in favor of the square-root law, or an odds ratio between those laws of :math:`\exp\left(\Delta \ln Z\right) \approx 1.6`. Not much, to be honest --- 
+and the error on that difference is about 0.3 (each log-evidence has an error of about 0.2), so the order of the laws can change if you repeat the fits. In other words, these data can't tell the four laws apart, 
+and our assumption of a quadratic limb-darkening law in our analyses above seems to be fine.
 
 What if more than one instrument is being fit; how do we define limb-darkening laws for each instrument? The ``ld_laws`` flag can also take as input a comma-separated string where one indicates the law to be 
 used for each instrument in the form ``instrument-ldlaw``. For example, if we wanted to fit the TESS, LCOGT and Swope data and define a square-root law for the former and logarithmic law for the other instruments, 
@@ -480,7 +478,7 @@ we would do (assuming we have already loaded the data and priors to the ``priors
 .. code-block:: python 
 
     dataset = juliet.load(priors=priors, t_lc = times, y_lc = fluxes, \
-                          yerr_lc = fluxes_error,\
+                          yerr_lc = fluxes_error, out_folder = 'hats46-extra-laws', \
                           ld_laws = 'TESS-squareroot,LCOGT-logarithmic,SWOPE-logarithmic')
 
     results = dataset.fit()
