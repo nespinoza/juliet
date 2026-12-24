@@ -9,6 +9,7 @@ docs/dev/refactoring/fable_claude_refactoring.md). See validation/README.md for 
 - Repeat 0 of a run writes its bundle, validation/references/<reference>/<run>/ (see make_bundle.py).
   Repeats 1 to repeats - 1 only write <run>/repeat-<k>.json, for the run-to-run scatter.
 - juliet writes its own output to <scratch>/<reference>/<run>/run-<k>/, which stays out of the repository.
+- Ctrl+C stops the fits that are running and starts no more. (Ctrl+Z only suspends them.)
 - Resumable: a run whose bundle or repeat summary is complete is skipped. A failed run writes failure-<k>.json in
   the bundle folder, and is tried again next time.
 - A stored run whose settings differ from validation/settings.py, or whose inputs differ from validation/catalog.py
@@ -28,13 +29,19 @@ import json
 import multiprocessing
 import os
 import shutil
+import signal
 import sys
+import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-import numpy as np
+# UltraNest plots its results: with a display (such as X forwarding through ssh), matplotlib can wait for it forever.
+# Set before anything imports matplotlib; the processes of the fits inherit it.
+os.environ['MPLBACKEND'] = 'Agg'
+
+import numpy as np  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -228,12 +235,49 @@ def failure_path(references, reference, name, repeat):
 
 def child(name, reference, repeat, scratch, references, quick):
     """The body of a run's process: exits 0 after a fit and its bundle, 1 after recording why not."""
+    # Ctrl+C reaches every process of the terminal. The parent handles it, and stops this one (Processes.stop):
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
     try:
         fit(name, reference, repeat, scratch, references, quick)
     except Exception as error:
         record_failure(references, reference, name, repeat,
                        ''.join(traceback.format_exception(type(error), error, error.__traceback__)))
         sys.exit(1)
+
+
+class Stopped(Exception):
+    """The run was stopped with Ctrl+C, so it neither finished nor failed."""
+
+
+class Processes:
+    """The processes of the fits that are running, so that Ctrl+C can stop them all."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.running = set()
+        self.stopped = False
+
+    def start(self, process):
+        with self.lock:
+            if self.stopped:
+                raise Stopped()
+            process.start()
+            self.running.add(process)
+
+    def finished(self, process):
+        with self.lock:
+            self.running.discard(process)
+            if self.stopped:
+                raise Stopped()
+
+    def stop(self):
+        with self.lock:
+            self.stopped = True
+            for process in self.running:
+                process.terminate()
+
+
+PROCESSES = Processes()
 
 
 def run_in_process(name, reference, repeat, scratch, references, quick):
@@ -243,11 +287,12 @@ def run_in_process(name, reference, repeat, scratch, references, quick):
         failure.unlink()
     process = multiprocessing.get_context('spawn').Process(
         target=child, args=(name, reference, repeat, scratch, references, quick))
-    process.start()
+    PROCESSES.start(process)
     process.join()
     if process.exitcode == 0:
         out_folder = make_bundle.scratch_folder(scratch, reference, name, repeat)
         return json.loads((out_folder / 'run.json').read_text())['runtime_seconds']
+    PROCESSES.finished(process)
     if not failure.exists():
         # The process died without raising (a crash in compiled code): record the end of its log.
         log = make_bundle.scratch_folder(scratch, reference, name, repeat) / 'log.txt'
@@ -307,14 +352,20 @@ def main():
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         futures = {pool.submit(run_in_process, name, args.reference, repeat, scratch, references, args.quick):
                    (name, repeat) for name, repeat in todo}
-        for future in as_completed(futures):
-            name, repeat = futures[future]
-            try:
-                seconds = future.result()
-                print('{} run {}: done in {:.0f} s'.format(name, repeat, seconds), flush=True)
-            except Exception as error:
-                failures.append((name, repeat, error))
-                print('{} run {}: FAILED: {}'.format(name, repeat, error), flush=True)
+        try:
+            for future in as_completed(futures):
+                name, repeat = futures[future]
+                try:
+                    seconds = future.result()
+                    print('{} run {}: done in {:.0f} s'.format(name, repeat, seconds), flush=True)
+                except Exception as error:
+                    failures.append((name, repeat, error))
+                    print('{} run {}: FAILED: {}'.format(name, repeat, error), flush=True)
+        except KeyboardInterrupt:
+            print('Stopping the fits. The same command starts them again; finished runs are kept.', flush=True)
+            PROCESSES.stop()
+            pool.shutdown(wait=True, cancel_futures=True)
+            sys.exit(130)
     print('All references in {}: {:.1f} MB of {:.0f} MB.'.format(
         references, make_bundle.folder_size(references) / 1e6, make_bundle.BUDGET_ALL / 1e6))
     if failures:

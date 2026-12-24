@@ -73,7 +73,10 @@ instead. `run_reference.py` doesn't, because it is in `validation/`; it prints t
   is in `settings.py` (`SAMPLER_DATASETS`). `--main` runs the main fits only; `--dataset R3@multinest` runs one.
 - MultiNest runs need pymultinest and the MultiNest library, which the conda environment has and a venv doesn't.
   Without them they fail, which is recorded, and the rest go on.
-- It can be stopped and started again: finished runs are skipped.
+- It can be stopped (Ctrl+C) and started again: finished runs are skipped. Ctrl+Z doesn't stop it: it suspends the
+  fits, which stay in memory.
+- The scratch folder grows to about 5.5 GB per reference (114 runs). If your home folder has a quota, pass `--scratch` a
+  folder on another disk.
 - If a row of `settings.py` or a dataset's inputs in `catalog.py` change after runs were stored (more live points, or
   other priors), the script lists those runs and stops. `--rerun-changed` deletes their bundles (or repeat summaries) and scratch folders and fits them again;
   the scratch folder has to go too, because juliet reloads the results it finds there (before 2.2.11, any; from 2.2.11, it raises an error if they are of other inputs, but not if only the sampler's options changed).
