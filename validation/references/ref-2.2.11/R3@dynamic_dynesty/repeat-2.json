@@ -1,0 +1,111 @@
+{
+ "dataset": "R3",
+ "dependencies": {
+  "astropy": "7.2.2",
+  "batman-package": "2.5.3",
+  "catwoman": "1.1.0",
+  "celerite": "0.4.3",
+  "dynesty": "2.1.5",
+  "emcee": "3.1.6",
+  "george": "0.4.4",
+  "matplotlib": "3.11.1",
+  "multinest": "3.10",
+  "numpy": "2.2.6",
+  "pymultinest": "2.12",
+  "scipy": "1.17.1",
+  "ultranest": "4.5.0",
+  "zeus-mcmc": null
+ },
+ "description": "TOI-141: TESS transit (quicktest.rst)",
+ "finished": "2026-12-24T00:26:12+00:00",
+ "fit_kwargs": {},
+ "inputs": {
+  "priors": "ae3de3dc844c838d7f2ac43cd54e100e0aed7b7f25b7bff3af5fd3f2cf857ef7",
+  "t_lc": "b754ae859e504f3ca6e1cca571d300d4cb7237da36001b0ca9375f20f38e0780",
+  "y_lc": "e3c8ca77a3fcbf73c6797e4edad333c1ae7c37da1ca77233e371a697fb0000ca",
+  "yerr_lc": "232bec3517e83497a9b564d3b89e8996462a576a9579ffd8b618aa7e8b87da25"
+ },
+ "juliet": {
+  "commit": null,
+  "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
+  "version": "2.2.11"
+ },
+ "lnZ": 121607.86488733093,
+ "lnZerr": 0.13827183686749914,
+ "nposterior": 95511,
+ "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.11/R3@dynamic_dynesty/run-2",
+ "parameters": {
+  "P_p1": {
+   "free": true,
+   "lower": 6.550123585058465e-05,
+   "median": 1.0079284053656279,
+   "upper": 9.529355098703007e-05
+  },
+  "b_p1": {
+   "free": true,
+   "lower": 0.4171721385335717,
+   "median": 0.6283712264732702,
+   "upper": 0.2381408155179382
+  },
+  "mflux_TESS": {
+   "free": true,
+   "lower": 2.2902471766297602e-06,
+   "median": -1.54153264490346e-05,
+   "upper": 2.171745466406334e-06
+  },
+  "p_p1": {
+   "free": true,
+   "lower": 0.0006692802542342755,
+   "median": 0.014793798734303564,
+   "upper": 0.0012531494681598792
+  },
+  "q1_TESS": {
+   "free": true,
+   "lower": 0.14667285262636992,
+   "median": 0.21719747030203723,
+   "upper": 0.2650626238104269
+  },
+  "q2_TESS": {
+   "free": true,
+   "lower": 0.3101241788454401,
+   "median": 0.4344620797015917,
+   "upper": 0.3803232210701686
+  },
+  "rho": {
+   "free": true,
+   "lower": 923.2235406020816,
+   "median": 1318.1159874192588,
+   "upper": 1159.6629538759337
+  },
+  "sigma_w_TESS": {
+   "free": true,
+   "lower": 3.6137551183435903,
+   "median": 127.39601292527657,
+   "upper": 3.6062907379594407
+  },
+  "t0_p1": {
+   "free": true,
+   "lower": 0.0014699411999572476,
+   "median": 1325.5384784947746,
+   "upper": 0.0009928681083692936
+  }
+ },
+ "platform": "Linux-5.14.0-741.35.1.el9_9.x86_64-x86_64-with-glibc2.34",
+ "python": "3.12.16",
+ "quick": false,
+ "reference": "ref-2.2.11",
+ "repeat": 2,
+ "run": "R3@dynamic_dynesty",
+ "runtime_seconds": 2550.0,
+ "seeded": true,
+ "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
+ "settings": {
+  "bundle": "light",
+  "n_live_points": 2000,
+  "nthreads": null,
+  "sampler": "dynamic_dynesty",
+  "sampler_kwargs": {},
+  "seed": 2200
+ },
+ "started": "2026-12-23T23:43:42+00:00"
+}
