@@ -116,7 +116,7 @@ The full fits of every dataset run on a server with `validation/run_reference.py
 
 ## Samplers
 
-There's no seed for dynesty yet (issue #138), so these tests allow 5 posterior standard deviations from the true values. Measured on this problem:
+These tests allow 5 posterior standard deviations from the true values. Measured on this problem, without seeds (before 2.2.11, juliet didn't pass them on to dynesty: issue #138):
 
 | Sampler | Runs | Failures | Largest offset |
 |---|---:|---:|---:|
