@@ -698,8 +698,9 @@ Found so far (step 0.5c, 2026-12-21):
        - S1a and S1b moved, as expected: the TTV fix (#135). lnZ rises by 111 and 204, and the fits recover the truth.
        - Seven static dynesty runs are beyond the thresholds: R3, R9a and S5 (a parameter by 0.1 to 0.5 sigma), and R4b, R4c, S3 and S6 (lnZ). The cause is the random numbers: 2.2.10 dropped the seed of static dynesty (#138), 2.2.11 passes it. The likelihood did not change: with the same seed forced on both versions (60 live points), R3, R4b, R4c, R9a, R9b, S2, S3, S5 and S6 give the same samples, calls and lnZ, number for number; the runs that were already seeded in 2.2.10 (the other samplers) agree; and the replay test passes. The thresholds are narrower than the scatter between unseeded runs for these datasets (the three repeats of R4c in 2.2.10 span 14 in lnZ).
        - Against the literature, one new difference: R6d `p_p1`, 2.3 sigma from Brahm et al. (2018), marked in `EXPLAINED`.
-       - Still to do: `ref-2.2.11-samplers`.
+       - Still to do: `ref-2.2.11-samplers` (running since 2026-12-24).
   3. Finish the CHANGELOG, with a "Documentation" section listing what earlier versions documented badly (the table at the top of phase 1). Merge `dev-2.2.11` into `dev` and run the code suite and the replay test there.
+     - **Status (2026-12-24):** the CHANGELOG is finished except for the release date. It starts with a table of the fits that may have to be repeated.
   4. Merge `dev` into `master` and tag `v.2.2.11`. The maintainer publishes.
   5. Once 2.2.11 is on `master`, close the issues phase 1 fixed, each with a one-line comment that the fix is in 2.2.11. Each step PR has already commented on its issues. The list grows with each step; so far:
      - #135, multi-planet TTVs (PR #161);
