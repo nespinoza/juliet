@@ -81,6 +81,13 @@ HATS_46_A_R = ('Brahm et al. (2018), Louden & Hartman (2021), Patel & Espinoza (
                'in its outer 2 to 10 per cent. R7 (sector 1, with a GP) agrees with all four within 0.7 sigma. R6d and '
                'R6e have a density prior, as the tutorial does from 2.2.11 on.')
 EXPLAINED.update({name: {'aR_p1': HATS_46_A_R} for name in ('R6a', 'R6b', 'R6c')})
+EXPLAINED['R6d'] = {
+    'p_p1': 'The fit has TESS sector 2 alone, which prefers a deeper transit than the other data. With the density prior, '
+            'b is 0.66, as published, and p is 0.1155 +/- 0.0029; R6a, without that prior, has b near 0.3 and p = 0.111, '
+            'and its samples with b above 0.6 have p = 0.116 too. With the ground-based light curves (R6e), p is 0.1105, '
+            'within 0.7 sigma of Brahm et al. (2018). Ahrer et al. (2023) find 0.1125; Louden & Hartman (2021), Patel & '
+            'Espinoza (2022) and Kokori et al. (2023), 0.1085 to 0.1093.',
+}
 
 
 def bundles():
