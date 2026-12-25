@@ -25,8 +25,9 @@ The tests are in the repository, not in the package that ``pip`` installs, so yo
     pip install pytest catwoman
     pytest
 
-This takes about a minute, and doesn't use the network. Tests of optional packages you don't have (e.g., ``catwoman``)
-are skipped. There are two more groups that do small fits, and which you have to ask for:
+The tests take about a minute. Tests of optional packages you don't have (e.g., ``catwoman``)
+are skipped. There are two more sets of tests, which do small fits and only run if you ask
+for them:
 
 .. code-block:: bash
 
@@ -66,8 +67,8 @@ If you haven't changed the code, first check the versions of your packages: the 
 
 If you have changed the code:
 
-* **A golden test fails.** Your change altered the results. Unless that is what you meant to do, the change is wrong
-  and the stored number is right.
+* **A golden test fails.** Your change altered the results. Unless that is what you meant to do, the change is very
+  likely wrong, and the stored number right.
 * **A test reports** ``XPASS(strict)``. Bugs we know about have a test marked as an expected failure, and this one now
   passes. If you fixed the bug on purpose, delete the marker (and thank you!). If you didn't, find out why it changed.
 * **The test of public signatures fails.** You changed the arguments of a public function. Adding a keyword at the end

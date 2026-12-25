@@ -24,7 +24,7 @@ The old scripts that did real fits at import time are now in `examples/validatio
 
 ## What to do when a test fails
 
-**A golden test fails.** Your change altered results. Unless that is what you meant to do, the change is wrong and the baseline is right.
+**A golden test fails.** Your change altered results. Unless that is what you meant to do, the change is very likely wrong, and the baseline right.
 
 **A strict xfail reports `XPASS(strict)`.** A known bug no longer happens. If you fixed it on purpose, delete the marker. If you didn't, find out why it changed.
 
