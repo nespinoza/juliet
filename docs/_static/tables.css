@@ -1,0 +1,5 @@
+/* The Read the Docs theme never wraps the text of tables. These do: ".. list-table::" with ":class: wrapped". */
+.wy-table-responsive table.wrapped th,
+.wy-table-responsive table.wrapped td {
+    white-space: normal;
+}

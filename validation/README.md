@@ -100,9 +100,14 @@ environment:
 
     conda create --name juliet-validation-samplers --clone juliet-validation
     conda activate juliet-validation-samplers
-    conda install -c conda-forge numpy=2.2.6 scipy=1.17.1 ultranest pymultinest multinest
+    conda install -y -c conda-forge numpy=2.2.6 scipy=1.17.1 ultranest=4.6.3 pymultinest multinest
     python -m pip install --upgrade dynesty emcee
+    python -m pip list | grep -iE "dynesty|ultranest|emcee|multinest|numpy|scipy"
     python validation/run_reference.py --reference ref-2.2.11-samplers --all --repeats 3 --jobs 8 --scratch ~/juliet-scratch
+
+Check the versions that `pip list` prints before starting the fits. (Without `-y`, conda asks for a confirmation, and
+takes the next pasted line as the answer. `ultranest=4.6.3` was the newest when this was written: without a number,
+conda may keep the one installed.)
 
 `compare_references.py ref-2.2.11 ref-2.2.11-samplers` then reports every run that moved as a warning, because only the
 samplers differ (it checks the recorded versions). A sampler that juliet can't run any more fails its runs, and that is
