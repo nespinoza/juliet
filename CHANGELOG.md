@@ -100,6 +100,8 @@ Earlier changes that were badly documented, corrected in 2.2.11:
 - The 2.2.8 entry on `non_linear_functions` left out the instrument: the function goes in `non_linear_functions['instrument']['function']`, and the regressor in `non_linear_functions['instrument']['regressor']`. It didn't mention the `multiplicative` option either.
 - The docstring of `load` had the names for global models swapped (they are `lc` in `GP_regressors_lc` and `rv` in `GP_regressors_rv`), and said that `LMlceparamfile` and `LMrveparamfile` accept global linear models, which don't exist. The one of `fit` didn't have `zeus`, `dynesty_save_states`, `dynesty_resume`, `stellar_teff` and most of the `kelp` options.
 
+- `lnZerr`, the error on the log-evidence that samplers give, can be much smaller than how much the log-evidence changes between repeated fits. "The reference fits" shows by how much in our fits, and the tutorials that compare evidences now warn about it.
+
 Tutorials:
 - The transit tutorials (quick test, transit fits, joint fits, Gaussian processes, linear models, transit-timing variations) sampled `r1_p1` and `r2_p1`. They now sample `p_p1` and `b_p1`. The `r1`, `r2` parametrization still works, but it is no longer recommended: in our tests with `dynesty`, fits with it often ended in a grazing transit instead of in the planet's.
 - Fits whose posterior can have several modes use 2000 live points instead of 300, with the way to check that they are enough. With 300 to 500, repeated fits could give different answers. The others use `juliet`'s default (500), which has not changed. The docstring of `fit` says the same next to `n_live_points`.

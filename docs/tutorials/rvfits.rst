@@ -165,7 +165,8 @@ And let's perform the second ``juliet`` fit with this two-planet system:
    We used more live points here than the default (500) because the period of the second planet is unknown, and the posterior can have several 
    modes, one for each period that explains the data. With few live points, nested sampling can miss the mode that holds most of the evidence, 
    without any warning. The way to check this is to run the fit twice (each time in its own ``out_folder``) and compare the log-evidences and 
-   the posteriors: if they don't agree within their errors, use more live points.
+   the posteriors: if they don't agree, use more live points. (Don't expect the log-evidences to agree within their errors, 
+   though: those are usually too small for posteriors like this one. See :ref:`evidence_errors`.)
 
 Repeating the same plot as above we find:
 
@@ -265,7 +266,9 @@ In fact, the evidence is *worse* in this 3-planet fit (:math:`\ln Z_3 = -689.1`)
 If both models were equiprobable a-priori, these log-evidences mean that, given the data, the 2-planet model is about 
 8 times more likely than the 3-planet model. So it seems that if there is some extra variance in the dataset, given 
 the data at hand, this cannot be explained by an extra, third planetary signal alone --- at least not with periods between 
-1 and 40 days. But what if there is a *longer* period planet creating a trend in the data? We deal with this possibility next
+1 and 40 days. (Careful with that "8 times", though: when we repeat these two fits, their log-evidences change by several units from one 
+to the next, as shown in :ref:`evidence_errors`. What we can say is that a third planet doesn't clearly improve the fit.) 
+But what if there is a *longer* period planet creating a trend in the data? We deal with this possibility next
 
 Long-term trends in RV data
 -------

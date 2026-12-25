@@ -610,7 +610,8 @@ Outputs
 Once a ``juliet`` fit is ran (e.g., ``results = dataset.fit()``), this will generate a ``juliet.fit`` object which has several features 
 the user can explore. The most important is the ``juliet.fit.posteriors`` dictionary, which contains three important keys: 
 ``posterior_samples``, which is a dictionary having the posterior samples for all the fitted parameters, ``lnZ``, which has the 
-log-evidence for the current fit and ``lnZerr`` which has the error on the log-evidence. This same dictionary is also automatically 
+log-evidence for the current fit and ``lnZerr`` which has the error on the log-evidence (which can be too small, see 
+:ref:`evidence_errors`). This same dictionary is also automatically 
 saved to the output folder if there was one defined by the user as a .pkl file. 
 
 In addition, a file called ``posteriors.dat`` file is also printed out if an output folder is given, which is of the form
