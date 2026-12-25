@@ -24,7 +24,7 @@ The old scripts that did real fits at import time are now in `examples/validatio
 
 ## What to do when a test fails
 
-**A golden test fails.** Your change altered results. Unless that is what you meant to do, the change is wrong and the baseline is right.
+**A golden test fails.** Your change altered results. Unless that is what you meant to do, the change is very likely wrong, and the baseline right.
 
 **A strict xfail reports `XPASS(strict)`.** A known bug no longer happens. If you fixed it on purpose, delete the marker. If you didn't, find out why it changed.
 
@@ -116,7 +116,7 @@ The full fits of every dataset run on a server with `validation/run_reference.py
 
 ## Samplers
 
-There's no seed for dynesty yet (issue #138), so these tests allow 5 posterior standard deviations from the true values. Measured on this problem:
+These tests allow 5 posterior standard deviations from the true values. Measured on this problem, without seeds (before 2.2.11, juliet didn't pass them on to dynesty: issue #138):
 
 | Sampler | Runs | Failures | Largest offset |
 |---|---:|---:|---:|
