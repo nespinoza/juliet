@@ -74,6 +74,13 @@ EXPLAINED = {
                         'from 2.2.11 on.',
     },
 }
+EXPLAINED['R5b'] = dict.fromkeys(
+    ('rho', 'b_p1'),
+    'b and rho trade off, and the TESS light curve does not tell them apart: samples with b below 0.3 and above 0.6 have '
+    'the same median likelihood within 2 in lnL. The fit has a wide prior on rho (loguniform, 100 to 10000), and each run '
+    'covers part of the range: the medians of the six runs of ref-2.2.11 and ref-2.2.11-samplers go from 0.25 to 0.62 in b '
+    'and from 1340 to 2390 in rho, against 0.675 and 1127 in Espinoza et al. (2020). Not a difference between versions of '
+    'juliet or dynesty, as both references have runs near the published values.')
 HATS_46_A_R = ('Brahm et al. (2018), Louden & Hartman (2021), Patel & Espinoza (2022) and Ahrer et al. (2023) agree on '
                'a/R* (12.7 to 13.9). The fit has one TESS sector (R6c adds the LCOGT and SWOPE light curves of '
                'transitfits.rst) and no stellar density prior, so b and a/R* trade off: b is 0.35 +/- 0.2 against 0.60 '

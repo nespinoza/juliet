@@ -651,3 +651,7 @@ However, ``juliet`` has one more piece of data that can allow us to discriminate
 :math:`\ln Z = -677.7 \pm 0.1` --- the global model has a log-evidence which is :math:`\Delta \ln Z = 3.6` *higher* than this model and thus is about 
 40 times more likely than this FEROS-only instrument-by-instrument model. Given our data, then, it seems the *global* model is the best model at hand, at 
 least compared against the instrument-by-instrument models defined above.
+
+.. warning::
+   The log-evidences of fits like these change by up to 3 when we repeat them, much more than the errors of 0.1 above. So a :math:`\Delta \ln Z = 3.6` from one 
+   fit of each model is only a hint: in a real analysis, repeat the fits with different seeds before choosing. See :ref:`evidence_errors`.

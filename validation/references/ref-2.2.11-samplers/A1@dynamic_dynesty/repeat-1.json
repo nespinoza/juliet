@@ -1,0 +1,80 @@
+{
+ "dataset": "A1",
+ "dependencies": {
+  "astropy": "7.2.2",
+  "batman-package": "2.5.3",
+  "catwoman": "1.1.0",
+  "celerite": "0.4.3",
+  "dynesty": "3.2.0",
+  "emcee": "3.1.6",
+  "george": "0.4.4",
+  "matplotlib": "3.11.1",
+  "multinest": "3.10",
+  "numpy": "2.2.6",
+  "pymultinest": "2.12",
+  "scipy": "1.17.1",
+  "ultranest": "4.6.3",
+  "zeus-mcmc": null
+ },
+ "description": "Synthetic: a linear model with a Gaussian likelihood, whose posterior and evidence are known exactly (validation/analytic.py)",
+ "finished": "2026-12-24T23:51:33+00:00",
+ "fit_kwargs": {},
+ "inputs": {
+  "priors": "3648c97eeaf15def071fbce32909d881aa5836ff4d7b0d00a6e222edc8b513da",
+  "rvfilename": "ad9ea62bf0a3ef89debef7879e8276723229726599d0890cf4fb3788ea3873f3",
+  "starting_point": "91278c8bbd4c18d53eaf127f4a93b712c3976a7d0276235f639adb6f2c4c714e"
+ },
+ "juliet": {
+  "commit": null,
+  "file": "/home/nespinoza/miniforge3/envs/juliet-validation-samplers/lib/python3.12/site-packages/juliet/__init__.py",
+  "version": "2.2.11"
+ },
+ "lnZ": -63.420933956182175,
+ "lnZerr": 0.13692636518995216,
+ "nposterior": 17235,
+ "out_folder": "/astro/planet/nespinoza/juliet-scratch/ref-2.2.11-samplers/A1@dynamic_dynesty/run-1",
+ "parameters": {
+  "mu_A": {
+   "free": true,
+   "lower": 0.15630733452392342,
+   "median": 1.8759949963074813,
+   "upper": 0.15976108521456656
+  },
+  "theta0_A": {
+   "free": true,
+   "lower": 0.5910460180488024,
+   "median": 3.3236367797925945,
+   "upper": 0.6038310761368133
+  },
+  "theta1_A": {
+   "free": true,
+   "lower": 0.5506525365058161,
+   "median": -2.024963169965515,
+   "upper": 0.5503528329860945
+  },
+  "theta2_A": {
+   "free": true,
+   "lower": 0.26923578378734736,
+   "median": 0.8670358858056975,
+   "upper": 0.27403117876613514
+  }
+ },
+ "platform": "Linux-5.14.0-741.35.1.el9_9.x86_64-x86_64-with-glibc2.34",
+ "python": "3.12.16",
+ "quick": false,
+ "reference": "ref-2.2.11-samplers",
+ "repeat": 1,
+ "run": "A1@dynamic_dynesty",
+ "runtime_seconds": 134.2,
+ "seeded": true,
+ "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
+ "settings": {
+  "bundle": "light",
+  "n_live_points": 500,
+  "nthreads": null,
+  "sampler": "dynamic_dynesty",
+  "sampler_kwargs": {},
+  "seed": 1204
+ },
+ "started": "2026-12-24T23:49:18+00:00"
+}

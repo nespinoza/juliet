@@ -471,6 +471,12 @@ is very small: only :math:`\Delta \ln Z = 0.47` in favor of the square-root law,
 and the error on that difference is about 0.3 (each log-evidence has an error of about 0.2), so the order of the laws can change if you repeat the fits. In other words, these data can't tell the four laws apart, 
 and our assumption of a quadratic limb-darkening law in our analyses above seems to be fine.
 
+.. warning::
+   The error on the log-evidence that samplers give (``lnZerr``) can be much smaller than how much the log-evidence changes if you 
+   repeat the fit. In our tests, repeated ``dynesty`` fits typically differ by 0.5 to 1, and by several units when the posterior has several modes or strong 
+   correlations, even when the errors are 0.2. So before choosing a model because of a small :math:`\Delta \ln Z`, repeat the fits with different seeds and 
+   see if the difference is still there. See :ref:`evidence_errors` for the details.
+
 What if more than one instrument is being fit; how do we define limb-darkening laws for each instrument? The ``ld_laws`` flag can also take as input a comma-separated string where one indicates the law to be 
 used for each instrument in the form ``instrument-ldlaw``. For example, if we wanted to fit the TESS, LCOGT and Swope data and define a square-root law for the former and logarithmic law for the other instruments, 
 we would do (assuming we have already loaded the data and priors to the ``priors``, ``times``, ``fluxes`` and ``fluxes_error`` dictionaries):

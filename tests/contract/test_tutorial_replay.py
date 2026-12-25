@@ -22,7 +22,7 @@ PAGES = ['user/quicktest', 'tutorials/transitfits', 'tutorials/rvfits', 'tutoria
 SNIPPETS = {
     'user/quicktest': {15: 'priors, times and flux stand for the reader\'s own data'},
     'tutorials/multithreading': {42: 'assumes a dataset from another tutorial'},
-    'tutorials/transitfits': {478: 'assumes the LCOGT and SWOPE data and priors are loaded'},
+    'tutorials/transitfits': {484: 'assumes the LCOGT and SWOPE data and priors are loaded'},
 }
 
 # Blocks that raise today. {page: {line: why}}; none since juliet 2.2.11 (step 1.7c).

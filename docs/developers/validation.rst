@@ -109,8 +109,86 @@ posteriors.
 .. note::
 
     Two fits of the same dataset are not identical unless they use the same seed (and versions of the packages),
-    because samplers use random numbers. How different they can be was measured by repeating every fit three times. This matters most for posteriors with several peaks, as for the
-    period of TOI-141 c: there, two runs can differ by much more than their error bars suggest.
+    because samplers use random numbers. How different they can be was measured by repeating every fit three times. This
+    matters most for posteriors with several peaks, as for the period of TOI-141 c: there, two runs can differ by much
+    more than their error bars suggest. The same happens with the evidences, as shown below.
+
+.. _evidence_errors:
+
+How well do we know the evidences?
+----------------------------------
+
+Every nested sampler gives an error on the log-evidence (``lnZerr`` in ``juliet``). As we repeated every fit three times,
+changing only the seed, we can compare that error with how much the log-evidence really changes from one fit to the next:
+
+.. figure:: evidence_scatter.png
+   :alt: Scatter of the log-evidence between three repeats of each fit, against the error given by the sampler.
+
+   Each point is a fit of ``ref-2.2.11`` (``dynesty`` 2.1.5) or ``ref-2.2.11-samplers`` (``dynesty`` 3.2.0). Above the
+   line, the log-evidence changes more than its error says. With three repeats per fit, each scatter is itself uncertain by
+   about 50%.
+
+.. list-table::
+   :class: wrapped
+   :header-rows: 1
+   :widths: 34 12 18 18 18
+
+   * - Sampler
+     - Fits
+     - Typical error
+     - Typical scatter
+     - Largest scatter
+   * - ``dynesty`` 2.1.5, static
+     - 28
+     - 0.50
+     - 0.46
+     - 6.3 (R4c)
+   * - ``dynesty`` 3.2.0, static
+     - 28
+     - 0.22
+     - 0.89
+     - 6.4 (R5b)
+   * - ``dynesty`` 2.1.5, dynamic
+     - 5
+     - 0.15
+     - 0.54
+     - 2.2 (S2)
+   * - ``dynesty`` 3.2.0, dynamic
+     - 5
+     - 0.15
+     - 0.86
+     - 4.7 (R5)
+   * - ``MultiNest`` and ``ultranest``
+     - 4
+     - 0.06
+     - 0.08
+     - 0.2 (A1)
+
+(Typical values are medians. All fits are listed in
+`validation/EVIDENCES.md <https://github.com/nespinoza/juliet/blob/master/validation/EVIDENCES.md>`_.)
+What we learn from this is that:
+
+* **The error can be much smaller than the real scatter.** The largest differences are in the fits of TOI-141 with
+  two or more planets, whose posteriors have several peaks: for example, the three log-evidences of R5b with
+  ``dynesty`` 3.2.0 are 111513.0, 111502.6 and 111501.3, each with an error of 0.2 (!). But simulated transits and
+  eclipses (e.g., S3 and S4) can change by 2 or 3 as well.
+* **Newer versions of dynesty give smaller errors, not better evidences.** ``dynesty`` 3.2.0 calculates the error in a
+  different way. The errors of static fits are about half of what they were, but the log-evidences don't repeat any better.
+* **In simple problems the evidences are right.** For A1, whose log-evidence is known exactly (-63.47), all fits with all
+  samplers are within 0.3 of it.
+* ``MultiNest`` **and** ``ultranest`` **repeat about as well as their errors say**, but we only tried them in a few
+  datasets (``MultiNest`` in R3, S2 and A1, and ``ultranest`` in A1). In S2, ``MultiNest`` has a scatter of 0.07 while
+  that of ``dynesty`` reaches 2.2, but we haven't tried it in the most difficult fits, those of TOI-141 with several planets.
+
+So, before choosing between models with their evidences:
+
+1. Repeat each fit a few times with different seeds (e.g., ``rstate = np.random.default_rng(1)`` for ``dynesty``), each in
+   its own ``out_folder``, and use the scatter between them as the error if it's larger than ``lnZerr``.
+2. If the scatter is as large as the difference between your models, use more live points. If that doesn't help, the
+   evidences can't tell your models apart.
+3. Be careful with odds ratios: a scatter of 2 in the log-evidence is a factor of about 7 in the odds.
+
+The figure and the numbers are made with ``python validation/evidence_scatter.py``.
 
 Running them yourself
 ---------------------
