@@ -54,6 +54,11 @@ of the ``juliet.load`` call --- the input should be a dictionary, where each key
 an array of dimensions :math:`(N_i, p_i+1)`, where :math:`N_i` is the number of datapoints for instrument :math:`i`. In this 
 tutorial, we will use the former way of fitting linear models.
 
+.. versionchanged:: 2.2.11
+
+   In ``juliet`` < 2.2.11, regressors given for all the instruments at once (``linear_regressors_lc = {'lc': ...}``, with a 
+   ``theta0_lc`` prior) were silently ignored. From 2.2.11, this raises an error: linear models are defined for each instrument.
+
 In this tutorial we will use the dataset uploaded [`here <https://github.com/nespinoza/juliet/blob/master/docs/tutorials/lc_lm.dat>`_] --- 
 this dataset has one linear regressor. For each linear regressor, we must define the prior for the coefficient :math:`\theta_{n,i}`; 
 these are expected to be of the form ``thetaN_i``, where ``N`` is the numbering of the linear regressor (as given in the 
@@ -68,7 +73,7 @@ linear model:
     priors = {}
 
     # Name of the parameters to be fit:
-    params = ['P_p1','t0_p1','r1_p1','r2_p1','q1_CHAT','q2_CHAT','ecc_p1','omega_p1',\
+    params = ['P_p1','t0_p1','p_p1','b_p1','q1_CHAT','q2_CHAT','ecc_p1','omega_p1',\
                   'rho', 'mdilution_CHAT', 'mflux_CHAT', 'sigma_w_CHAT', 'theta0_CHAT']
 
     # Distributions:
@@ -87,7 +92,7 @@ linear model:
 
     # Load dataset:
     dataset = juliet.load(priors=priors, lcfilename = 'lc_lm.dat', out_folder = 'lm_transit_fit')
-    results = dataset.fit(n_live_points = 300)
+    results = dataset.fit()
 
 Now let's plot it:
 

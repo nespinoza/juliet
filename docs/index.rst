@@ -53,6 +53,13 @@ sending us an email or `opening an issue <https://github.com/nespinoza/juliet/is
    tutorials/ttvs
    tutorials/multithreading
 
+.. toctree::
+   :maxdepth: 2
+   :caption: For developers
+
+   developers/tests
+   developers/validation
+
 
 Contributors
 ------------

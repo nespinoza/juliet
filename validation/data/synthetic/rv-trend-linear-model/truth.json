@@ -1,0 +1,16 @@
+{
+ "K_p1": 12.0,
+ "P_p1": 6.3,
+ "ecc_p1": 0.0,
+ "mu_A": 0.0,
+ "mu_B": -7.0,
+ "omega_p1": 90.0,
+ "rv_intercept": 3.0,
+ "rv_quad": -0.002,
+ "rv_slope": 0.08,
+ "sigma_w_A": 2.5,
+ "sigma_w_B": 2.5,
+ "t0_p1": 2458461.7,
+ "theta0_A": 4.0,
+ "theta0_B": -2.5
+}

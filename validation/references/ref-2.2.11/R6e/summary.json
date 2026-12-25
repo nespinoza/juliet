@@ -1,0 +1,174 @@
+{
+ "bundle_bytes": 543170,
+ "complete": true,
+ "dataset": "R6e",
+ "dependencies": {
+  "astropy": "7.2.2",
+  "batman-package": "2.5.3",
+  "catwoman": "1.1.0",
+  "celerite": "0.4.3",
+  "dynesty": "2.1.5",
+  "emcee": "3.1.6",
+  "george": "0.4.4",
+  "matplotlib": "3.11.1",
+  "multinest": "3.10",
+  "numpy": "2.2.6",
+  "pymultinest": "2.12",
+  "scipy": "1.17.1",
+  "ultranest": "4.5.0",
+  "zeus-mcmc": null
+ },
+ "description": "HATS-46: as R6b, with a prior on the stellar density (transitfits.rst)",
+ "files": {
+  "model.npz": 208180,
+  "plots/corner.png": 30033,
+  "plots/lc_LCOGT_time.png": 28768,
+  "plots/lc_SWOPE_time.png": 25991,
+  "plots/lc_TESS_time.png": 28514,
+  "plots/lc_phase_p1.png": 54201,
+  "posteriors.dat": 1356,
+  "priors.dat": 1386,
+  "replay.npz": 32261,
+  "samples.npz": 132480
+ },
+ "finished": "2026-12-24T00:45:03+00:00",
+ "fit_kwargs": {},
+ "inputs": {
+  "priors": "a2a1d0530d54f56df0b5b5fbf329d9f77db236d78e7e33e2d8f201ab6024ea8e",
+  "t_lc": "1497c1b5f24762adbef37859027d699f506c030c9b622d8b78411a0fba13c8d9",
+  "y_lc": "f95e36e91eb4a560f4c2ae201a6acde0d5576c375147bb307aaee92ec9f765c9",
+  "yerr_lc": "dde288793f1b5cb73b4430436000b0d0bd3ba742057f86490b43964116a04208"
+ },
+ "juliet": {
+  "commit": null,
+  "file": "/home/nespinoza/miniforge3/envs/juliet-validation/lib/python3.12/site-packages/juliet/__init__.py",
+  "version": "2.2.11"
+ },
+ "lnZ": 64791.8515009823,
+ "lnZerr": 0.5957538438889238,
+ "model_errors": {},
+ "nposterior": 112942,
+ "out_folder": "/home/nespinoza/juliet-scratch/ref-2.2.11/R6e/run-0",
+ "parameters": {
+  "P_p1": {
+   "free": true,
+   "lower": 5.510312750089952e-06,
+   "median": 4.742374561792235,
+   "upper": 5.523368455051525e-06
+  },
+  "b_p1": {
+   "free": true,
+   "lower": 0.03218892542706808,
+   "median": 0.6601857683004793,
+   "upper": 0.030815907396082642
+  },
+  "mflux_LCOGT": {
+   "free": true,
+   "lower": 0.00023362877474626583,
+   "median": -0.00029242794201081397,
+   "upper": 0.00022620594152269823
+  },
+  "mflux_SWOPE": {
+   "free": true,
+   "lower": 0.00026034536672969516,
+   "median": -0.00023495386142864577,
+   "upper": 0.00026802812542861136
+  },
+  "mflux_TESS": {
+   "free": true,
+   "lower": 5.528001486927703e-05,
+   "median": -7.646875617049455e-05,
+   "upper": 5.4338895189650076e-05
+  },
+  "p_p1": {
+   "free": true,
+   "lower": 0.0016932082949753235,
+   "median": 0.1104809570227486,
+   "upper": 0.0016955186711231779
+  },
+  "q1_LCOGT": {
+   "free": true,
+   "lower": 0.14624968025598034,
+   "median": 0.3675118972080501,
+   "upper": 0.2345619577383634
+  },
+  "q1_SWOPE": {
+   "free": true,
+   "lower": 0.14264910953732904,
+   "median": 0.29889147535623306,
+   "upper": 0.20441360870985714
+  },
+  "q1_TESS": {
+   "free": true,
+   "lower": 0.1539610278488328,
+   "median": 0.20137889362187372,
+   "upper": 0.3203284139043974
+  },
+  "q2_LCOGT": {
+   "free": true,
+   "lower": 0.2506588787902566,
+   "median": 0.37527453301249847,
+   "upper": 0.3508119419987141
+  },
+  "q2_SWOPE": {
+   "free": true,
+   "lower": 0.32569545727148674,
+   "median": 0.5369429880750423,
+   "upper": 0.3040615535135587
+  },
+  "q2_TESS": {
+   "free": true,
+   "lower": 0.14558015456476586,
+   "median": 0.1974324594405265,
+   "upper": 0.34834052640530594
+  },
+  "rho": {
+   "free": true,
+   "lower": 178.45493412009205,
+   "median": 1849.7688668169667,
+   "upper": 171.98455840273027
+  },
+  "sigma_w_LCOGT": {
+   "free": true,
+   "lower": 7.907160091175119,
+   "median": 8.293731230931193,
+   "upper": 128.3456684117643
+  },
+  "sigma_w_SWOPE": {
+   "free": true,
+   "lower": 164.1815801691357,
+   "median": 1279.7805961810006,
+   "upper": 186.30030428171676
+  },
+  "sigma_w_TESS": {
+   "free": true,
+   "lower": 4.026299881717796,
+   "median": 4.344621123096327,
+   "upper": 57.04036129073878
+  },
+  "t0_p1": {
+   "free": true,
+   "lower": 0.0008787550914348685,
+   "median": 1358.3569533737264,
+   "upper": 0.000901773755231261
+  }
+ },
+ "platform": "Linux-5.14.0-741.35.1.el9_9.x86_64-x86_64-with-glibc2.34",
+ "python": "3.12.16",
+ "quick": false,
+ "reference": "ref-2.2.11",
+ "repeat": 0,
+ "run": "R6e",
+ "runtime_seconds": 3915.8,
+ "seeded": true,
+ "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
+ "settings": {
+  "bundle": "full",
+  "n_live_points": 2000,
+  "nthreads": null,
+  "sampler": "dynesty",
+  "sampler_kwargs": {},
+  "seed": 127
+ },
+ "started": "2026-12-23T23:39:47+00:00"
+}

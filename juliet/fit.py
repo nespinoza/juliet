@@ -97,8 +97,13 @@ except:
 import os
 import sys
 import copy
+import hashlib
+import pickle
+import shutil
 import numpy as np
 # Useful imports for parallelization:
+import inspect
+import warnings
 import multiprocessing as mp
 from multiprocessing import Pool
 import contextlib
@@ -110,7 +115,133 @@ log2pi = np.log(2. * np.pi)  # ln(2*pi)
 # Import all the utils functions:
 from .utils import *
 
+# What the GP solvers raise when a covariance matrix can't be factorized (for example, when it isn't positive definite
+# for the parameters tried). A likelihood evaluation that raises one of them gets a log-likelihood of -inf and is
+# counted (model.gp_failures); anything else is raised.
+GP_SOLVER_ERRORS = (np.linalg.LinAlgError,)
+try:
+    GP_SOLVER_ERRORS += (celerite.solver.LinAlgError,)
+except NameError:
+    pass
+
 __all__ = ['load', 'fit', 'gaussian_process', 'model']
+
+def _accepted_keywords(function):
+    """The names of the keyword arguments a function, method or class accepts.
+
+    Read with inspect, which works for dynesty's samplers whatever the version: dynesty 2 and 3 build
+    NestedSampler in __new__, with no __init__ of its own, and a function's __code__.co_varnames also lists its local
+    variables. Before 2.2.11, juliet read them that way and dropped the keywords meant for dynesty's NestedSampler.
+    """
+    try:
+        parameters = inspect.signature(function).parameters
+    except (TypeError, ValueError):
+        return set()
+    return {name for name, parameter in parameters.items()
+            if parameter.kind in (parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY)}
+
+
+def _warn_unused_keywords(kwargs, used, sampler):
+    """Warn once for each keyword given to fit that the sampler's functions don't accept."""
+    unused = sorted(set(kwargs) - set(used))
+    if unused:
+        warnings.warn('These keywords were given to fit but are not accepted by {}, so they are ignored: {}.'.format(
+            sampler, ', '.join(unused)))
+
+
+def _warn_not_finite(description, values):
+    """Warn if some of the values (numbers, or arrays of them) are NaN or infinite. Anything else is not checked."""
+    try:
+        nbad = np.sum(~np.isfinite(np.asarray(values, dtype=float)))
+    except (TypeError, ValueError):
+        return
+    if nbad > 0:
+        warnings.warn('{} of the values of {} are NaN or infinite. The log-likelihood can\'t be computed with them, so the '
+                      'results of a fit would be meaningless. Remove those data points.'.format(nbad, description))
+
+
+def _digest(*arrays):
+    """
+    A short hash of arrays of numbers, written with ten decimals, as juliet writes them to files. So data read back from
+    an output folder give the hash of the data that were saved there.
+    """
+    sha = hashlib.sha256()
+    for array in arrays:
+        sha.update(','.join('{0:.10f}'.format(value) for value in np.ravel(array)).encode() + b';')
+    return sha.hexdigest()[:16]
+
+
+def _describe(value):
+    """A string that identifies the value of an option: numbers and names as they are, arrays by their hash."""
+    if isinstance(value, dict):
+        return '{' + ', '.join('{}: {}'.format(key, _describe(value[key])) for key in sorted(value, key=str)) + '}'
+    if value is None or isinstance(value, (str, bool, np.bool_)):
+        return str(value)
+    try:
+        array = np.asarray(value, dtype=float)
+        return repr(float(array)) if array.ndim == 0 else 'array ' + _digest(array)
+    except (TypeError, ValueError):
+        return type(value).__name__
+
+
+def _prior_fingerprint(priors):
+    """{description: value} of the priors. The same for a dictionary and for the file juliet writes with it."""
+    out = {}
+    for pname, prior in priors.items():
+        if pname[:10] == 'sigma_w_rv':
+            # (An old name, which readpriors changes.)
+            pname = 'sigma_w_' + pname.split('_')[-1]
+        values = ', '.join(repr(float(value)) for value in np.ravel(prior['hyperparameters']))
+        out['prior on ' + pname] = '{}({})'.format(prior['distribution'].lower(), values)
+    return out
+
+
+def _data_fingerprint(kind, t, y, yerr, instrument_indexes):
+    """{description: hash} of the data of each instrument."""
+    return {'{} of {}'.format({'lc': 'photometry', 'rv': 'radial velocities'}[kind], instrument):
+            _digest(t[indexes], y[indexes], yerr[indexes]) for instrument, indexes in instrument_indexes.items()}
+
+
+def _regressor_fingerprint(name, regressors):
+    """{description: hash} of the regressors of each instrument."""
+    return {'{} regressors of {}'.format(name, instrument): _digest(values)
+            for instrument, values in (regressors or {}).items()}
+
+
+def _function_source(function):
+    """A hash of a function's source code, or None if it can't be read (for example, if typed in a terminal)."""
+    try:
+        return hashlib.sha256(inspect.getsource(function).encode()).hexdigest()[:16]
+    except (OSError, TypeError):
+        return None
+
+
+def _differences(old, new):
+    """A list of lines, one for each key whose value is not the same in two fingerprints."""
+    lines = []
+    for key in sorted(set(old) | set(new)):
+        if old.get(key) == new.get(key):
+            continue
+        if key not in new:
+            lines.append(key + ': not in this fit')
+        elif key not in old:
+            lines.append(key + ': only in this fit')
+        elif 'regressors of' in key or key.startswith(('photometry of', 'radial velocities of')):
+            lines.append(key + ': not the same values')
+        else:
+            lines.append('{}: was {}, now {}'.format(key, old[key], new[key]))
+    return lines
+
+
+# Version of the fingerprints saved with the results. Change it if the same inputs get another fingerprint: results with
+# another version are read as those that have none.
+FINGERPRINT_VERSION = 1
+
+
+# The longest outputfiles_basename (out_folder and "jomnest_") that works in every version of MultiNest: it adds up to 22
+# characters, and versions up to 3.10 cut the names of its files at 100. Later versions accept up to 1000.
+MULTINEST_MAX_BASENAME = 78
+
 
 class load(object):
     """
@@ -127,34 +258,49 @@ class load(object):
     :param priors: (optional, dict or string)
         This can be either a python ``string`` or a python ``dict``. If a ``dict``, this has to contain each of
         the parameters to be fit, along with their respective prior distributions and hyperparameters. Each key
-        of this dictionary has to have a parameter name (e.g., ``r1_p1``, ``sigma_w_TESS``), and each of
+        of this dictionary has to have a parameter name (e.g., ``p_p1``, ``sigma_w_TESS``), and each of
         those elements are, in turn, dictionaries as well containing two keys: a ``distribution``
         key which defines the prior distribution of the parameter and a ``hyperparameters`` key,
         which contains the hyperparameters of that distribution.
 
         Example setup of the ``priors`` dictionary:
             >>> priors = {}
-            >>> priors['r1_p1'] = {}
-            >>> priors['r1_p1']['distribution'] = 'Uniform'
-            >>> priors['r1_p1']['hyperparameters'] = [0.,1.]
+            >>> priors['p_p1'] = {}
+            >>> priors['p_p1']['distribution'] = 'Uniform'
+            >>> priors['p_p1']['hyperparameters'] = [0.,1.]
+
+        The distributions (in any capitalisation) are ``uniform`` (hyperparameters: lower and upper limits), ``normal`` (mean and
+        standard deviation), ``truncatednormal`` (mean, standard deviation, lower and upper limits), ``loguniform`` or its synonym
+        ``jeffreys`` (lower and upper limits), ``modjeffreys`` (turning point and upper limit), ``beta`` (its two shape
+        parameters), ``exponential`` (one number; see below) and ``fixed`` (the value).
+
+        ``exponential`` is a Gamma distribution, whose shape is the hyperparameter and whose scale is 1. Only with a
+        hyperparameter of 1 is it an exponential distribution.
 
         If a ``string``, this has to contain the filename to a proper juliet prior file; the prior ``dict`` will
         then be generated from there. A proper prior file has in the first column the name of the parameter,
         in the second the name of the distribution, and in the third the hyperparameters of that distribution for
-        the parameter.
+        the parameter. If using MCMC, a fourth column has the starting value of the parameter (see ``starting_point``).
 
         Note that this along with either lightcurve or RV data or a ``input_folder`` has to be given in order to properly
         load a juliet data object.
 
     :param starting_point: (mandatory if using MCMC, useless if using nested samplers, dict)
-        Dictionary indicating the starting value of each of the parameters for the MCMC run (i.e., currently only of use for ``emcee``). Keys should be consistent with the ``prior`` namings above;
+        Dictionary indicating the starting value of each of the parameters for the MCMC run (i.e., currently only of use for ``emcee`` and ``zeus``). Keys should be consistent with the ``prior`` namings above;
         each key should have an associated float with the starting value. This is of no use if using nested samplers (which sample directly from the prior).
+        If ``priors`` is a prior file, the starting values can also be given in a fourth column of that file; the ones given here are used over those.
 
     :param input_folder: (optional, string)
         Python ``string`` containing the path to a folder containing all the input data --- this will thus be load into a
         juliet data object. This input folder has to contain at least a ``priors.dat`` file with the priors and either a ``lc.dat``
         file containing lightcurve data or a ``rvs.dat`` file containing radial-velocity data. If in this folder a ``GP_lc_regressors.dat``
         file or a ``GP_rv_regressors.dat`` file is found, data will be loaded into the juliet object as well.
+
+        A folder written by ``juliet`` (see ``out_folder``) has the data, the regressors and the priors, but not the other options
+        of ``load``. Give again the ones you used, or their defaults apply: ``ld_laws``, the
+        supersampling options (``lc_instrument_supersamp``, ``lc_n_supersamp`` and ``lc_exptime_supersamp``), ``matern_eps``,
+        ``george_hodlr``, ``non_linear_functions`` and ``extra_loglikelihood``. ``fit`` raises an error if they are not those
+        of the results in the folder.
 
         Note that at least this or a ``priors`` string or dictionary, along with either lightcurve or RV data has to be given
         in order to properly load a juliet data object.
@@ -186,7 +332,7 @@ class load(object):
                                     >>> GP_regressors_lc = {}
                                     >>> GP_regressors_lc['TESS'] = np.linspace(-1,1,100)
 
-        If a global model wants to be used, then the instrument should be ``rv``, and each of the ``m`` rows should correspond to the ``m`` times.
+        If a global model wants to be used, then the instrument should be ``lc``, and each of the ``m`` rows should correspond to the ``m`` times.
 
     :param linear_regressors_lc: (optional, dictionary)
         Similarly as for ``GP_regressors_lc``, this is a dictionary whose keys are names of instruments where a linear regression is to be fit.
@@ -194,7 +340,7 @@ class load(object):
         photometric measurements. Again, note the order of each regressor of each instrument has to match the corresponding order in the ``t_lc`` array.
 
     :param GP_regressors_rv: (optional, dictionary)
-        Same as ``GP_regressors_lc`` but for the radial-velocity data. If a global model wants to be used, then the instrument should be ``lc``, and each of the ``m`` rows should correspond to the ``m`` times.
+        Same as ``GP_regressors_lc`` but for the radial-velocity data. If a global model wants to be used, then the instrument should be ``rv``, and each of the ``m`` rows should correspond to the ``m`` times.
 
     :param linear_regressors_rv: (optional, dictionary)
         Same as ``linear_regressors_lc``, but for the radial-velocities.
@@ -209,7 +355,23 @@ class load(object):
         Same as ``yerr_lc``, but for the radial-velocities.
 
     :param out_folder: (optional, string)
-        If a path is given, results will be saved to that path as a ``pickle`` file, along with all inputs in the standard juliet format.
+        If a path is given, results will be saved to that path as a ``pickle`` file, along with all inputs in the standard juliet format
+        (the data, the regressors and the priors; see ``input_folder`` for the options that aren't saved).
+
+        Use one folder for each fit. If the folder already has the results of this same fit, ``fit`` reads them instead of
+        running the sampler. If it has the inputs or the results of another one (other data, priors, regressors or options that
+        change the model), ``fit`` raises an error that lists what differs, and nothing in the folder is overwritten. The
+        sampler, its options and ``starting_point`` are not compared.
+
+        Without an ``out_folder``, ``fit`` saves its results in the current directory. Results of the same fit found there are
+        read too; those of another fit are ignored (with a printed message), and renamed to end in ``.old`` when the new
+        ones are saved.
+
+        .. versionchanged:: 2.2.11
+           In juliet < 2.2.11, ``fit`` returned any results it found in the folder, or in the current directory without an
+           ``out_folder``, even if they were of other data or priors. From 2.2.11, it compares them. Results saved by
+           juliet < 2.2.11 don't say what they were made with, so they are still read, with a warning if their parameters are not
+           the ones of the priors or if no ``out_folder`` was given.
 
     :param lcfilename:  (optional, string)
         If a path to a lightcurve file is given, ``t_lc``, ``y_lc``, ``yerr_lc`` and ``instruments_lc`` will be read from there. The basic file format is a pure
@@ -230,10 +392,10 @@ class load(object):
     :param LMlceparamfile: (optional, string)
         If a path to a file is given, the columns of that file will be used as linear regressors for the lightcurve fit. The file format is a pure ascii file
         where regressors are given in different columns, and the last column holds the instrument name. The order of this file has to be consistent with
-        ``t_lc`` and/or the ``lcfilename`` file. If a global model wants to be used, set the instrument names of all regressors to ``lc``.
+        ``t_lc`` and/or the ``lcfilename`` file. Linear models are always defined for each instrument, also if a global model is used.
 
     :param LMrveparamfile: (optional, string)
-        Same as ``LMlceparamfile`` but for the radial-velocities. If a global model wants to be used, set the instrument names of all regressors to ``rv``.
+        Same as ``LMlceparamfile`` but for the radial-velocities.
 
     :param lctimedef: (optional, string)
         Time definitions for each of the lightcurve instruments. Default is to assume all instruments (in lcs and rvs) have the same time definitions. If more than one instrument is given, this string
@@ -246,6 +408,8 @@ class load(object):
     :param ld_laws: (optional, string)
         Limb-darkening law to be used for each instrument. Default is ``quadratic`` for all instruments. If more than one instrument is given,
         this string should have instruments and limb-darkening laws separated by commas, e.g., ``TESS-quadratic, LCOGT-linear``.
+        The names of the instruments may contain ``-`` (in juliet < 2.2.11, those raised an error), but no name of an instrument
+        should contain ``_``, which separates instruments in the names of the parameters.
 
     :param priorfile: (optional, string)
         If a path to a file is given, it will be assumed this is a prior file. The ``priors`` dictionary will be overwritten by the data in this
@@ -274,7 +438,25 @@ class load(object):
         Define pickle encoding in case fit was done with Python 2.7 and results are read with Python 3.
 
     :param non_linear_functions: (optional, dict)
-        Dictionary containing any non-linear functions (`non_linear_functions['function']`) and regressors (`non_linear_functions['regressor']`) that want to be fit.
+        Dictionary whose keys are names of instruments, containing any non-linear functions (``non_linear_functions['TESS']['function']``) and
+        regressors (``non_linear_functions['TESS']['regressor']``) that want to be fit. The function receives the regressor and a dictionary with
+        the current value of every parameter in the priors. Its output is added to the model, or multiplies it
+        if ``non_linear_functions['TESS']['multiplicative']`` is ``True``. Added in 2.2.8.
+
+        .. versionchanged:: 2.2.11
+            They act on photometry only: from 2.2.11, ``juliet`` warns if they are given for a radial-velocity instrument.
+            In juliet < 2.2.11, these functions were ignored if the light curves were read from a file (``input_folder`` or
+            ``lcfilename``). From 2.2.11, they are part of the model.
+
+    :param extra_loglikelihood: (optional, dict)
+        A log-likelihood to add to juliet's, as ``extra_loglikelihood['loglikelihood']``: a function that receives a
+        dictionary with the current value of every parameter in the priors (fixed ones included) and returns a float.
+        Parameters that no light-curve or RV model uses are sampled too, and reach only this function, so it can bring in
+        data juliet doesn't model. Added in 2.2.8.
+
+        .. versionchanged:: 2.2.11
+            In juliet < 2.2.11, any fit given ``extra_loglikelihood`` raised a ``NameError``. From 2.2.11, its value is
+            added to the log-likelihood.
 
     """
 
@@ -321,6 +503,16 @@ class load(object):
                 nlm_boolean[instrument] = False            
 
         return inames, instrument_indexes, lm_boolean, nlm_boolean
+
+    def check_linear_regressors(self, linear_regressors, inames, dictype):
+        """
+        Linear models are defined per instrument. Regressors for all of them, under the key ``lc`` or ``rv`` as for a global GP,
+        were silently ignored before 2.2.11, while their ``theta0_lc`` (or ``theta0_rv``) was sampled.
+        """
+        if (linear_regressors is not None) and (dictype in linear_regressors) and (dictype not in inames):
+            raise ValueError("INPUT ERROR: linear_regressors_{0} has the key '{0}', but linear models are defined for each instrument: "
+                             "use the names of the instruments ({1}) as keys, and one theta0_[instrument] prior (theta1_[instrument]...) "
+                             "for each regressor.".format(dictype, ', '.join(inames)))
 
     def convert_input_data(self, t, y, yerr):
         """
@@ -410,9 +602,10 @@ class load(object):
         fout = open(fname, 'w')
         for pname in self.priors.keys():
             if self.priors[pname]['distribution'].lower() != 'fixed':
+                # (An exponential prior has only one hyperparameter, which can be given as a number.)
                 value = ','.join(
-                    np.array(self.priors[pname]['hyperparameters']).astype(str))
-                if self.starting_point is not None:
+                    np.atleast_1d(self.priors[pname]['hyperparameters']).astype(str))
+                if self.starting_point is not None and pname in self.starting_point:
                     fout.write('{0: <20} {1: <20} {2: <20} {3: <20}\n'.format(
                         pname, self.priors[pname]['distribution'], value,
                         self.starting_point[pname]))
@@ -454,12 +647,14 @@ class load(object):
     def sort_GP(self, dictype):
         if dictype == 'lc':
             # Sort first times, fluxes, errors and the GP regressor:
-            idx_sort = np.argsort(self.GP_lc_arguments['lc'][:, 0])
+            # (GP regressors with one dimension, or with one column.)
+            regressors = self.GP_lc_arguments['lc']
+            idx_sort = np.argsort(regressors if regressors.ndim == 1 else regressors[:, 0])
             self.t_lc = self.t_lc[idx_sort]
             self.y_lc = self.y_lc[idx_sort]
             self.yerr_lc = self.yerr_lc[idx_sort]
 
-            self.GP_lc_arguments['lc'][:,0] = self.GP_lc_arguments['lc'][idx_sort,0]
+            self.GP_lc_arguments['lc'] = regressors[idx_sort]
 
             # Now with the sorted indices, iterate through the instrument indexes and change them according to the new
             # ordering:
@@ -476,12 +671,14 @@ class load(object):
                     instrument] = new_instrument_indexes.astype('int')
         elif dictype == 'rv':
             # Sort first times, rvs, errors and the GP regressor:
-            idx_sort = np.argsort(self.GP_rv_arguments['rv'][:, 0])
+            # (GP regressors with one dimension, or with one column.)
+            regressors = self.GP_rv_arguments['rv']
+            idx_sort = np.argsort(regressors if regressors.ndim == 1 else regressors[:, 0])
             self.t_rv = self.t_rv[idx_sort]
             self.y_rv = self.y_rv[idx_sort]
             self.yerr_rv = self.yerr_rv[idx_sort]
 
-            self.GP_rv_arguments['rv'][:,0] = self.GP_rv_arguments['rv'][idx_sort,0]
+            self.GP_rv_arguments['rv'] = regressors[idx_sort]
 
             # Now with the sorted indices, iterate through the instrument indexes and change them according to the new
             # ordering:
@@ -648,7 +845,8 @@ class load(object):
                 # Extract limb-darkening law from user-input:
                 for ld_law in all_ld_laws:
 
-                    instrument, ld = ld_law.split('-')
+                    # (The law is what follows the last '-': the name of the instrument may have others.)
+                    instrument, ld = ld_law.rsplit('-', 1)
 
                     dictionary[instrument.split()
                                [0]]['ldlaw'] = ld.split()[0].lower()
@@ -710,6 +908,15 @@ class load(object):
                         dictionary[instrument]['ldlaw'] = 'none'
                         dictionary[instrument]['ldparametrization'] = 'none'
 
+        # q1 and q2 only exist for some laws (before 2.2.11, this failed at the first evaluation of the model):
+        if dictype == 'lc':
+            for instrument in inames:
+                ldlaw = dictionary[instrument].get('ldlaw')
+                if dictionary[instrument]['ldparametrization'] == 'kipping2013' and ldlaw is not None \
+                        and ldlaw not in kipping2013_ld_laws:
+                    raise ValueError('INPUT ERROR: q1 and q2 are given for instrument ' + instrument + '. ' +
+                                     no_kipping2013_message(ldlaw))
+
         # Extract supersampling parameters if given.
         # For now this only allows inputs from lightcurves; TODO: add supersampling for RVs.
         if instrument_supersamp is not None and dictype == 'lc':
@@ -731,7 +938,7 @@ class load(object):
         for pri in self.priors.keys():
             if pri[0:2] == 'P_':
                 if self.priors[pri]['distribution'].lower() in [
-                        'normal', 'truncated normal'
+                        'normal', 'truncatednormal'
                 ]:
                     cp_pnumber = np.append(cp_pnumber,
                                            int(pri.split('_')[-1][1:]))
@@ -979,7 +1186,7 @@ class load(object):
                         raise Exception(
                             'INPUT ERROR: GP regressors for instrument ' +
                             instrument +
-                            ' use celerite, and are not in ascending or descending order. Please, give the input in those orders --- it will not work othersie.'
+                            ' use celerite, and are not in ascending order. Please, give the input in that order --- it will not work otherwise.'
                         )
 
         # Check which eccentricity parametrization is going to be used for each planet in the juliet numbering scheme.
@@ -1060,6 +1267,48 @@ class load(object):
         self.nlm_lc_boolean = nlm_lc_boolean
         self.lc_data = True
 
+    def _check_inputs(self):
+        """
+        Warns about inputs that juliet accepts, but whose results would not be what the user expects. It raises no errors.
+        """
+
+        for dictype, inames, times, values, errors, GP_arguments, lm_arguments in [
+                ('lc', self.inames_lc, self.t_lc, self.y_lc, self.yerr_lc, self.GP_lc_arguments, self.lm_lc_arguments),
+                ('rv', self.inames_rv, self.t_rv, self.y_rv, self.yerr_rv, self.GP_rv_arguments, self.lm_rv_arguments)]:
+
+            if inames is None:
+                continue
+
+            indexes = self.instrument_indexes_lc if dictype == 'lc' else self.instrument_indexes_rv
+            for instrument in inames:
+                for name, array in [('t', times), ('y', values), ('yerr', errors)]:
+                    _warn_not_finite('{}_{} for instrument {}'.format(name, dictype, instrument),
+                                     array[indexes[instrument]])
+
+            for name, regressors in [('GP', GP_arguments), ('linear', lm_arguments)]:
+                for instrument in (regressors or {}):
+                    _warn_not_finite('the {} regressors ({}) for {}'.format(name, dictype, instrument),
+                                     regressors[instrument])
+
+            for instrument in inames:
+                # RVs look for some parameters by their full name (mu_, sigma_w_), so only GPs and linear models fail:
+                misread = dictype == 'lc' or instrument in (GP_arguments or {}) or instrument in (lm_arguments or {})
+                if '_' in instrument and misread:
+                    warnings.warn('The name of instrument {} contains "_", which juliet uses to separate the names of '
+                                  'instruments in a parameter (e.g., sigma_w_TESS1_TESS2). Its parameters will not be '
+                                  'recognized: for example, a transit would be left out of its model. Use a name without '
+                                  '"_".'.format(instrument))
+
+        for instrument in (self.non_linear_functions or {}):
+            if instrument in (self.inames_lc or []):
+                continue
+            if instrument in (self.inames_rv or []):
+                warnings.warn('The non-linear function of instrument {} is ignored: non_linear_functions acts on '
+                              'photometry only, and {} has radial velocities.'.format(instrument, instrument))
+            else:
+                warnings.warn('The non-linear function of {} is ignored: there is no photometric instrument with that '
+                              'name.'.format(instrument))
+
     def set_rv_data(self, t_rv, y_rv, yerr_rv, instruments_rv,
                     instrument_indexes_rv, ninstruments_rv, inames_rv,
                     lm_rv_boolean, lm_rv_arguments, nlm_rv_boolean):
@@ -1076,68 +1325,84 @@ class load(object):
         self.rv_data = True
 
     def save(self):
+        """
+        Saves the inputs to the output folder. Files already there are never overwritten: if they hold other inputs, the
+        differences are kept in ``folder_differences``, and ``juliet.fit`` raises an error.
+        """
 
         if self.out_folder[-1] != '/':
             self.out_folder = self.out_folder + '/'
 
-        # First, save lightcurve data:
         if not os.path.exists(self.out_folder):
             os.makedirs(self.out_folder, exist_ok=True)
-        if (not os.path.exists(self.out_folder + 'lc.dat')):
-            if self.lcfilename is not None:
-                os.system('cp ' + self.lcfilename + ' ' + self.out_folder +
-                          'lc.dat')
-            elif self.t_lc is not None:
-                self.save_data(self.out_folder + 'lc.dat', self.t_lc, self.y_lc,
-                               self.yerr_lc, self.instruments_lc,
-                               self.lm_lc_boolean, self.lm_lc_arguments)
 
-        # Now radial-velocity data:
-        if (not os.path.exists(self.out_folder + 'rvs.dat')):
-            if self.rvfilename is not None:
-                os.system('cp ' + self.rvfilename + ' ' + self.out_folder +
-                          'rvs.dat')
-            elif self.t_rv is not None:
-                self.save_data(self.out_folder + 'rvs.dat', self.t_rv,
-                               self.y_rv, self.yerr_rv, self.instruments_rv,
-                               self.lm_rv_boolean, self.lm_rv_arguments)
+        self.folder_differences = {}
 
-        # Next, save GP regressors:
-        if (not os.path.exists(self.out_folder + 'GP_lc_regressors.dat')):
-            if self.GPlceparamfile is not None:
-                os.system('cp ' + self.GPlceparamfile + ' ' + self.out_folder +
-                          'GP_lc_regressors.dat')
-            elif self.GP_lc_arguments is not None:
-                self.save_regressors(self.out_folder + 'GP_lc_regressors.dat',
-                                     self.GP_lc_arguments)
-        if (not os.path.exists(self.out_folder + 'GP_rv_regressors.dat')):
-            if self.GPrveparamfile is not None:
-                os.system('cp ' + self.GPrveparamfile + ' ' + self.out_folder +
-                          'GP_rv_regressors.dat')
-            elif self.GP_rv_arguments is not None:
-                self.save_regressors(self.out_folder + 'GP_rv_regressors.dat',
-                                     self.GP_rv_arguments)
+        def save_file(name, source, write, fingerprints):
+            """
+            Copy source, or call write(filename) if there isn't one. If the file exists, compare it instead:
+            fingerprints() returns those of the file and of the inputs.
+            """
+            path = self.out_folder + name
+            if os.path.exists(path):
+                try:
+                    differences = _differences(*fingerprints())
+                except Exception:
+                    # Not a file that juliet can read, so there is nothing to compare:
+                    return
+                if differences:
+                    self.folder_differences[name] = differences
+                return
+            # Write to a temporary file first: with MPI, other processes may be reading this folder.
+            temporary = '{}.{}.tmp'.format(path, os.getpid())
+            if source is not None:
+                shutil.copyfile(source, temporary)
+            else:
+                write(temporary)
+            os.replace(temporary, path)
 
-        # Finally, save LM regressors if any:
-        if (not os.path.exists(self.out_folder + 'LM_lc_regressors.dat')):
-            if self.LMlceparamfile is not None:
-                os.system('cp ' + self.LMlceparamfile + ' ' + self.out_folder +
-                          'LM_lc_regressors.dat')
-            elif self.LM_lc_arguments is not None:
-                self.save_regressors(self.out_folder + 'LM_lc_regressors.dat',
-                                     self.LM_lc_arguments)
-        if (not os.path.exists(self.out_folder + 'LM_rv_regressors.dat')):
-            if self.LMrveparamfile is not None:
-                os.system('cp ' + self.LMrveparamfile + ' ' + self.out_folder +
-                          'LM_rv_regressors.dat')
-            elif self.LM_rv_arguments is not None:
-                self.save_regressors(self.out_folder + 'LM_rv_regressors.dat',
-                                     self.LM_rv_arguments)
+        for kind, name, source, LM_source, t, y, yerr, instruments, indexes, lm_boolean, lm_arguments in [
+                ('lc', 'lc.dat', self.lcfilename, self.LMlceparamfile, self.t_lc, self.y_lc, self.yerr_lc,
+                 self.instruments_lc, self.instrument_indexes_lc, self.lm_lc_boolean, self.lm_lc_arguments),
+                ('rv', 'rvs.dat', self.rvfilename, self.LMrveparamfile, self.t_rv, self.y_rv, self.yerr_rv,
+                 self.instruments_rv, self.instrument_indexes_rv, self.lm_rv_boolean, self.lm_rv_arguments)]:
 
-        # Save priors:
+            def fingerprints():
+                tf, yf, yerrf, _, indexesf, _, _, _, lmf = read_data(self.out_folder + name)
+                if LM_source is not None:
+                    # The regressors have their own file.
+                    lmf = {}
+                # (The regressors given apart from a data file are not in it, so compare only those that are.)
+                return ({**_data_fingerprint(kind, tf, yf, yerrf, indexesf), **_regressor_fingerprint('linear', lmf)},
+                        {**_data_fingerprint(kind, t, y, yerr, indexes),
+                         **_regressor_fingerprint('linear', {key: lm_arguments[key] for key in lmf
+                                                            if key in (lm_arguments or {})})})
+
+            if source is not None or t is not None:
+                save_file(name, source, lambda path: self.save_data(path, t, y, yerr, instruments, lm_boolean,
+                                                                    lm_arguments), fingerprints)
+
+        # Next, the GP regressors, and the linear ones if they were given in a file:
+        for name, regressor, source, arguments in [
+                ('GP_lc_regressors.dat', 'GP', self.GPlceparamfile, self.GP_lc_arguments),
+                ('GP_rv_regressors.dat', 'GP', self.GPrveparamfile, self.GP_rv_arguments),
+                ('LM_lc_regressors.dat', 'linear', self.LMlceparamfile, None),
+                ('LM_rv_regressors.dat', 'linear', self.LMrveparamfile, None)]:
+
+            def fingerprints():
+                given = arguments if source is None else readGPeparams(source)[0]
+                return (_regressor_fingerprint(regressor, readGPeparams(self.out_folder + name)[0]),
+                        _regressor_fingerprint(regressor, given))
+
+            if source is not None or arguments is not None:
+                save_file(name, source, lambda path: self.save_regressors(path, arguments), fingerprints)
+
+        # Finally, the priors:
         if (not os.path.exists(self.out_folder + 'priors.dat')):
             self.prior_fname = self.out_folder + 'priors.dat'
-            self.save_priorfile(self.out_folder + 'priors.dat')
+        save_file('priors.dat', None, self.save_priorfile,
+                  lambda: (_prior_fingerprint(readpriors(self.out_folder + 'priors.dat')[0]),
+                           _prior_fingerprint(self.priors)))
 
     def fit(self, **kwargs):
         """
@@ -1155,6 +1420,29 @@ class load(object):
                  ld_laws = 'quadratic', priorfile = None, lc_n_supersamp = None, lc_exptime_supersamp = None, \
                  lc_instrument_supersamp = None, mag_to_flux = True, verbose = False, matern_eps = 0.01, george_hodlr = True, \
                  pickle_encoding = None, non_linear_functions = {}, extra_loglikelihood = None):
+
+        # Work on copies of the user's dictionaries and arrays: juliet changes some of them (it converts times to float64,
+        # and sorts the data of a global celerite GP).
+        def copied(dictionary):
+            if not isinstance(dictionary, dict):
+                return dictionary
+            return {key: np.array(value) if isinstance(value, np.ndarray) else copy.deepcopy(value)
+                    for key, value in dictionary.items()}
+
+        priors = copied(priors)
+        # Any capitalisation of the distributions is accepted, as in prior files. The code compares them in lower case:
+        if isinstance(priors, dict):
+            for prior in priors.values():
+                prior['distribution'] = prior['distribution'].lower()
+        t_lc, y_lc, yerr_lc = copied(t_lc), copied(y_lc), copied(yerr_lc)
+        t_rv, y_rv, yerr_rv = copied(t_rv), copied(y_rv), copied(yerr_rv)
+        GP_regressors_lc, GP_regressors_rv = copied(GP_regressors_lc), copied(GP_regressors_rv)
+        linear_regressors_lc, linear_regressors_rv = copied(linear_regressors_lc), copied(linear_regressors_rv)
+        # (Their regressors only, not the functions.)
+        if non_linear_functions is not None:
+            non_linear_functions = {name: {key: copy.deepcopy(value) if key == 'regressor' else value
+                                           for key, value in options.items()}
+                                    for name, options in non_linear_functions.items()}
 
         self.lcfilename = lcfilename
         self.rvfilename = rvfilename
@@ -1221,6 +1509,8 @@ class load(object):
         self.rv_options = {}
 
         self.out_folder = None
+        # The files of out_folder that have other inputs, and what differs. Filled by save():
+        self.folder_differences = {}
 
         if input_folder is not None:
             if input_folder[-1] != '/':
@@ -1262,7 +1552,7 @@ class load(object):
         if type(priors) == str:
 
            self.prior_fname = priors
-           priors, n_transit, n_rv, numbering_transit, numbering_rv, n_params, starting_point = readpriors(priors)
+           priors, n_transit, n_rv, numbering_transit, numbering_rv, n_params, file_starting_point = readpriors(priors)
            # Save information stored in the prior: the dictionary, number of transiting planets,
            # number of RV planets, numbering of transiting and rv planets (e.g., if p1 and p3 transit
            # and all of them are RV planets, numbering_transit = [1,3] and numbering_rv = [1,2,3]).
@@ -1273,7 +1563,12 @@ class load(object):
            self.numbering_transiting_planets = numbering_transit
            self.numbering_rv_planets = numbering_rv
            self.nparams = n_params
-           self.starting_point = starting_point
+           # The starting points given by the user are used over the ones in the prior file (before 2.2.11, they were
+           # ignored):
+           if starting_point is None:
+               self.starting_point = file_starting_point
+           elif file_starting_point is not None:
+               self.starting_point = {**file_starting_point, **starting_point}
             
         elif type(priors) == dict:
             # Dictionary was passed, so save it.
@@ -1316,11 +1611,11 @@ class load(object):
                             lm_lc_boolean[k] = True 
                             lm_lc_arguments[k] = linear_regressors_lc[k]
 
-                # Set null boolean for now for non-linear in data:
+                # Non-linear functions can't be in the file, but they can be given with it:
                 nlm_lc_boolean = {} 
                 for k in inames_lc:
 
-                    nlm_lc_boolean[k] = False
+                    nlm_lc_boolean[k] = non_linear_functions is not None and k in non_linear_functions
 
                 # Save data to object:
 
@@ -1412,6 +1707,7 @@ class load(object):
             # Save data in a format useful for global modelling:
             inames_lc, instrument_indexes_lc, lm_lc_boolean, nlm_lc_boolean = self.data_preparation(
                 tglobal_lc, instruments_lc, linear_regressors_lc, non_linear_functions)
+            self.check_linear_regressors(linear_regressors_lc, inames_lc, 'lc')
             lm_lc_arguments = linear_regressors_lc
             ninstruments_lc = len(inames_lc)
 
@@ -1440,6 +1736,7 @@ class load(object):
                 t_rv, y_rv, yerr_rv)
             inames_rv, instrument_indexes_rv, lm_rv_boolean, nlm_rv_boolean = self.data_preparation(
                 tglobal_rv, instruments_rv, linear_regressors_rv, non_linear_functions)
+            self.check_linear_regressors(linear_regressors_rv, inames_rv, 'rv')
             lm_rv_arguments = linear_regressors_rv
             ninstruments_rv = len(inames_rv)
 
@@ -1467,6 +1764,9 @@ class load(object):
             self.out_folder = out_folder
             self.save()
 
+        # Warn about inputs that juliet is known to misread or ignore:
+        self._check_inputs()
+
         # Finally, generate datadicts, that will save information about the fits, including gaussian_process objects for each instrument that requires it
         # (including the case of global models):
         if t_lc is not None:
@@ -1493,11 +1793,16 @@ class fit(object):
     :param sampler: (optional, string)
         String defining the sampler to be used on the fit. Current possible options include ``multinest`` to use `PyMultiNest <https://github.com/JohannesBuchner/PyMultiNest>`_ (via importance nested sampling),
         ``dynesty`` to use `Dynesty <https://github.com/joshspeagle/dynesty>`_'s importance nested sampling, ``dynamic_dynesty`` to use Dynesty's dynamic nested sampling algorithm, ``ultranest`` to use
-        `Ultranest <https://github.com/JohannesBuchner/UltraNest/>`_, ``slicesampler_ultranest`` to use Ultranest's slice sampler and ``emcee`` to use `emcee <https://github.com/dfm/emcee>`_. Default is
+        `Ultranest <https://github.com/JohannesBuchner/UltraNest/>`_, ``slicesampler_ultranest`` to use Ultranest's slice sampler, ``emcee`` to use `emcee <https://github.com/dfm/emcee>`_ and ``zeus`` to use `zeus <https://github.com/minaskar/zeus>`_. Default is
         ``multinest`` if PyMultiNest is installed; ``dynesty`` if not.
 
     :param n_live_points: (optional, int)
-        Number of live-points to use on the nested sampling samplers. Default is 500.
+        Number of live-points to use on the nested sampling samplers. Default is 500. With few live-points, nested
+        sampling can miss the mode that holds most of the evidence, without any warning. If the posterior may have
+        several modes (e.g., radial-velocities with planets of unknown period, or transits with a low signal-to-noise),
+        use more live-points (e.g., 2000), and run the fit twice (each in its own ``out_folder``): the
+        log-evidences and the posteriors should agree within their errors. The posteriors of a second sampler should agree
+        too, but its log-evidences can differ by more than their errors, so only compare log-evidences from the same sampler.
 
     :param nwalkers: (optional if using emcee, int)
         Number of walkers to use by emcee. Default is 100.
@@ -1529,13 +1834,42 @@ class fit(object):
         Define the number of threads to use within dynesty or emcee. Default is to use just 1. Note this will not impact PyMultiNest or UltraNest runs --- these can be parallelized via MPI only.
 
     :param light_travel_delay: (optinal, bool)
-        Boolean indicating if light travel time delay wants to be included on eclipse time calculations.
+        Boolean indicating if light travel time delay wants to be included on eclipse time calculations. If ``True``, the time of
+        secondary eclipse is computed from the orbit and the light travel time, so a prior on ``t_secondary_pN`` has no effect (from
+        2.2.11, ``juliet.fit`` warns about it).
 
     :param stellar_radius: (optional, float)
         Stellar radius in units of solar-radii to use for the light travel time corrections.
 
     :param kelp_refl_interpolation_knots: (optional, int)
         Number of knots in case interpolation is to be performed along phases for kelp reflection phase curves. Default is None.
+
+    :param kelp_thm_interpolation_knots: (optional, int)
+        Same as ``kelp_refl_interpolation_knots``, but for the kelp thermal phase curves. Default is None.
+
+    :param stellar_teff: (optional, float)
+        Effective temperature of the star (in K). Needed for the kelp thermal phase curves.
+
+    :param kelp_filt_wav: (optional, dict)
+        Dictionary whose keys are instrument names, with an array of wavelengths (in meters) at which the transmittance of the bandpass of each
+        instrument is given. Needed for the kelp thermal phase curves.
+
+    :param kelp_filt_trans: (optional, dict)
+        Same as ``kelp_filt_wav``, but with the transmittances at those wavelengths.
+
+    :param kelp_ntheta: (optional, int)
+        Number of grid points in latitude for the kelp thermal phase curves. Default is 5.
+
+    :param kelp_nphi: (optional, int)
+        Number of grid points in longitude for the kelp thermal phase curves. Default is 75.
+
+    :param dynesty_save_states: (optional, boolean)
+        If ``True``, the state of the ``dynesty`` sampler is saved to ``out_folder`` during the fit, every ``checkpoint_every`` seconds (an extra
+        keyword that is passed to ``dynesty``, 60 by default). Default is ``False``. Added in 2.2.9.
+
+    :param dynesty_resume: (optional, boolean)
+        If ``True``, start from the state saved in ``out_folder`` by a fit with ``dynesty_save_states = True``. Default is ``False``. Added in 2.2.9.
+        Before 2.2.11, ``dynamic_dynesty`` also needed ``resume = True``; without it, it started again from the beginning.
 
     In addition, any number of extra optional keywords can be given to the call, which will be directly ingested into the sampler of choice. For a full list of optional keywords for...
 
@@ -1548,6 +1882,16 @@ class fit(object):
     - ...the dynamic nested sampling in ``dynesty`` check the docstring for ``dynesty.dynesty.DynamicNestedSampler`` in `dynesty's documentation <https://dynesty.readthedocs.io/en/latest/api.html>`_.
 
     - ...the ``ultranest`` sampler, see the docstring for `ultranest.integrationr.ReactiveNestedSampler` in `ultranest's documentation <https://johannesbuchner.github.io/UltraNest/ultranest.html#ultranest.integrator.ReactiveNestedSampler>`_
+
+    .. versionchanged:: 2.2.11
+       In juliet 2.2.3 to 2.2.10, the keywords for ``dynesty``'s ``NestedSampler`` (``bound``, ``sample``, ``walks``,
+       ``slices``, ``rstate``...) were dropped without a warning, so static ``dynesty`` fits always used
+       ``bound='multi'`` and ``sample='rwalk'`` and could not be seeded, and the keywords for ``run_nested`` were dropped
+       in 2.2.3 to 2.2.5. The ``dynesty_*`` arguments below worked only together with ``use_dynesty=True``. From
+       2.2.11, the keywords reach ``dynesty``, a keyword that no ``dynesty`` function accepts raises a warning, the
+       ``dynesty_*`` arguments also work with ``sampler='dynesty'``, and a fit given ``rstate`` (a
+       ``numpy.random.Generator``) draws its equal-weight posterior samples from it, so that it can be repeated
+       exactly (issue #138).
 
     Finally, since ``juliet`` version 2.0.26, the following keywords have been deprecated, and are recommended to be removed from code using ``juliet`` as they
     will be removed sometime in the future:
@@ -1667,30 +2011,30 @@ class fit(object):
         pcounter = 0
         for pname in self.model_parameters:
             if self.data.priors[pname]['distribution'].lower() != 'fixed':
-                self.posteriors[pname] = cube[pcounter]
+                self.current_values[pname] = cube[pcounter]
                 pcounter += 1
         # Initialize log-likelihood:
         log_likelihood = 0.0
 
         # Evaluate photometric model first:
         if self.data.t_lc is not None:
-            self.lc.generate(self.posteriors)
+            self.lc.generate(self.current_values)
             if self.lc.modelOK:
-                log_likelihood += self.lc.get_log_likelihood(self.posteriors)
+                log_likelihood += self.lc.get_log_likelihood(self.current_values)
             else:
                 return -1e101
         # Now RV model:
         if self.data.t_rv is not None:
-            self.rv.generate(self.posteriors)
+            self.rv.generate(self.current_values)
             if self.rv.modelOK:
-                log_likelihood += self.rv.get_log_likelihood(self.posteriors)
+                log_likelihood += self.rv.get_log_likelihood(self.current_values)
             else:
                 return -1e101
 
         # Evaluate any extra likelihoods:
         if self.extra_loglikelihood_boolean:
 
-            log_likelihood += extra_loglikelihood['loglikelihood']( self.posteriors )
+            log_likelihood += self.extra_loglikelihood['loglikelihood'](self.current_values)
 
         # This is an extra check if the log-likelihood is non-nan
         # (I found that fitting kelp inhomogeneous light curve often produces Nan likelihoods, 
@@ -1708,6 +2052,97 @@ class fit(object):
             return -np.inf
         else:
             return lp
+
+    def fingerprint(self):
+        """
+        Identifies what a fit depends on: the priors, the data, the regressors and the options that change the model. The
+        sampler's options (e.g., ``n_live_points``) are not included.
+        """
+        data = self.data
+        inputs = _prior_fingerprint(data.priors)
+        functions = {}
+        for kind, t, y, yerr, indexes, lm_arguments, GP_arguments, options in [
+                ('lc', data.t_lc, data.y_lc, data.yerr_lc, data.instrument_indexes_lc, data.lm_lc_arguments,
+                 data.GP_lc_arguments, data.lc_options),
+                ('rv', data.t_rv, data.y_rv, data.yerr_rv, data.instrument_indexes_rv, data.lm_rv_arguments,
+                 data.GP_rv_arguments, data.rv_options)]:
+            if t is None:
+                continue
+            inputs.update(_data_fingerprint(kind, t, y, yerr, indexes))
+            inputs.update(_regressor_fingerprint(kind + ' linear', lm_arguments))
+            inputs.update(_regressor_fingerprint(kind + ' GP', GP_arguments))
+            if GP_arguments:
+                inputs['matern_eps'] = _describe(data.matern_eps)
+                inputs['george_hodlr'] = _describe(data.george_hodlr)
+            if kind == 'lc':
+                for instrument in indexes:
+                    if options[instrument]['TransitFit']:
+                        inputs['limb-darkening law of ' + instrument] = _describe(options[instrument]['ldlaw'])
+                    if options[instrument]['resampling']:
+                        inputs['supersampling of ' + instrument] = '{} points in {} days'.format(
+                            options[instrument]['nresampling'], options[instrument]['exptimeresampling'])
+                    if instrument in (data.non_linear_functions or {}):
+                        nonlinear = data.non_linear_functions[instrument]
+                        inputs['non-linear function of ' + instrument] = 'given'
+                        inputs['non-linear regressors of ' + instrument] = _describe(nonlinear.get('regressor'))
+                        functions['non-linear function of ' + instrument] = _function_source(nonlinear.get('function'))
+                if True in options['efficient_bp'].values():
+                    inputs['pl'], inputs['pu'] = _describe(self.pl), _describe(self.pu)
+            elif options['fitrvline'] or options['fitrvquad']:
+                inputs['ta'] = _describe(self.ta)
+        if self.extra_loglikelihood_boolean:
+            inputs['extra_loglikelihood'] = 'given'
+            functions['extra_loglikelihood'] = _function_source(self.extra_loglikelihood)
+        for option in ['ecclim', 'light_travel_delay', 'stellar_radius', 'stellar_teff', 'kelp_refl_interpolation_knots',
+                       'kelp_thm_interpolation_knots', 'kelp_filt_wav', 'kelp_filt_trans', 'kelp_ntheta', 'kelp_nphi']:
+            if option == 'stellar_radius' and not self.light_travel_delay:
+                # It has no effect.
+                continue
+            inputs[option] = _describe(getattr(self, option))
+        return {'version': FINGERPRINT_VERSION, 'inputs': inputs, 'functions': functions}
+
+    def read_results(self, results_file):
+        with open(results_file, 'rb') as fin:
+            if self.data.pickle_encoding is None:
+                return pickle.load(fin)
+            return pickle.load(fin, encoding=self.data.pickle_encoding)
+
+    def compare_with_results(self, results_file):
+        """
+        A list of what differs between this fit and the one that wrote results_file, empty if they are the same. Results
+        of juliet < 2.2.11 don't have this information, so they only give warnings.
+        """
+        results = self.read_results(results_file)
+        saved = results.get('fingerprint')
+        if saved is not None and saved['version'] == FINGERPRINT_VERSION:
+            current = self.fingerprint()
+            differences = _differences(saved['inputs'], current['inputs'])
+            if not differences:
+                for name, source in current['functions'].items():
+                    earlier = saved['functions'].get(name)
+                    if None not in (source, earlier) and source != earlier:
+                        warnings.warn('The results in {} were made with another version of the {}: its source code has changed. If the '
+                                      'function gives other values now, do the fit again in a new out_folder.'.format(results_file, name))
+            return differences
+
+        samples = results.get('posterior_samples', {})
+        missing = [name for name in self.paramnames if name not in samples]
+        extra = [name for name in samples if name in self.data.priors and name not in self.paramnames]
+        if missing or extra:
+            warnings.warn('The results in {} are probably of another fit, since their free parameters are not those of the priors. {}{}'
+                          'Use a new out_folder to do this fit.'.format(
+                              results_file, 'Not in the results: ' + ', '.join(missing) + '. ' if missing else '',
+                              'Fixed in the priors: ' + ', '.join(extra) + '. ' if extra else ''))
+        elif self.data.out_folder is None:
+            warnings.warn('Reading the results found in the working directory, {}. They don\'t say which data and priors they were made '
+                          'with (juliet < 2.2.11), so they may be of another fit. If so, use an out_folder.'.format(results_file))
+        return []
+
+    def different_inputs_message(self, differences):
+        return ('INPUT ERROR: ' + self.out_folder + ' has the inputs or results of a fit with other data, priors or options:\n' +
+                '\n'.join('  - ' + line for line in differences) +
+                '\njuliet does not overwrite them. For a new fit, load the data with a new out_folder, or delete that folder first. To '
+                'read the earlier results, give load and fit the same inputs and options as in that fit.')
 
     def __init__(self, data, sampler = 'multinest', n_live_points = 500, nwalkers = 100, nsteps = 300, nburnin = 500, emcee_factor = 1e-4, \
                  ecclim = 1., pl = 0.0, pu = 1.0, ta = 2458460., nthreads = None, light_travel_delay = False, stellar_radius = None, \
@@ -1766,6 +2201,16 @@ class fit(object):
         
         self.stellar_radius = stellar_radius
 
+        if self.light_travel_delay:
+
+            for pname in data.priors:
+
+                if pname[:11] == 't_secondary':
+
+                    warnings.warn('The prior on {} is ignored: with light_travel_delay = True, juliet computes the time of the secondary '
+                                  'eclipse from the orbit and the light travel time. If {} is a free parameter, its posterior will be its '
+                                  'prior. Remove it, or use light_travel_delay = False.'.format(pname, pname))
+
         # Update sampler inputs in case user still using deprecated inputs. We'll remove this in some future. First, define standard pre-fix and sufix for the warnings:
         ws1 = 'WARNING: use of the '
         ws2 = ' argument is deprecated and will be removed in future juliet versions. Use the '
@@ -1779,7 +2224,9 @@ class fit(object):
             if self.dynamic:
                 self.sampler = 'dynamic_dynesty'
                 print(ws1 + 'dynamic' + ws2 + '"sampler" string' + ws3)
-            # Add the other deprecated flags to the kwargs:
+        # Add the other deprecated flags to the kwargs. Before 2.2.11, this was done only with use_dynesty = True, so
+        # the documented dynesty_* arguments were ignored with sampler = 'dynesty':
+        if 'dynesty' in self.sampler:
             if self.dynesty_bound != 'multi':
                 print(ws1 + 'dynesty_bound' + ws2 + '"bound" argument' + ws3)
                 # kwargs take presedence:
@@ -1859,22 +2306,23 @@ class fit(object):
             self.sampler = 'multinest'
             self.sampler_prefix = ''
 
-        # Generate a posteriors self that will save the current values of each of the parameters. Initialization value is unimportant for nested samplers;
-        # if MCMC, this saves the initial parameter values:
-        self.posteriors = {}
+        # The current value of every parameter, fixed ones included, which loglike fills from the sampler's vector. Kept
+        # apart from self.posteriors, which fit() replaces with the results at the end. The initial value is unimportant
+        # for nested samplers; for MCMC samplers, it is the starting point:
+        self.current_values = {}
         self.model_parameters = list(self.data.priors.keys())
         self.paramnames = []
         for pname in self.model_parameters:
 
             if self.data.priors[pname]['distribution'] == 'fixed':
-                self.posteriors[pname] = self.data.priors[pname][
+                self.current_values[pname] = self.data.priors[pname][
                     'hyperparameters']
 
             else:
                 if self.sampler in mcmc_samplers:
-                    self.posteriors[pname] = self.data.starting_point[pname]
+                    self.current_values[pname] = self.data.starting_point[pname]
                 else:
-                    self.posteriors[
+                    self.current_values[
                         pname] = 0.  #self.data.priors[pname]['cvalue']
                 self.paramnames.append(pname)
         # For each of the variables in the prior that is not fixed, define an internal dictionary that will save the
@@ -1921,12 +2369,30 @@ class fit(object):
         runSampler = False
         if self.out_folder is None:
             self.out_folder = os.getcwd() + '/'
-        if (not os.path.exists(self.out_folder + self.sampler_prefix +
-                               'posteriors.pkl')):
+        results_file = self.out_folder + self.sampler_prefix + 'posteriors.pkl'
+        if self.data.folder_differences:
+            raise ValueError(self.different_inputs_message(
+                [name + ', ' + line for name, lines in self.data.folder_differences.items()
+                 for line in lines]))
+        # If results of another fit are found in the working directory, when they were made (see below):
+        replaced_results = None
+        if (not os.path.exists(results_file)):
             runSampler = True
+        else:
+            differences = self.compare_with_results(results_file)
+            if differences and self.data.out_folder is not None:
+                raise ValueError(self.different_inputs_message(differences))
+            elif differences:
+                print('Ignoring ' + results_file + ', which has the results of a fit with other inputs. This fit will be saved there, '
+                      'and the earlier results moved to ' + results_file + '.old')
+                replaced_results = os.stat(results_file).st_mtime_ns
+                runSampler = True
 
         # If runSampler is True, then run the sampler of choice:
         if runSampler:
+            # What the results are made with is saved with them, so that they are not taken for those of another fit. (Done
+            # before sampling, so that no error here can lose a finished run.)
+            fingerprint = self.fingerprint()
             if 'ultranest' in self.sampler:
                 from ultranest import ReactiveNestedSampler
 
@@ -1936,7 +2402,8 @@ class fit(object):
                 # First, define some standard ones:
                 rns_args['transform'] = self.prior_transform_r
                 rns_args['log_dir'] = self.out_folder
-                rns_args['resume'] = True
+                # (UltraNest refuses to resume from the points of a fit with other inputs, so then start in a new subfolder.)
+                rns_args['resume'] = True if replaced_results is None else 'subfolder'
                 # Now extract arguments from kwargs; they take presedence over the standard ones above:
                 for arg in args:
                     if arg in kwargs:
@@ -2001,9 +2468,22 @@ class fit(object):
                 for arg in args:
                     if arg in kwargs:
                         mn_args[arg] = kwargs[arg]
+                # MultiNest versions up to 3.10 can't write to long paths. Some then stop Python itself, with no exception
+                # to catch, so warn first. Later versions can, so this isn't an error yet:
+                basename_length = len(mn_args['outputfiles_basename'].encode())
+                long_path = basename_length > MULTINEST_MAX_BASENAME
+                path_message = ('The path of the MultiNest output files, {}, has {} characters, and MultiNest versions up to 3.10 accept '
+                                '{} at most. Use a shorter out_folder (up to {} characters, not counting a "/" at the end); a path '
+                                'relative to the current directory counts only the characters given.').format(
+                                    mn_args['outputfiles_basename'], basename_length, MULTINEST_MAX_BASENAME,
+                                    MULTINEST_MAX_BASENAME - len('/jomnest_'))
+                if long_path:
+                    warnings.warn(path_message)
                 # Define the sampler:
                 pymultinest.run(self.loglike, self.prior_transform,
                                 self.data.nparams, **mn_args)
+                if long_path and not os.path.exists(mn_args['outputfiles_basename'] + 'post_equal_weights.dat'):
+                    raise RuntimeError('MultiNest did not write its results. ' + path_message)
 
                 # Now, with the sampler defined, repeat the same as above for the pymultinest.Analyzer object:
                 args = pymultinest.Analyzer.__init__.__code__.co_varnames
@@ -2037,14 +2517,8 @@ class fit(object):
                 # To run dynesty, we do it a little bit different depending if we are doing multithreading or not:
                 if self.nthreads is None:
 
-                    # As with the other samplers, first extract list of possible args (try-except for back-compatibility with prior dynesty versions):
-                    try:
-
-                        args = vars(DynestySampler)['__init__'].__code__.co_varnames
-
-                    except:
-
-                        args = vars(DynestySampler).keys()
+                    # As with the other samplers, first extract list of possible args:
+                    args = _accepted_keywords(DynestySampler)
 
                     d_args = {}
 
@@ -2068,13 +2542,7 @@ class fit(object):
                         sampler = DynestySampler.restore(self.out_folder + self.sampler_prefix + '_checkpoint.pkl')
 
                     # Now do the same for the actual sampler:
-                    try:
-
-                        args = sampler.run_nested.__func__.__code__.co_varnames
-
-                    except:
-
-                        args = vars(sampler).keys()
+                    args = _accepted_keywords(sampler.run_nested)
 
                     ds_args = {}
 
@@ -2083,11 +2551,17 @@ class fit(object):
                         if arg in kwargs:
                             ds_args[arg] = kwargs[arg]
 
+                    _warn_unused_keywords(kwargs, list(d_args) + list(ds_args), 'dynesty')
+
                     ### NOTE: If the user wants to save and resume dynesty runs, they need to provide one additional keyword to juliet.fit: checkpoint_every 
                     ### (sampler state will be saved every checkpoint_every seconds); we will automatically save the checkpoint file in the output directory location
                     ### See, #127 for more details.
                     if self.dynesty_save_states:
                         ds_args['checkpoint_file'] = self.out_folder + self.sampler_prefix + '_checkpoint.pkl'
+
+                    # Without this, dynesty's dynamic sampler starts a new run instead of resuming the restored one:
+                    if self.dynesty_resume:
+                        ds_args.setdefault('resume', True)
 
                     # Now run:
                     sampler.run_nested(**ds_args)
@@ -2097,15 +2571,8 @@ class fit(object):
 
                 else:
 
-                    # Before running the whole multithread magic, match kwargs with functional arguments (try-except 
-                    # for back-compatibility with prior dynesty versions):
-                    try: 
-
-                        args = vars(DynestySampler)['__init__'].__code__.co_varnames
-
-                    except:
-
-                        args = vars(DynestySampler).keys()
+                    # Before running the whole multithread magic, match kwargs with functional arguments:
+                    args = _accepted_keywords(DynestySampler)
 
                     d_args = {}
 
@@ -2124,13 +2591,7 @@ class fit(object):
                                                   self.prior_transform_r,
                                                   self.data.nparams, **d_args)
                     # Extract args:
-                    try:
-
-                        args = mock_sampler.run_nested.__func__.__code__.co_varnames
-
-                    except:
-
-                        args = vars(mock_sampler).keys()
+                    args = _accepted_keywords(mock_sampler.run_nested)
 
                     ds_args = {}
 
@@ -2138,12 +2599,18 @@ class fit(object):
                     for arg in args:
                         if arg in kwargs:
                             ds_args[arg] = kwargs[arg]
+
+                    _warn_unused_keywords(kwargs, list(d_args) + list(ds_args), 'dynesty')
                     
                     ### NOTE: If the user wants to save and resume dynesty runs, they need to provide one additional keyword to juliet.fit: checkpoint_every 
                     ### (sampler state will be saved every checkpoint_every seconds); we will automatically save the checkpoint file in the output directory location
                     ### See, #127 for more details.
                     if self.dynesty_save_states:
                         ds_args['checkpoint_file'] = self.out_folder + self.sampler_prefix + '_checkpoint.pkl'
+
+                    # Without this, dynesty's dynamic sampler starts a new run instead of resuming the restored one:
+                    if self.dynesty_resume:
+                        ds_args.setdefault('resume', True)
 
                     # Now run all with multiprocessing:
                     """
@@ -2181,7 +2648,9 @@ class fit(object):
 
                 # Get weighted posterior:
                 weights = np.exp(results['logwt'] - results['logz'][-1])
-                posterior_samples = resample_equal(results.samples, weights)
+                # With the user's rstate, so that a seeded run gives the same samples (before 2.2.11, the resampling
+                # drew from a new, unseeded generator):
+                posterior_samples = resample_equal(results.samples, weights, rstate=d_args.get('rstate'))
 
                 # Get lnZ:
                 out['lnZ'] = results.logz[-1]
@@ -2195,7 +2664,7 @@ class fit(object):
                     if self.data.priors[pname]['distribution'] != 'fixed':
 
                         initial_position = np.append(initial_position,
-                                                     self.posteriors[pname])
+                                                     self.current_values[pname])
 
                 # Perturb initial position for each of the walkers:
                 pos = initial_position + self.emcee_factor * np.random.randn(
@@ -2243,7 +2712,7 @@ class fit(object):
                 initial_position = np.array([])
                 for pname in self.model_parameters:
                     if self.data.priors[pname]['distribution'] != 'fixed':
-                        initial_position = np.append(initial_position, self.posteriors[pname])
+                        initial_position = np.append(initial_position, self.current_values[pname])
 
                 # Perturb initial position for each of the walkers:
                 pos = initial_position + self.emcee_factor * np.random.randn(self.nwalkers, len(initial_position))
@@ -2291,7 +2760,7 @@ class fit(object):
             pcounter = 0
             for pname in self.model_parameters:
                 if data.priors[pname]['distribution'] != 'fixed':
-                    self.posteriors[pname] = np.median(
+                    self.current_values[pname] = np.median(
                         posterior_samples[:, pcounter])
                     out['posterior_samples'][
                         pname] = posterior_samples[:, pcounter]
@@ -2369,11 +2838,19 @@ class fit(object):
                         'fitrvquad']:
                     out['ta'] = self.ta
 
+            out['fingerprint'] = fingerprint
+
+            # (If they replace those of another fit, keep the old ones. With MPI, another process may have done it.)
+            if replaced_results is not None:
+                try:
+                    if os.stat(results_file).st_mtime_ns == replaced_results:
+                        os.replace(results_file, results_file + '.old')
+                except FileNotFoundError:
+                    pass
+
             # Finally, save juliet output to pickle file:
-            pickle.dump(
-                out,
-                open(self.out_folder + self.sampler_prefix + 'posteriors.pkl',
-                     'wb'))
+            with open(results_file, 'wb') as fout:
+                pickle.dump(out, fout)
             """
             if 'dynesty' in self.sampler:
                 if (self.sampler == 'dynamic_dynesty') and (self.out_folder is not None):
@@ -2392,16 +2869,7 @@ class fit(object):
             print('Detected ' + self.sampler +
                   ' sampler output files --- extracting from ' +
                   self.out_folder + self.sampler_prefix + 'posteriors.pkl')
-            if self.data.pickle_encoding is None:
-                out = pickle.load(
-                    open(
-                        self.out_folder + self.sampler_prefix +
-                        'posteriors.pkl', 'rb'))
-            else:
-                out = pickle.load(open(
-                    self.out_folder + self.sampler_prefix + 'posteriors.pkl',
-                    'rb'),
-                                  encoding=self.data.pickle_encoding)
+            out = self.read_results(results_file)
             """
             if (self.use_dynesty) and (self.out_folder is not None):
                 if self.dynamic:
@@ -2466,9 +2934,9 @@ class fit(object):
                 for pname in out_temp.keys():
                     out['posterior_samples'][pname] = out_temp[pname]
                 # Extract parameters:
-                for pname in self.posteriors.keys():
+                for pname in self.current_values.keys():
                     if data.priors[pname]['distribution'] != 'fixed':
-                        self.posteriors[pname] = np.median(
+                        self.current_values[pname] = np.median(
                             out['posterior_samples'][pname])
                 posterior_samples = out['posterior_samples']['unnamed']
                 if 'pu' in out.keys():
@@ -2478,9 +2946,19 @@ class fit(object):
                 if 'ta' in out.keys():
                     self.ta = out['ta']
 
+        # Likelihood evaluations whose GP covariance the solver couldn't factorize got -inf. Count them (only those of
+        # this process: with nthreads, the other processes' evaluations aren't counted):
+        gp_failures = sum(model.gp_failures for model in (getattr(self, 'lc', None), getattr(self, 'rv', None))
+                          if model is not None)
+        if gp_failures > 0:
+            warnings.warn('The GP solver could not compute the likelihood of {} of the parameter sets tried (the GP '
+                          'covariance matrix could not be factorized), so they were given a log-likelihood of -inf. '
+                          'A few are expected near the edges of wide GP priors; many suggest priors that allow '
+                          'covariances that are not positive definite.'.format(gp_failures))
+
         # Either fit done or extracted. If doesn't exist, create the posteriors.dat file:
         if self.out_folder is not None:
-            if not os.path.exists(self.out_folder + 'posteriors.dat'):
+            if replaced_results is not None or not os.path.exists(self.out_folder + 'posteriors.dat'):
                 outpp = open(self.out_folder + 'posteriors.dat', 'w')
                 writepp(outpp, out, data.priors)
 
@@ -2517,7 +2995,9 @@ class model(object):
         This parameter sets the maximum eccentricity allowed such that a model is actually evaluated. Default is ``1``.
 
     :param light_travel_delay: (optinal, bool)
-        Boolean indicating if light travel time delay wants to be included on eclipse time calculations.
+        Boolean indicating if light travel time delay wants to be included on eclipse time calculations. If ``True``, the time of
+        secondary eclipse is computed from the orbit and the light travel time, so a prior on ``t_secondary_pN`` has no effect (from
+        2.2.11, ``juliet.fit`` warns about it).
 
     :param stellar_radius: (optional, float)
         Stellar radius in units of solar-radii to use for the light travel time corrections.
@@ -2647,8 +3127,8 @@ class model(object):
                 self.dictionary['global_model']['noise_model'].compute_GP(
                     X=self.original_GPregressors)
                 # Return mean signal plus GP model:
-                self.model['GP'] = self.dictionary['global_model']['noise_model'].GP.predict(self.residuals, self.dictionary['global_model']['noise_model'].X, \
-                                                                                                   return_var=False, return_cov=False)
+                self.model['GP'] = self.dictionary['global_model']['noise_model'].predict(
+                    self.residuals, self.dictionary['global_model']['noise_model'].X)
                 return self.model['global'], self.model[
                     'GP'], self.model['global'] + self.model['GP']
             else:
@@ -2658,8 +3138,8 @@ class model(object):
                 #residuals = self.residuals#self.data[instrument] - self.model[instrument]['deterministic']
                 self.dictionary[instrument]['noise_model'].set_parameter_vector(
                     parameter_values)
-                self.model[instrument]['GP'] = self.dictionary[instrument]['noise_model'].GP.predict(self.residuals,self.dictionary[instrument]['noise_model'].X, \
-                                               return_var=False, return_cov=False)
+                self.model[instrument]['GP'] = self.dictionary[instrument]['noise_model'].predict(
+                    self.residuals, self.dictionary[instrument]['noise_model'].X)
                 return self.model[instrument]['deterministic'], self.model[
                     instrument]['GP'], self.model[instrument][
                         'deterministic'] + self.model[instrument]['GP']
@@ -2668,7 +3148,8 @@ class model(object):
 
     def evaluate_model(self, instrument = None, parameter_values = None,
                           all_samples = False, nsamples = 1000, return_samples = False, t = None, GPregressors = None, LMregressors = None,
-                          return_err = False, alpha = 0.68, return_components = False, evaluate_transit = False):
+                          return_err = False, alpha = 0.68, return_components = False, evaluate_transit = False,
+                          non_linear_regressors = None):
         """
         This function evaluates the current lc or rv model given a set of posterior distribution samples and/or parameter values. Example usage:
 
@@ -2697,6 +3178,11 @@ class model(object):
         Number of posterior samples to be used to evaluate the model. Default is 1000 (note each call to this function will sample `nsamples` different samples
         from the posterior, so no two calls are exactly the same).
 
+        .. versionchanged:: 2.2.11
+            In juliet < 2.2.11, a posterior with fewer than ``nsamples`` samples gave a wrong model unless ``all_samples=True``: the median
+            and the credibility intervals were taken over ``nsamples`` rows, of which only the available samples were filled and the rest
+            were zeros. From 2.2.11, all the available samples are used.
+
         :param return_samples: (optional, boolean)
         Boolean indicating whether the user wants the posterior model samples (i.e., the models evaluated in each of the posterior sample draws) to be returned. Default
         is False.
@@ -2704,12 +3190,25 @@ class model(object):
         :param t: (optional, numpy array)
         Array with the times at which the model wants to be evaluated.
 
-        :param GPRegressors: (optional, numpy array)
-        Array containing the GP Regressors onto which to evaluate the models. Dimensions must be consistent with input `t`. If model is global, this needs to be a dictionary.
+        :param GPRegressors: (optional, numpy array or dictionary)
+        Array containing the GP Regressors onto which to evaluate the models. Dimensions must be consistent with input `t`. It can also be a dictionary:
+        ``{'lc': array}`` (or ``'rv'``) for a global GP, ``{instrument: array}`` for an instrument's GP.
+
+        .. versionchanged:: 2.2.11
+            In juliet < 2.2.11, only an array worked, although this docstring asked for a dictionary for global models. From 2.2.11,
+            both work.
 
         :param LMRegressors: (optional, numpy array or dictionary)
         If the model is not global, this is an array containing the Linear Regressors onto which to evaluate the model for the input instrument.
         Dimensions must be consistent with input `t`. If model is global, this needs to be a dictionary.
+
+        :param non_linear_regressors: (optional)
+        With `t`, the regressor on which to evaluate the instrument's non-linear function (see ``non_linear_functions`` in
+        ``juliet.load``), in the same form as the one given to ``juliet.load``. It isn't needed if that regressor was the
+        instrument's times: `t` is used then.
+
+        .. versionadded:: 2.2.11
+            In juliet < 2.2.11, ``evaluate`` with ``t`` failed for instruments with a non-linear function.
 
         :param return_err: (optional, boolean)
         If True, this returns the credibility interval on the evaluated model. Default credibility interval is 68%.
@@ -2719,13 +3218,103 @@ class model(object):
 
         :param return_components: (optional, boolean)
         If True, each component of the model is returned (i.e., the Gaussian Process component, the Linear Model component, etc.).
+        Over posterior samples, each component is the median of its samples. In juliet < 2.2.11, the Linear Model component of
+        radial velocities (``'lm'``) was returned at every sample. From 2.2.11, it is the median, like the others.
 
         :param evaluate_transit: (optional, boolean)
         If True, the function evaluates only the transit model and not the Gaussian Process or Linear Model components.
 
+        .. versionchanged:: 2.2.11
+            In juliet < 2.2.11, ``evaluate`` could fail or leave the model changed in several cases: on a global GP before any call with ``t``;
+            after a call with ``t`` on an instrument's GP (the next call used the input regressors); with ``t`` on a global photometric GP;
+            with no instrument on a global photometric model; with ``return_components`` on RVs or global photometry; and after any call
+            that failed. Single parameter values (not arrays) silently ignored ``t``. From 2.2.11, all of these work, single values are
+            evaluated as one sample (so ``t``, ``return_err`` and ``return_components`` apply), every call leaves the model as it found it,
+            and ``t`` without an instrument raises a ``ValueError`` (each instrument of a global model has its own deterministic model).
+            For a global model, ``evaluate(instrument)`` still returns every instrument's points, stacked.
+
         :returns: By default, the function returns the median model as evaluated with the posterior samples. Depending on the options chosen by the user, this can return up to 5 elements (in that order): `model_samples`, `median_model`, `upper_CI`, `lower_CI` and `components`. The first is an array with all the model samples as evaluated from the posterior. The second is the median model. The third and fourth are the uppper and lower Credibility Intervals, and the latter is a dictionary with the model components.
 
         """
+        # Evaluating changes the model's configuration (its instruments, times, regressors and model-generating objects)
+        # on the way. Save it and put it back however the evaluation ends, so that a call, failed or not, leaves the model
+        # as it was for the next call and for the likelihood. What the evaluation stores in self.model for the user
+        # (deterministic, GP and so on) is kept.
+        state = self._evaluation_state()
+        try:
+            return self._evaluate_model(instrument=instrument, parameter_values=parameter_values,
+                                        all_samples=all_samples, nsamples=nsamples, return_samples=return_samples,
+                                        t=t, GPregressors=GPregressors, LMregressors=LMregressors,
+                                        return_err=return_err, alpha=alpha, return_components=return_components,
+                                        evaluate_transit=evaluate_transit,
+                                        non_linear_regressors=non_linear_regressors)
+        finally:
+            self._restore_evaluation_state(state)
+
+    def _evaluation_state(self):
+        """What evaluate_model may change in the model's configuration, to be put back by _restore_evaluation_state.
+        Dictionaries are copied one level deep: evaluate_model replaces their entries, it doesn't modify them."""
+        noise_models = {}
+        for key, options in self.dictionary.items():
+            if isinstance(options, dict) and 'GPDetrend' in options:
+                noise_models[key] = (options['GPDetrend'],
+                                     options['noise_model'].X if 'noise_model' in options else None)
+        generators = {}
+        for name in self.inames:
+            if isinstance(self.model.get(name), dict):
+                generators[name] = {key: self.model[name][key] for key in ('params', 'm', 'ones')
+                                    if key in self.model[name]}
+        return {'inames': list(self.inames), 'times': dict(self.times), 't': self.t,
+                'instrument_indexes': dict(self.instrument_indexes),
+                'ndatapoints_per_instrument': dict(self.ndatapoints_per_instrument),
+                'lm_arguments': dict(self.lm_arguments) if self.lm_arguments is not None else None,
+                'lm_boolean': dict(self.lm_boolean), 'log_like_calc': self.log_like_calc,
+                'noise_models': noise_models, 'generators': generators,
+                'non_linear_functions': self.non_linear_functions,
+                'global': self.model['global'] if 'global' in self.model else None}
+
+    def _restore_evaluation_state(self, state):
+        self.inames = state['inames']
+        self.t = state['t']
+        # In place: some of these dictionaries are shared with the load object.
+        for name in ('times', 'instrument_indexes', 'ndatapoints_per_instrument', 'lm_arguments', 'lm_boolean'):
+            current = getattr(self, name)
+            if state[name] is None or current is None:
+                setattr(self, name, state[name])
+                continue
+            current.clear()
+            current.update(state[name])
+        self.log_like_calc = state['log_like_calc']
+        self.non_linear_functions = state['non_linear_functions']
+        for key, (gp_detrend, X) in state['noise_models'].items():
+            self.dictionary[key]['GPDetrend'] = gp_detrend
+            if X is not None:
+                self.dictionary[key]['noise_model'].X = X
+        for name, generators in state['generators'].items():
+            self.model[name].update(generators)
+        if state['global'] is not None:
+            self.model['global'] = state['global']
+
+    def _evaluate_model(self, instrument = None, parameter_values = None,
+                        all_samples = False, nsamples = 1000, return_samples = False, t = None, GPregressors = None, LMregressors = None,
+                        return_err = False, alpha = 0.68, return_components = False, evaluate_transit = False,
+                        non_linear_regressors = None):
+        # The body of evaluate_model (see its docstring), which restores what this changes.
+
+        # GPregressors may be given as a dictionary, as the docstring describes for global models: {'lc' or 'rv': array}
+        # for a global GP, {instrument: array} for an instrument's GP. (Before 2.2.11, only an array worked.)
+        if isinstance(GPregressors, dict):
+            key = self.modeltype if self.global_model else instrument
+            if key not in GPregressors:
+                raise ValueError('GPregressors is a dictionary without the key {!r}, which this model needs.'.format(key))
+            GPregressors = GPregressors[key]
+        # Parameter values given as single numbers are one sample of the posterior. Evaluated as such, they go through the
+        # same path as samples do, which handles t, return_err and return_components. (Before 2.2.11, single values
+        # silently ignored t.)
+        if parameter_values is not None and len(parameter_values) > 0:
+            first = next(iter(parameter_values.values()))
+            if not isinstance(first, np.ndarray):
+                parameter_values = {name: np.atleast_1d(np.asarray(value, dtype=float)) for name, value in parameter_values.items()}
         if evaluate_transit:
             if self.modeltype != 'lc':
                 raise Exception(
@@ -2748,30 +3337,37 @@ class model(object):
                 raise Exception(
                     "Input error: an instrument has to be defined for non-global models in order to evaluate the model."
                 )
+            if t is not None:
+                raise ValueError('Give an instrument to evaluate a global model at new times (t): each instrument has '
+                                 'its own deterministic model (offsets, dilution, limb darkening), so the model at new '
+                                 'times is only defined for one of them.')
 
         if self.modeltype == 'lc':
 
-            nresampling = self.dictionary[instrument].get('nresampling')
-            etresampling = self.dictionary[instrument].get('exptimeresampling')
+            # (Every instrument of a global model when no instrument is given: before 2.2.11, this read dictionary[None].)
+            for instrument_name in (self.inames if instrument is None else [instrument]):
+                nresampling = self.dictionary[instrument_name].get('nresampling')
+                etresampling = self.dictionary[instrument_name].get('exptimeresampling')
 
-            if not self.dictionary[instrument]['TransitFitCatwoman']:
+                if not self.dictionary[instrument_name]['TransitFitCatwoman']:
 
-                if self.dictionary[instrument]['TransitFit']:
+                    if self.dictionary[instrument_name]['TransitFit']:
                 
-                    self.model[instrument]['params'], [self.model[instrument]['m'],_] = init_batman(self.times[instrument], self.dictionary[instrument]['ldlaw'],
-                                                                                                    nresampling=nresampling, etresampling=etresampling)
-                elif self.dictionary[instrument]['EclipseFit']:
+                        self.model[instrument_name]['params'], [self.model[instrument_name]['m'],_] = init_batman(self.times[instrument_name], self.dictionary[instrument_name]['ldlaw'],
+                                                                                                        nresampling=nresampling, etresampling=etresampling)
+                    elif self.dictionary[instrument_name]['EclipseFit']:
                 
-                    self.model[instrument]['params'], [_,self.model[instrument]['m']] = init_batman(self.times[instrument], self.dictionary[instrument]['ldlaw'],
-                                                                                                    nresampling=nresampling, etresampling=etresampling)
+                        self.model[instrument_name]['params'], [_,self.model[instrument_name]['m']] = init_batman(self.times[instrument_name], self.dictionary[instrument_name]['ldlaw'],
+                                                                                                        nresampling=nresampling, etresampling=etresampling)
                     
-                elif self.dictionary[instrument]['TranEclFit']:
+                    elif self.dictionary[instrument_name]['TranEclFit']:
                 
-                    self.model[instrument]['params'], self.model[instrument]['m'] = init_batman(self.times[instrument], self.dictionary[instrument]['ldlaw'],
-                                                                                                    nresampling=nresampling, etresampling=etresampling)
-            else:
-                self.model[instrument]['params'], self.model[instrument]['m'] = init_catwoman(self.times[instrument], self.dictionary[instrument]['ldlaw'],
-                                                                                                nresampling=nresampling, etresampling=etresampling)
+                        self.model[instrument_name]['params'], self.model[instrument_name]['m'] = init_batman(self.times[instrument_name], self.dictionary[instrument_name]['ldlaw'],
+                                                                                                        nresampling=nresampling, etresampling=etresampling)
+                else:
+                    self.model[instrument_name]['params'], self.model[instrument_name]['m'] = init_catwoman(self.times[instrument_name], self.dictionary[instrument_name]['ldlaw'],
+                                                                                                    nresampling=nresampling, etresampling=etresampling,
+                                                                                                            eclipse=self.dictionary[instrument_name]['TranEclFit'])
 
 
         # Save the original inames in the case of non-global models, and set self.inames to the input model. This is because if the model
@@ -2805,9 +3401,10 @@ class model(object):
                     nsamples = nsampled
                     idx_samples = np.arange(nsamples)
                 else:
-                    idx_samples = np.random.choice(np.arange(nsampled),
-                                                   np.min([nsamples, nsampled]),
-                                                   replace=False)
+                    # With fewer samples than nsamples, use them all. (Before 2.2.11, nsamples rows were allocated and only
+                    # nsampled were filled, so the median and intervals included rows of zeros.)
+                    nsamples = min(nsamples, nsampled)
+                    idx_samples = np.random.choice(np.arange(nsampled), nsamples, replace=False)
                     idx_samples = idx_samples[np.argsort(idx_samples)]
 
                 # Create the output_model arrays: these will save on each iteration the full model (lc/rv + GP, output_model_samples), 
@@ -2829,6 +3426,9 @@ class model(object):
                     nt = len(t)
                     # And modify the length of the output samples, which will now be a matrix with dimensions (number of samples, input times):
                     output_model_samples = np.zeros([nsamples, nt])
+                    # Every instrument is evaluated at all the input times (photometry and RVs alike):
+                    dummy_indexes = np.arange(nt)
+                    original_instrument_indexes = copy.deepcopy(self.instrument_indexes)
                     if self.global_model:
                         # If model is global, it means there is an underlying global noise model, so we have to evaluate the model in *all* the instruments
                         # because the GP component is only extractable once we have the full residuals. Because of this, we generate dictionaries that save
@@ -2855,14 +3455,15 @@ class model(object):
                             # If global model, then iterate through all the instruments of the fit. If the TransitFit or TransitFitCatwoman is true,
                             # then generate the model-generating objects for those instruments using both the input times and the model-fit times. Save
                             # those in dictionaries:
+                            # (One dictionary for all instruments: these were reset for each instrument before 2.2.11.)
+                            supersample_params, supersample_m = {}, {}
+                            sample_params, sample_m = {}, {}
                             for ginstrument in instruments:
 
                                 if self.dictionary[ginstrument]['TransitFit'] or self.dictionary[ginstrument]['TransitFitCatwoman'] or self.dictionary[ginstrument]['EclipseFit'] or self.dictionary[ginstrument]['TranEclFit']:
     
                                     nresampling = self.dictionary[ginstrument].get('nresampling')
                                     etresampling = self.dictionary[ginstrument].get('exptimeresampling')
-                                    supersample_params, supersample_m = {}, {}
-                                    sample_params, sample_m = {}, {}
             
                                     if not self.dictionary[ginstrument]['TransitFitCatwoman']:
                 
@@ -2890,9 +3491,11 @@ class model(object):
 
                                     else:
                                         supersample_params[ginstrument],supersample_m[ginstrument] = init_catwoman(t, self.dictionary[ginstrument]['ldlaw'],
-                                                                                                                   nresampling=nresampling, etresampling=etresampling)
+                                                                                                                   nresampling=nresampling, etresampling=etresampling,
+                                                                                                                   eclipse=self.dictionary[ginstrument]['TranEclFit'])
                                         sample_params[ginstrument],sample_m[ginstrument] = init_catwoman(self.times[ginstrument], self.dictionary[ginstrument]['ldlaw'],
-                                                                                                         nresampling=nresampling, etresampling=etresampling)
+                                                                                                         nresampling=nresampling, etresampling=etresampling,
+                                                                                                         eclipse=self.dictionary[ginstrument]['TranEclFit'])
                         else:
                             # If model is not global, the variables saved are not dictionaries but simply the objects, as we are just going to evaluate the
                             # model for one dataset (the one of the input instrument):
@@ -2930,9 +3533,11 @@ class model(object):
 
                                 else:
                                     supersample_params,supersample_m = init_catwoman(t, self.dictionary[instrument]['ldlaw'],
-                                                                                     nresampling=nresampling, etresampling=etresampling)
+                                                                                     nresampling=nresampling, etresampling=etresampling,
+                                                                                     eclipse=self.dictionary[instrument]['TranEclFit'])
                                     sample_params,sample_m = init_catwoman(self.times[instrument], self.dictionary[instrument]['ldlaw'],
-                                                                           nresampling=nresampling, etresampling=etresampling)
+                                                                           nresampling=nresampling, etresampling=etresampling,
+                                                                           eclipse=self.dictionary[instrument]['TranEclFit'])
 
                     else:
                         # If we are trying to evaluate radial-velocities, we don't need to generate objects because radvel receives the times as inputs
@@ -2955,27 +3560,24 @@ class model(object):
                 if return_components:
                     for i in self.numbering:
                         if self.global_model and self.modeltype == 'lc':
+                            # Each instrument's array is sized at the first sample (instruments have different lengths):
                             components['p' + str(i)] = {}
                             for ginstrument in instruments:
-                                components['p' +
-                                           str(i)][ginstrument] = np.zeros(
-                                               output_model_samples.shape)
+                                components['p' + str(i)][ginstrument] = None
                         else:
                             components['p' + str(i)] = np.zeros(
                                 output_model_samples.shape)
                     if self.global_model:
                         components['lm'] = {}
                         for ginstrument in instruments:
-                            components['lm'][ginstrument] = np.zeros(
-                                output_model_samples.shape)
+                            components['lm'][ginstrument] = None
                     else:
                         components['lm'] = np.zeros(output_model_samples.shape)
                     if self.modeltype == 'lc':
                         if self.global_model:
                             components['transit'] = {}
                             for ginstrument in instruments:
-                                components['transit'][ginstrument] = np.zeros(
-                                    output_model_samples.shape)
+                                components['transit'][ginstrument] = None
                         else:
                             components['transit'] = np.zeros(
                                 output_model_samples.shape)
@@ -3024,9 +3626,6 @@ class model(object):
                     if self.global_model:
                         original_lm_arguments = copy.deepcopy(self.lm_arguments)
                         if self.dictionary['global_model']['GPDetrend']:
-                            self.original_GPregressors = copy.deepcopy(
-                                self.dictionary['global_model']
-                                ['noise_model'].X)
                             self.dictionary['global_model'][
                                 'noise_model'].X = GPregressors
                             if GPregressors is None:
@@ -3045,6 +3644,19 @@ class model(object):
                         if self.lm_boolean[instrument]:
                             original_lm_arguments = copy.deepcopy(
                                 self.lm_arguments[instrument])
+
+                    # The same for the regressor of the instrument's non-linear function, which only photometry has:
+                    if self.modeltype == 'lc' and self.nlm_boolean[instrument]:
+                        original_non_linear_functions = self.non_linear_functions
+                        if non_linear_regressors is None:
+                            regressor = self.non_linear_functions[instrument]['regressor']
+                            if not (isinstance(regressor, np.ndarray) and np.array_equal(regressor, self.times[instrument])):
+                                raise ValueError('The non-linear function of instrument ' + instrument + ' needs its regressor at the '
+                                                 'input times: give it as non_linear_regressors.')
+                            non_linear_regressors = t
+                        input_non_linear_functions = dict(self.non_linear_functions)
+                        input_non_linear_functions[instrument] = dict(self.non_linear_functions[instrument],
+                                                                      regressor=non_linear_regressors)
 
                 # Now iterate through all samples:
                 counter = 0
@@ -3075,6 +3687,8 @@ class model(object):
                     # considering the input times and not the current dataset times:
                     if t is not None:
                         if self.modeltype == 'lc':
+                            if self.nlm_boolean[instrument]:
+                                self.non_linear_functions = input_non_linear_functions
                             if self.global_model:
                                 # If global model, set all super-sample objects to evaluate at the input times:
                                 for ginstrument in instruments:
@@ -3092,6 +3706,9 @@ class model(object):
                                         ginstrument] = nt
                                     self.instrument_indexes[
                                         ginstrument] = dummy_indexes
+                                    self.times[ginstrument] = t
+                                # As for RVs, the global model at the input times:
+                                self.model['global'] = np.ones(nt)
                                 original_inames = copy.deepcopy(self.inames)
                                 self.inames = [instrument]
                                 self.generate_lc_model(
@@ -3109,6 +3726,7 @@ class model(object):
                                     self.lm_arguments[instrument] = LMregressors
                                 self.model[instrument]['ones'] = np.ones(nt)
                                 self.ndatapoints_per_instrument[instrument] = nt
+                                self.times[instrument] = t
                                 # Generate lightcurve model:
 
                                 self.generate_lc_model(
@@ -3132,6 +3750,7 @@ class model(object):
                                     self.times[ginstrument] = t
                                     self.instrument_indexes[
                                         ginstrument] = dummy_indexes
+                                    self.ndatapoints_per_instrument[ginstrument] = nt
                                 # Generate RV model only for the instrument under consideration:
                                 original_inames = copy.deepcopy(self.inames)
                                 self.inames = [instrument]
@@ -3143,6 +3762,7 @@ class model(object):
                                 self.times[instrument] = t
                                 self.instrument_indexes[
                                     instrument] = dummy_indexes
+                                self.ndatapoints_per_instrument[instrument] = nt
                                 if self.lm_boolean[instrument]:
                                     self.lm_arguments[instrument] = LMregressors
                                 # Generate RV model:
@@ -3179,32 +3799,35 @@ class model(object):
                                 for ginstrument in instruments:
                                     transit = 0.
                                     for i in self.numbering:
-                                        components['p' + str(i)][ginstrument][
-                                            counter, :] = self.model[
-                                                ginstrument]['p' + str(i)]
-                                        transit += (components['p' + str(i)]
-                                                    [ginstrument][counter, :] -
-                                                    1.)
-                                    components['transit'][ginstrument][
-                                        counter, :] = 1. + transit
+                                        # (An instrument without a transit or eclipse has no planet models: ones.)
+                                        planet = self.model[ginstrument].get('p' + str(i), self.model[ginstrument]['ones'])
+                                        if components['p' + str(i)][ginstrument] is None:
+                                            components['p' + str(i)][ginstrument] = np.zeros([len(output_model_samples), len(planet)])
+                                        components['p' + str(i)][ginstrument][counter, :] = planet
+                                        transit += planet - 1.
+                                    if components['transit'][ginstrument] is None:
+                                        components['transit'][ginstrument] = np.zeros([len(output_model_samples), np.size(transit)])
+                                    components['transit'][ginstrument][counter, :] = 1. + transit
                             else:
                                 transit = 0.
                                 for i in self.numbering:
-                                    components['p' + str(i)][
-                                        counter, :] = self.model[instrument][
-                                            'p' + str(i)]
+                                    # (An instrument without a transit or eclipse has no planet models: ones.)
+                                    components['p' + str(i)][counter, :] = self.model[instrument].get('p' + str(i), 1.)
                                     transit += (
                                         components['p' + str(i)][counter, :] -
                                         1.)
                                 components['transit'][counter, :] = 1. + transit
                         else:
                           
+                            # The RV model arrays hold every instrument's times (or the input times): keep this instrument's,
+                            # unless the model is global (whose evaluate returns every instrument):
+                            rows = slice(None) if self.global_model else self.instrument_indexes[instrument]
                             for i in self.numbering:
 
-                                components['p'+str(i)][counter,:] = self.model['p'+str(i)]
+                                components['p'+str(i)][counter,:] = self.model['p'+str(i)][rows]
                                 
-                            components['trend'][counter,:] = self.model['Keplerian+Trend'] - self.model['Keplerian']
-                            components['keplerian'][counter,:] = self.model['Keplerian']
+                            components['trend'][counter,:] = (self.model['Keplerian+Trend'] - self.model['Keplerian'])[rows]
+                            components['keplerian'][counter,:] = self.model['Keplerian'][rows]
 
                             if self.global_model:
                                 for ginstrument in instruments:
@@ -3218,9 +3841,10 @@ class model(object):
                         if self.global_model:
                             for ginstrument in instruments:
                                 if self.lm_boolean[ginstrument]:
-                                    components['lm'][ginstrument][
-                                        counter, :] = self.model[ginstrument][
-                                            'LM']
+                                    if components['lm'][ginstrument] is None:
+                                        components['lm'][ginstrument] = np.zeros([len(output_model_samples),
+                                                                                  len(self.model[ginstrument]['LM'])])
+                                    components['lm'][ginstrument][counter, :] = self.model[ginstrument]['LM']
                         else:
                             if self.lm_boolean[instrument]:
                                 components['lm'][
@@ -3228,6 +3852,8 @@ class model(object):
 
                     # Rollback in case t is not None:
                     if t is not None:
+                        if self.modeltype == 'lc' and self.nlm_boolean[instrument]:
+                            self.non_linear_functions = original_non_linear_functions
                         if self.global_model:
 
                             self.instrument_indexes = copy.deepcopy(original_instrument_indexes)
@@ -3241,18 +3867,20 @@ class model(object):
                                     if self.dictionary[ginstrument]['TransitFit'] or self.dictionary[ginstrument]['TransitFitCatwoman'] or self.dictionary[ginstrument]['EclipseFit'] or self.dictionary[ginstrument]['TranEclFit']:
                                         self.model[ginstrument]['params'], self.model[ginstrument]['m'] = sample_params[ginstrument],sample_m[ginstrument]
 
-                                    if self.lm_boolean[ginstrument]:
-                                        self.lm_arguments[
-                                            ginstrument] = original_lm_arguments[
-                                                ginstrument]
                                     self.model[ginstrument]['ones'] = np.ones(
                                         nt_original[ginstrument])
                                 else:
                                     self.t = original_t
                                     self.model['global'] = np.ones(
                                         len(original_t))
+                                # The data's linear regressors (photometry and RVs alike):
+                                if self.lm_boolean[ginstrument]:
+                                    self.lm_arguments[ginstrument] = original_lm_arguments[ginstrument]
                                 self.ndatapoints_per_instrument[
                                     ginstrument] = nt_original[ginstrument]
+                            if self.modeltype == 'lc':
+                                # Back to the global model at the data times (set to the input times above):
+                                self.model['global'] = np.ones(len(self.t))
                         else:
                             self.times[instrument] = original_instrument_times
                             if self.modeltype == 'lc':
@@ -3260,9 +3888,6 @@ class model(object):
                                 if self.dictionary[instrument]['TransitFit'] or self.dictionary[instrument]['EclipseFit'] or self.dictionary[instrument]['TranEclFit']:
                                     self.model[instrument]['params'], self.model[instrument]['m'] = sample_params,sample_m
 
-                                if self.lm_boolean[instrument]:
-                                    self.lm_arguments[
-                                        instrument] = original_lm_arguments
                                 self.model[instrument]['ones'] = np.ones(
                                     nt_original)
                             else:
@@ -3271,6 +3896,9 @@ class model(object):
                                 self.instrument_indexes[instrument] = original_instrument_index
                                 
                             self.ndatapoints_per_instrument[instrument] = nt_original
+                            # The data's linear regressors (photometry and RVs alike):
+                            if self.lm_boolean[instrument]:
+                                self.lm_arguments[instrument] = original_lm_arguments
 
                     counter += 1
                 # If return_error is on, return upper and lower sigma (alpha x 100% CI) of the model(s):
@@ -3349,7 +3977,8 @@ class model(object):
                           
                             for k in components.keys():
                                 for ginstrument in instruments:
-                                    components[k][ginstrument] = np.median(components[k][ginstrument],axis=0)
+                                    if components[k][ginstrument] is not None:
+                                        components[k][ginstrument] = np.median(components[k][ginstrument],axis=0)
                                     
                         else:
                           
@@ -3360,6 +3989,14 @@ class model(object):
                         for i in self.numbering:
                             components['p'+str(i)] = np.median(components['p'+str(i)], axis = 0)
                             
+                        # (Before 2.2.11, the linear model was returned at every sample, not its median.)
+                        if self.global_model:
+                            for ginstrument in instruments:
+                                if components['lm'][ginstrument] is not None:
+                                    components['lm'][ginstrument] = np.median(components['lm'][ginstrument], axis = 0)
+                        else:
+                            components['lm'] = np.median(components['lm'], axis = 0)
+
                         components['trend'] = np.median(components['trend'], axis = 0)
                         components['keplerian'] = np.median(components['keplerian'], axis = 0)
 
@@ -3451,7 +4088,7 @@ class model(object):
             x = self.evaluate_model(instrument = instrument, parameter_values = self.posteriors, all_samples = all_samples,
                                               nsamples = nsamples, return_samples = return_samples, t = t, GPregressors = GPregressors,
                                               LMregressors = LMregressors, return_err = return_err, return_components = return_components, alpha = alpha,
-                                              evaluate_transit = evaluate_transit)
+                                              evaluate_transit = evaluate_transit, non_linear_regressors = non_linear_regressors)
             
             if return_samples:
                 if return_err:
@@ -3627,6 +4264,9 @@ class model(object):
                 # in the next round of iteration (see below). If it is, depending on the parametrization, either shift the time-indexes accordingly (see below
                 # comments for details).
                 cP, ct0 = {}, {}
+                # Times shifted by each planet's TTVs, one array per planet (before 2.2.11, a single array was overwritten by
+                # every planet, so all planets took the last planet's shifts; issue #135):
+                dummy_times = {}
 
                 for i in self.numbering:
 
@@ -3646,7 +4286,7 @@ class model(object):
                         # will be derived from there from the least-squares slope and intercept, respectively, to the T's. Compute transit
                         # model assuming that time-of-transit; repeat for all the transits. Generally users will not do TTV analyses, so set this latter
                         # case to be the most common one by default in the if-statement:
-                        dummy_time = np.copy(self.times[instrument])
+                        dummy_time = dummy_times[i] = np.copy(self.times[instrument])
 
                         if self.dictionary[instrument]['TTVs'][i][
                                 'parametrization'] == 'dt':
@@ -3745,10 +4385,10 @@ class model(object):
                         
                         if self.dictionary[instrument]['CowanAgolPCFit']:
 
-                            C1_CA08 = parameter_values['C1_p' + str(i) + self.fp_iname['p' + str(i)][instrument]]
-                            D1_CA08 = parameter_values['D1_p' + str(i) + self.fp_iname['p' + str(i)][instrument]]
-                            C2_CA08 = parameter_values['C2_p' + str(i) + self.fp_iname['p' + str(i)][instrument]]
-                            D2_CA08 = parameter_values['D2_p' + str(i) + self.fp_iname['p' + str(i)][instrument]]
+                            C1_CA08 = parameter_values['C1_p' + str(i) + self.cowanagol_iname['C1']['p' + str(i)][instrument]]
+                            D1_CA08 = parameter_values['D1_p' + str(i) + self.cowanagol_iname['D1']['p' + str(i)][instrument]]
+                            C2_CA08 = parameter_values['C2_p' + str(i) + self.cowanagol_iname['C2']['p' + str(i)][instrument]]
+                            D2_CA08 = parameter_values['D2_p' + str(i) + self.cowanagol_iname['D2']['p' + str(i)][instrument]]
 
                         if self.dictionary[instrument]['LambertPCFit']:
 
@@ -3957,6 +4597,14 @@ class model(object):
                               
                                 self.model[instrument]['params'].u = [ coeff1, coeff2 ]
 
+                            # A transit with an eclipse, or an eclipse with a phase curve, are built from parts below. (Before 2.2.11, the phase
+                            # curve of an instrument with an eclipse and no transit was ignored.)
+                            phase_curve = any(self.dictionary[instrument][name] for name in ('PhaseCurveFit', 'CowanAgolPCFit', 'LambertPCFit',
+                                                                                             'KelpHomoPCFit', 'KelpThmPCFit', 'KelpInhomoPCFit'))
+                            combined = self.dictionary[instrument]['TranEclFit'] or (self.dictionary[instrument]['EclipseFit'] and phase_curve)
+                            if combined:
+                                eclipse_object = self.model[instrument]['m'][1] if self.dictionary[instrument]['TranEclFit'] else self.model[instrument]['m']
+
                             # If TTVs is on for planet i, compute the expected time of transit, and shift it. For this, use information encoded in the prior
                             # name; if, e.g., dt_p1_TESS1_-2, then n = -2 and the time of transit (with TTV) = t0 + n*P + dt_p1_TESS1_-2. Compute transit
                             # model assuming that time-of-transit; repeat for all the transits. Generally users will not do TTV analyses, so set this latter
@@ -3969,20 +4617,25 @@ class model(object):
 
                                 if self.log_like_calc:
 
-                                    if not self.dictionary[instrument]['TranEclFit']:
+                                    if not combined:
 
-                                        self.model[instrument]['M'] += self.model[instrument]['m'].light_curve(self.model[instrument]['params']) - 1.
+                                        self.model[instrument]['M'] += batman_light_curve(self.model[instrument]['m'], self.model[instrument]['params']) - 1.
 
                                     else:
 
                                         # In combined transit + eclipse models, assume either (a) by default any phase-curve variations are being modelled externally 
                                         # (by, e.g., systematics models, phase-curve variations added later, etc.). To this end, note batman has out-of-eclipse 
                                         # model variations 1 + fp --- with in-eclipse always being 1. Subtract fp then::
-                                        transit_model = self.model[instrument]['m'][0].light_curve(self.model[instrument]['params'])
-                                        eclipse_model = self.model[instrument]['m'][1].light_curve(self.model[instrument]['params']) 
+                                        # (Without a transit, the eclipse and its phase curve alone.)
+                                        if self.dictionary[instrument]['TranEclFit']:
+                                            transit_model = batman_light_curve(self.model[instrument]['m'][0], self.model[instrument]['params'])
+                                            eclipse_model = batman_light_curve(self.model[instrument]['m'][1], self.model[instrument]['params'])
+                                        else:
+                                            transit_model = 1.
+                                            eclipse_model = batman_light_curve(self.model[instrument]['m'], self.model[instrument]['params'])
 
                                         # Now, figure out if a phase-curve model is being fit or not:
-                                        if (not self.dictionary[instrument]['PhaseCurveFit']) and (not self.dictionary[instrument]['CowanAgolPCFit']) and (not self.dictionary[instrument]['LambertPCFit']) and ( not self.dictionary[instrument]['KelpHomoPCFit'] ) and (not self.dictionary[instrument]['KelpThmPCFit']) and (not self.dictionary[instrument]['KelpInhomoPCFit']):
+                                        if not phase_curve:
 
                                             eclipse_model = eclipse_model - self.model[instrument]['params'].fp
                                             self.model[instrument]['M'] += transit_model * eclipse_model - 1.
@@ -3992,11 +4645,11 @@ class model(object):
                                             # We are creating one more variable, called phase_curve_model, and defining it outside of this if/else loop
                                             # This is because if there are more than one phase curve models (e.g., reflected + thermal), we can add them
 
-                                            phase_curve_model = np.zeros( len( self.model[instrument]['m'][1].t ) )
+                                            phase_curve_model = np.zeros( len( eclipse_object.t ) )
 
                                             if self.dictionary[instrument]['PhaseCurveFit']:
 
-                                                orbital_phase = ( ( ( self.model[instrument]['m'][1].t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
+                                                orbital_phase = ( ( ( eclipse_object.t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
                                                 center_phase = - np.pi / 2.
 
                                                 # Build model. First, the basis sine function:
@@ -4013,7 +4666,7 @@ class model(object):
                                             if self.dictionary[instrument]['CowanAgolPCFit']:
 
                                                 # Computing (sort of phase: I am following Zhang et al. 2024)
-                                                omega_t = 2 * np.pi * (self.model[instrument]['m'][1].t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
+                                                omega_t = 2 * np.pi * (eclipse_object.t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
 
                                                 # 2nd order Phase curve model: Fp + C1*cos(wt) - C1 + D1*sin(wt) + C2*cos(2wt) - C2 + D2*sin(2wt)
                                                 pc_CA08 = self.model[instrument]['params'].fp + ( C1_CA08 * (np.cos( omega_t ) - 1.) ) + ( D1_CA08 * np.sin( omega_t ) ) + ( C2_CA08 * (np.cos( 2*omega_t ) - 1.) ) + ( D2_CA08 * np.sin( 2*omega_t ) )
@@ -4027,27 +4680,18 @@ class model(object):
 
                                                 # The Lambertian model is from Deline et al. (2022); see their Section 4.4.3.
 
-                                                ## First we need to find true anomaly
-                                                true_anomaly = self.model[instrument]['m'][1].get_true_anomaly()
-
-                                                # Now computing alpha
-                                                alpha_phs = np.arccos( -np.sin( np.radians(self.model[instrument]['m'][1].w) + true_anomaly ) * np.sin( np.radians( self.model[instrument]['m'][1].inc ) ) )
-
-                                                # Eccentricity factor
-                                                ecc_facs = ( 1 + self.model[instrument]['m'][1].ecc * np.cos( true_anomaly ) ) / ( 1 - self.model[instrument]['m'][1].ecc**2 )
-
-                                                lambert_model = Ag_Lambert * ( self.model[instrument]['m'][1].rp * ecc_facs / self.model[instrument]['m'][1].a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
+                                                lambert_model = lambertian_phase_curve(eclipse_object.t, self.model[instrument]['params'], Ag_Lambert)
 
                                                 # Finally, adding Lambert model to the phase curve model
                                                 phase_curve_model = phase_curve_model + lambert_model
 
                                             if self.dictionary[instrument]['KelpHomoPCFit']:
 
-                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                    t0=self.model[instrument]['params'].t0,\
                                                                                                    per=self.model[instrument]['params'].per,\
                                                                                                    ar=self.model[instrument]['params'].a,\
-                                                                                                   rprs=self.model[instrument]['params'].rp,\
+                                                                                                   rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                    g=g_scatasym, single_scat_albedo=w_singlescat,\
                                                                                                    nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4056,11 +4700,11 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpThmPCFit']:
 
-                                                kelp_thm_pc = kelp_thermal_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_thm_pc = kelp_thermal_pc_model(times=eclipse_object.t,\
                                                                                     t0=self.model[instrument]['params'].t0,\
                                                                                     per=self.model[instrument]['params'].per,\
                                                                                     ar=self.model[instrument]['params'].a,\
-                                                                                    rprs=self.model[instrument]['params'].rp,\
+                                                                                    rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                     filter_wavelength=self.kelp_filt_wav[instrument],\
                                                                                     filter_transmittance=self.kelp_filt_trans[instrument],\
                                                                                     hotspot_offset=hotspot_off, c11=cml11, fprime=fprime,\
@@ -4073,11 +4717,11 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpInhomoPCFit']:
 
-                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                       t0=self.model[instrument]['params'].t0,\
                                                                                                       per=self.model[instrument]['params'].per,\
                                                                                                       ar=self.model[instrument]['params'].a,\
-                                                                                                      rprs=self.model[instrument]['params'].rp,\
+                                                                                                      rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                       w0=w0, wp=wp, Ag=agkelp, x1=x1, x2=x2,\
                                                                                                       nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4098,9 +4742,9 @@ class model(object):
 
                                 else:
 
-                                    if not self.dictionary[instrument]['TranEclFit']:
+                                    if not combined:
 
-                                        self.model[instrument]['p'+str(i)] = self.model[instrument]['m'].light_curve(self.model[instrument]['params'])
+                                        self.model[instrument]['p'+str(i)] = batman_light_curve(self.model[instrument]['m'], self.model[instrument]['params'])
                                         self.model[instrument]['M'] += self.model[instrument]['p'+str(i)] - 1.
 
                                     else:
@@ -4108,11 +4752,16 @@ class model(object):
                                         # In combined transit + eclipse models, assume by default any phase-curve variations are being modelled externally 
                                         # by default (by, e.g., systematics models, phase-curve variations added later, etc.). To this end, note batman has out-of-eclipse 
                                         # model variations 1 + fp --- with in-eclipse always being 1. Subtract fp then::
-                                        transit_model = self.model[instrument]['m'][0].light_curve(self.model[instrument]['params'])
-                                        eclipse_model = self.model[instrument]['m'][1].light_curve(self.model[instrument]['params']) 
+                                        # (Without a transit, the eclipse and its phase curve alone.)
+                                        if self.dictionary[instrument]['TranEclFit']:
+                                            transit_model = batman_light_curve(self.model[instrument]['m'][0], self.model[instrument]['params'])
+                                            eclipse_model = batman_light_curve(self.model[instrument]['m'][1], self.model[instrument]['params'])
+                                        else:
+                                            transit_model = 1.
+                                            eclipse_model = batman_light_curve(self.model[instrument]['m'], self.model[instrument]['params'])
 
                                         # Now, figure out if a phase-curve model is being fit or not:
-                                        if (not self.dictionary[instrument]['PhaseCurveFit']) and (not self.dictionary[instrument]['CowanAgolPCFit']) and (not self.dictionary[instrument]['LambertPCFit']) and (not self.dictionary[instrument]['KelpHomoPCFit']) and (not self.dictionary[instrument]['KelpThmPCFit']) and (not self.dictionary[instrument]['KelpInhomoPCFit']):
+                                        if not phase_curve:
 
                                             eclipse_model = eclipse_model - self.model[instrument]['params'].fp
                                             self.model[instrument]['p'+str(i)] = transit_model * eclipse_model
@@ -4122,11 +4771,11 @@ class model(object):
                                             # We are creating one more variable, called phase_curve_model, and defining it outside of this if/else loop
                                             # This is because if there are more than one phase curve models (e.g., reflected + thermal), we can add them
                                             
-                                            phase_curve_model = np.zeros( len( self.model[instrument]['m'][1].t ) )
+                                            phase_curve_model = np.zeros( len( eclipse_object.t ) )
 
                                             if self.dictionary[instrument]['PhaseCurveFit']:
 
-                                                orbital_phase = ( ( ( self.model[instrument]['m'][1].t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
+                                                orbital_phase = ( ( ( eclipse_object.t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
                                                 center_phase = - np.pi / 2.
 
                                                 # Build model. First, the basis sine function:
@@ -4145,7 +4794,7 @@ class model(object):
                                             if self.dictionary[instrument]['CowanAgolPCFit']:
 
                                                 # Computing (sort of phase: I am following Zhang et al. 2024)
-                                                omega_t = 2 * np.pi * (self.model[instrument]['m'][1].t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
+                                                omega_t = 2 * np.pi * (eclipse_object.t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
 
                                                 # 2nd order Phase curve model: Fp + C1*cos(wt) - C1 + D1*sin(wt) + C2*cos(2wt) - C2 + D2*sin(2wt)
                                                 pc_CA08 = self.model[instrument]['params'].fp + ( C1_CA08 * (np.cos( omega_t ) - 1.) ) + ( D1_CA08 * np.sin( omega_t ) ) + ( C2_CA08 * (np.cos( 2*omega_t ) - 1.) ) + ( D2_CA08 * np.sin( 2*omega_t ) )
@@ -4160,27 +4809,18 @@ class model(object):
 
                                                 # The Lambertian model is from Deline et al. (2022); see their Section 4.4.3.
 
-                                                ## First we need to find true anomaly
-                                                true_anomaly = self.model[instrument]['m'][1].get_true_anomaly()
-
-                                                # Now computing alpha
-                                                alpha_phs = np.arccos( -np.sin( np.radians(self.model[instrument]['m'][1].w) + true_anomaly ) * np.sin( np.radians( self.model[instrument]['m'][1].inc ) ) )
-
-                                                # Eccentricity factor
-                                                ecc_facs = ( 1 + self.model[instrument]['m'][1].ecc * np.cos( true_anomaly ) ) / ( 1 - self.model[instrument]['m'][1].ecc**2 )
-
-                                                lambert_model = Ag_Lambert * ( self.model[instrument]['m'][1].rp * ecc_facs / self.model[instrument]['m'][1].a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
+                                                lambert_model = lambertian_phase_curve(eclipse_object.t, self.model[instrument]['params'], Ag_Lambert)
 
                                                 # Finally, adding Lambert model to the phase curve model
                                                 phase_curve_model = phase_curve_model + lambert_model
 
                                             if self.dictionary[instrument]['KelpHomoPCFit']:
 
-                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                    t0=self.model[instrument]['params'].t0,\
                                                                                                    per=self.model[instrument]['params'].per,\
                                                                                                    ar=self.model[instrument]['params'].a,\
-                                                                                                   rprs=self.model[instrument]['params'].rp,\
+                                                                                                   rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                    g=g_scatasym, single_scat_albedo=w_singlescat,\
                                                                                                    nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4189,11 +4829,11 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpThmPCFit']:
 
-                                                kelp_thm_pc = kelp_thermal_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_thm_pc = kelp_thermal_pc_model(times=eclipse_object.t,\
                                                                                     t0=self.model[instrument]['params'].t0,\
                                                                                     per=self.model[instrument]['params'].per,\
                                                                                     ar=self.model[instrument]['params'].a,\
-                                                                                    rprs=self.model[instrument]['params'].rp,\
+                                                                                    rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                     filter_wavelength=self.kelp_filt_wav[instrument],\
                                                                                     filter_transmittance=self.kelp_filt_trans[instrument],\
                                                                                     hotspot_offset=hotspot_off, c11=cml11, fprime=fprime,\
@@ -4206,11 +4846,11 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpInhomoPCFit']:
 
-                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                       t0=self.model[instrument]['params'].t0,\
                                                                                                       per=self.model[instrument]['params'].per,\
                                                                                                       ar=self.model[instrument]['params'].a,\
-                                                                                                      rprs=self.model[instrument]['params'].rp,\
+                                                                                                      rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                       w0=w0, wp=wp, Ag=agkelp, x1=x1, x2=x2,\
                                                                                                       nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4229,54 +4869,61 @@ class model(object):
                                 if not self.dictionary[instrument]['TransitFitCatwoman']:
                                     if self.dictionary[instrument]['resampling']:
                                         if self.dictionary[instrument]['TransitFit']:
-                                            pm, [m,_] = init_batman(dummy_time, self.dictionary[instrument]['ldlaw'], \
+                                            pm, [m,_] = init_batman(dummy_times[i], self.dictionary[instrument]['ldlaw'], \
                                                                     nresampling = self.dictionary[instrument]['nresampling'], \
                                                                     etresampling = self.dictionary[instrument]['exptimeresampling'])
                                         elif self.dictionary[instrument]['EclipseFit']:
-                                            pm, [_,m] = init_batman(dummy_time, self.dictionary[instrument]['ldlaw'],\
+                                            pm, [_,m] = init_batman(dummy_times[i], self.dictionary[instrument]['ldlaw'],\
                                                                     nresampling = self.dictionary[instrument]['nresampling'], \
                                                                     etresampling = self.dictionary[instrument]['exptimeresampling'])
                                         elif self.dictionary[instrument]['TranEclFit']:
-                                            pm, m = init_batman(dummy_time, self.dictionary[instrument]['ldlaw'],\
+                                            pm, m = init_batman(dummy_times[i], self.dictionary[instrument]['ldlaw'],\
                                                                     nresampling = self.dictionary[instrument]['nresampling'], \
                                                                     etresampling = self.dictionary[instrument]['exptimeresampling'])
                                     else:
                                         if self.dictionary[instrument]['TransitFit']:
-                                            pm, [m,_] = init_batman(dummy_time, self.dictionary[instrument]['ldlaw'])
+                                            pm, [m,_] = init_batman(dummy_times[i], self.dictionary[instrument]['ldlaw'])
                                         elif self.dictionary[instrument]['EclipseFit']:
-                                            pm, [_,m] = init_batman(dummy_time, self.dictionary[instrument]['ldlaw'])
+                                            pm, [_,m] = init_batman(dummy_times[i], self.dictionary[instrument]['ldlaw'])
                                         elif self.dictionary[instrument]['TranEclFit']:
-                                            pm, m = init_batman(dummy_time, self.dictionary[instrument]['ldlaw'])
+                                            pm, m = init_batman(dummy_times[i], self.dictionary[instrument]['ldlaw'])
 
                                 else:
                                     if self.dictionary[instrument][
                                             'resampling']:
-                                        pm, m = init_catwoman(dummy_time, self.dictionary[instrument]['ldlaw'], \
+                                        pm, m = init_catwoman(dummy_times[i], self.dictionary[instrument]['ldlaw'], \
                                                                  nresampling = self.dictionary[instrument]['nresampling'], \
-                                                                 etresampling = self.dictionary[instrument]['exptimeresampling'])
+                                                                 etresampling = self.dictionary[instrument]['exptimeresampling'],
+                                                              eclipse=self.dictionary[instrument]['TranEclFit'])
                                     else:
                                         pm, m = init_catwoman(
-                                            dummy_time,
+                                            dummy_times[i],
                                             self.dictionary[instrument]
-                                            ['ldlaw'])
+                                            ['ldlaw'],
+                                                              eclipse=self.dictionary[instrument]['TranEclFit'])
 
                                 # If log_like_calc is True (by default during juliet.fit), don't bother saving the lightcurve of planet p_i:
                                 if self.log_like_calc:
                                   
-                                    if not self.dictionary[instrument]['TranEclFit']:
+                                    if not combined:
 
-                                        self.model[instrument]['M'] += m.light_curve(self.model[instrument]['params']) - 1. 
+                                        self.model[instrument]['M'] += batman_light_curve(m, self.model[instrument]['params']) - 1. 
 
                                     else:
 
                                         # In combined transit + eclipse models, assume by default any phase-curve variations are being modelled externally 
                                         # by default (by, e.g., systematics models, phase-curve variations added later, etc.). To this end, note batman has out-of-eclipse 
                                         # model variations 1 + fp --- with in-eclipse always being 1. Subtract fp then::
-                                        transit_model = m[0].light_curve(self.model[instrument]['params'])
-                                        eclipse_model = m[1].light_curve(self.model[instrument]['params'])
+                                        # (Without a transit, the eclipse and its phase curve alone.)
+                                        if self.dictionary[instrument]['TranEclFit']:
+                                            transit_model = batman_light_curve(m[0], self.model[instrument]['params'])
+                                            eclipse_model = batman_light_curve(m[1], self.model[instrument]['params'])
+                                        else:
+                                            transit_model = 1.
+                                            eclipse_model = batman_light_curve(m, self.model[instrument]['params'])
 
                                         # Now, figure out if a phase-curve model is being fit or not:
-                                        if (not self.dictionary[instrument]['PhaseCurveFit']) and (not self.dictionary[instrument]['CowanAgolPCFit']) and (not self.dictionary[instrument]['LambertPCFit']) and (not self.dictionary[instrument]['KelpHomoPCFit']) and (not self.dictionary[instrument]['KelpThmPCFit']) and (not self.dictionary[instrument]['KelpInhomoPCFit']):
+                                        if not phase_curve:
 
                                             eclipse_model = eclipse_model - self.model[instrument]['params'].fp
                                             self.model[instrument]['M'] += transit_model * eclipse_model - 1.
@@ -4286,11 +4933,11 @@ class model(object):
                                             # We are creating one more variable, called phase_curve_model, and defining it outside of this if/else loop
                                             # This is because if there are more than one phase curve models (e.g., reflected + thermal), we can add them
 
-                                            phase_curve_model = np.zeros( len( self.model[instrument]['m'][1].t ) )
+                                            phase_curve_model = np.zeros( len( eclipse_object.t ) )
 
                                             if self.dictionary[instrument]['PhaseCurveFit']:
 
-                                                orbital_phase = ( ( ( self.model[instrument]['m'][1].t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
+                                                orbital_phase = ( ( ( eclipse_object.t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
                                                 center_phase = - np.pi / 2.
 
                                                 # Build model. First, the basis sine function:
@@ -4309,7 +4956,7 @@ class model(object):
                                             if self.dictionary[instrument]['CowanAgolPCFit']:
 
                                                 # Computing (sort of phase: I am following Zhang et al. 2024)
-                                                omega_t = 2 * np.pi * (self.model[instrument]['m'][1].t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
+                                                omega_t = 2 * np.pi * (eclipse_object.t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
 
                                                 # 2nd order Phase curve model: Fp + C1*cos(wt) - C1 + D1*sin(wt) + C2*cos(2wt) - C2 + D2*sin(2wt)
                                                 pc_CA08 = self.model[instrument]['params'].fp + ( C1_CA08 * (np.cos( omega_t ) - 1.) ) + ( D1_CA08 * np.sin( omega_t ) ) + ( C2_CA08 * (np.cos( 2*omega_t ) - 1.) ) + ( D2_CA08 * np.sin( 2*omega_t ) )
@@ -4324,27 +4971,18 @@ class model(object):
 
                                                 # The Lambertian model is from Deline et al. (2022); see their Section 4.4.3.
 
-                                                ## First we need to find true anomaly
-                                                true_anomaly = self.model[instrument]['m'][1].get_true_anomaly()
-
-                                                # Now computing alpha
-                                                alpha_phs = np.arccos( -np.sin( np.radians(self.model[instrument]['m'][1].w) + true_anomaly ) * np.sin( np.radians( self.model[instrument]['m'][1].inc ) ) )
-
-                                                # Eccentricity factor
-                                                ecc_facs = ( 1 + self.model[instrument]['m'][1].ecc * np.cos( true_anomaly ) ) / ( 1 - self.model[instrument]['m'][1].ecc**2 )
-
-                                                lambert_model = Ag_Lambert * ( self.model[instrument]['m'][1].rp * ecc_facs / self.model[instrument]['m'][1].a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
+                                                lambert_model = lambertian_phase_curve(eclipse_object.t, self.model[instrument]['params'], Ag_Lambert)
 
                                                 # Finally, adding Lambert model to the phase curve model
                                                 phase_curve_model = phase_curve_model + lambert_model
 
                                             if self.dictionary[instrument]['KelpHomoPCFit']:
 
-                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                    t0=self.model[instrument]['params'].t0,\
                                                                                                    per=self.model[instrument]['params'].per,\
                                                                                                    ar=self.model[instrument]['params'].a,\
-                                                                                                   rprs=self.model[instrument]['params'].rp,\
+                                                                                                   rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                    g=g_scatasym, single_scat_albedo=w_singlescat,\
                                                                                                    nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4353,11 +4991,11 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpThmPCFit']:
 
-                                                kelp_thm_pc = kelp_thermal_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_thm_pc = kelp_thermal_pc_model(times=eclipse_object.t,\
                                                                                     t0=self.model[instrument]['params'].t0,\
                                                                                     per=self.model[instrument]['params'].per,\
                                                                                     ar=self.model[instrument]['params'].a,\
-                                                                                    rprs=self.model[instrument]['params'].rp,\
+                                                                                    rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                     filter_wavelength=self.kelp_filt_wav[instrument],\
                                                                                     filter_transmittance=self.kelp_filt_trans[instrument],\
                                                                                     hotspot_offset=hotspot_off, c11=cml11, fprime=fprime,\
@@ -4370,11 +5008,11 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpInhomoPCFit']:
 
-                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                       t0=self.model[instrument]['params'].t0,\
                                                                                                       per=self.model[instrument]['params'].per,\
                                                                                                       ar=self.model[instrument]['params'].a,\
-                                                                                                      rprs=self.model[instrument]['params'].rp,\
+                                                                                                      rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                       w0=w0, wp=wp, Ag=agkelp, x1=x1, x2=x2,\
                                                                                                       nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4388,9 +5026,9 @@ class model(object):
  
                                 else:
                                   
-                                    if not self.dictionary[instrument]['TranEclFit']:
+                                    if not combined:
 
-                                        self.model[instrument]['p'+str(i)] = m.light_curve(self.model[instrument]['params'])
+                                        self.model[instrument]['p'+str(i)] = batman_light_curve(m, self.model[instrument]['params'])
                                         self.model[instrument]['M'] += self.model[instrument]['p'+str(i)] - 1. 
 
                                     else:
@@ -4398,11 +5036,16 @@ class model(object):
                                         # In combined transit + eclipse models, assume by default any phase-curve variations are being modelled externally 
                                         # by default (by, e.g., systematics models, phase-curve variations added later, etc.). To this end, note batman has out-of-eclipse 
                                         # model variations 1 + fp --- with in-eclipse always being 1. Subtract fp then:
-                                        transit_model = m[0].light_curve(self.model[instrument]['params'])
-                                        eclipse_model = m[1].light_curve(self.model[instrument]['params'])
+                                        # (Without a transit, the eclipse and its phase curve alone.)
+                                        if self.dictionary[instrument]['TranEclFit']:
+                                            transit_model = batman_light_curve(m[0], self.model[instrument]['params'])
+                                            eclipse_model = batman_light_curve(m[1], self.model[instrument]['params'])
+                                        else:
+                                            transit_model = 1.
+                                            eclipse_model = batman_light_curve(m, self.model[instrument]['params'])
 
                                         # Now, figure out if a phase-curve model is being fit or not:
-                                        if (not self.dictionary[instrument]['PhaseCurveFit']) and (not self.dictionary[instrument]['CowanAgolPCFit']) and (not self.dictionary[instrument]['LambertPCFit']) and (not self.dictionary[instrument]['KelpHomoPCFit']) and (not self.dictionary[instrument]['KelpThmPCFit']) and (not self.dictionary[instrument]['KelpInhomoPCFit']):
+                                        if not phase_curve:
 
                                             eclipse_model = eclipse_model - self.model[instrument]['params'].fp
                                             self.model[instrument]['p'+str(i)] = transit_model * eclipse_model
@@ -4412,11 +5055,11 @@ class model(object):
                                             # We are creating one more variable, called phase_curve_model, and defining it outside of this if/else loop
                                             # This is because if there are more than one phase curve models (e.g., reflected + thermal), we can add them
 
-                                            phase_curve_model = np.zeros( len( self.model[instrument]['m'][1].t ) )
+                                            phase_curve_model = np.zeros( len( eclipse_object.t ) )
 
                                             if self.dictionary[instrument]['PhaseCurveFit']:
 
-                                                orbital_phase = ( ( ( self.model[instrument]['m'][1].t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
+                                                orbital_phase = ( ( ( eclipse_object.t - self.model[instrument]['params'].t0 ) / self.model[instrument]['params'].per ) % 1 )
                                                 center_phase = - np.pi / 2.
 
                                                 # Build model. First, the basis sine function:
@@ -4435,7 +5078,7 @@ class model(object):
                                             if self.dictionary[instrument]['CowanAgolPCFit']:
 
                                                 # Computing (sort of phase: I am following Zhang et al. 2024)
-                                                omega_t = 2 * np.pi * (self.model[instrument]['m'][1].t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
+                                                omega_t = 2 * np.pi * (eclipse_object.t - self.model[instrument]['params'].t_secondary) / self.model[instrument]['params'].per
 
                                                 # 2nd order Phase curve model: Fp + C1*cos(wt) - C1 + D1*sin(wt) + C2*cos(2wt) - C2 + D2*sin(2wt)
                                                 pc_CA08 = self.model[instrument]['params'].fp + ( C1_CA08 * (np.cos( omega_t ) - 1.) ) + ( D1_CA08 * np.sin( omega_t ) ) + ( C2_CA08 * (np.cos( 2*omega_t ) - 1.) ) + ( D2_CA08 * np.sin( 2*omega_t ) )
@@ -4450,27 +5093,18 @@ class model(object):
 
                                                 # The Lambertian model is from Deline et al. (2022); see their Section 4.4.3.
 
-                                                ## First we need to find true anomaly
-                                                true_anomaly = self.model[instrument]['m'][1].get_true_anomaly()
-
-                                                # Now computing alpha
-                                                alpha_phs = np.arccos( -np.sin( np.radians(self.model[instrument]['m'][1].w) + true_anomaly ) * np.sin( np.radians( self.model[instrument]['m'][1].inc ) ) )
-
-                                                # Eccentricity factor
-                                                ecc_facs = ( 1 + self.model[instrument]['m'][1].ecc * np.cos( true_anomaly ) ) / ( 1 - self.model[instrument]['m'][1].ecc**2 )
-
-                                                lambert_model = Ag_Lambert * ( self.model[instrument]['m'][1].rp * ecc_facs / self.model[instrument]['m'][1].a )**2 * ( np.sin(alpha_phs) + (np.pi - alpha_phs)*np.cos(alpha_phs) ) / np.pi
+                                                lambert_model = lambertian_phase_curve(eclipse_object.t, self.model[instrument]['params'], Ag_Lambert)
 
                                                 # Finally, adding Lambert model to the phase curve model
                                                 phase_curve_model = phase_curve_model + lambert_model
 
                                             if self.dictionary[instrument]['KelpHomoPCFit']:
 
-                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_homo_refl_pc = kelp_homogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                    t0=self.model[instrument]['params'].t0,\
                                                                                                    per=self.model[instrument]['params'].per,\
                                                                                                    ar=self.model[instrument]['params'].a,\
-                                                                                                   rprs=self.model[instrument]['params'].rp,\
+                                                                                                   rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                    g=g_scatasym, single_scat_albedo=w_singlescat,\
                                                                                                    nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4479,11 +5113,11 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpThmPCFit']:
 
-                                                kelp_thm_pc = kelp_thermal_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_thm_pc = kelp_thermal_pc_model(times=eclipse_object.t,\
                                                                                     t0=self.model[instrument]['params'].t0,\
                                                                                     per=self.model[instrument]['params'].per,\
                                                                                     ar=self.model[instrument]['params'].a,\
-                                                                                    rprs=self.model[instrument]['params'].rp,\
+                                                                                    rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                     filter_wavelength=self.kelp_filt_wav[instrument],\
                                                                                     filter_transmittance=self.kelp_filt_trans[instrument],\
                                                                                     hotspot_offset=hotspot_off, c11=cml11, fprime=fprime,\
@@ -4496,11 +5130,11 @@ class model(object):
 
                                             if self.dictionary[instrument]['KelpInhomoPCFit']:
 
-                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=self.model[instrument]['m'][1].t,\
+                                                kelp_inhomorefl_pc = kelp_inhomogeneous_refl_pc_model(times=eclipse_object.t,\
                                                                                                       t0=self.model[instrument]['params'].t0,\
                                                                                                       per=self.model[instrument]['params'].per,\
                                                                                                       ar=self.model[instrument]['params'].a,\
-                                                                                                      rprs=self.model[instrument]['params'].rp,\
+                                                                                                      rprs=full_disk_rp(self.model[instrument]['params']),\
                                                                                                       w0=w0, wp=wp, Ag=agkelp, x1=x1, x2=x2,\
                                                                                                       nknots=self.kelp_refl_interpolation_knots)
                                                 
@@ -4570,7 +5204,7 @@ class model(object):
                     instrument]] = self.model[instrument]['deterministic']
                 if evaluate_global_errors:
                     self.model['global_variances'][self.instrument_indexes[instrument]] = self.yerr[self.instrument_indexes[instrument]]**2 + \
-                                                                                          (parameter_values['sigma_w_'+instrument]*1e-6)**2
+                                                                                          (parameter_values['sigma_w_' + self.sigmaw_iname[instrument]]*1e-6)**2
 
     def gaussian_log_likelihood(self, residuals, variances):
 
@@ -4585,12 +5219,16 @@ class model(object):
                     'noise_model'].set_parameter_vector(parameter_values)
                 self.dictionary['global_model']['noise_model'].yerr = np.sqrt(
                     self.model['global_variances'])
-                self.dictionary['global_model']['noise_model'].compute_GP()
-                return self.dictionary['global_model'][
-                    'noise_model'].GP.log_likelihood(residuals)
+                try:
+                    self.dictionary['global_model']['noise_model'].compute_GP()
+                    return self.dictionary['global_model'][
+                        'noise_model'].GP.log_likelihood(residuals)
+                except GP_SOLVER_ERRORS:
+                    self.gp_failures += 1
+                    return -np.inf
             else:
-                self.gaussian_log_likelihood(residuals,
-                                             self.model['global_variances'])
+                return self.gaussian_log_likelihood(residuals,
+                                                    self.model['global_variances'])
         else:
             log_like = 0.0
 
@@ -4604,7 +5242,8 @@ class model(object):
                     try:
                         log_like += self.dictionary[instrument][
                             'noise_model'].GP.log_likelihood(residuals)
-                    except:
+                    except GP_SOLVER_ERRORS:
+                        self.gp_failures += 1
                         log_like = -np.inf
                         break
                 else:
@@ -4683,6 +5322,8 @@ class model(object):
 
         # Save the log_like_calc boolean:
         self.log_like_calc = log_like_calc
+        # How many likelihood evaluations the GP solver couldn't compute (see GP_SOLVER_ERRORS):
+        self.gp_failures = 0
         # Define variable that at each iteration defines if the model is OK or not (not OK means something failed in terms of the
         # parameter space being explored):
         self.modelOK = True
@@ -4763,6 +5404,8 @@ class model(object):
             self.kelpinhomo_iname = {}
             self.kelpthm_iname = {}
             self.phaseoffset_iname = {}
+            # (Each of these coefficients can be given for its own instruments.)
+            self.cowanagol_iname = {'C1': {}, 'D1': {}, 'C2': {}, 'D2': {}}
             # To make transit depth (for batman and catwoman models) will be shared by different instruments, set the correct variable name for each:
             self.p_iname = {}
             self.p1_iname = {}
@@ -4777,6 +5420,8 @@ class model(object):
                 self.kelpinhomo_iname['p' + str(i)] = {}
                 self.kelpthm_iname['p' + str(i)] = {}
                 self.phaseoffset_iname['p' + str(i)] = {}
+                for coefficient in self.cowanagol_iname:
+                    self.cowanagol_iname[coefficient]['p' + str(i)] = {}
             self.ndatapoints_all_instruments = 0
             # Variable that turns to false only if there are no TTVs. Otherwise, always positive:
             self.Tflag = False
@@ -4786,6 +5431,9 @@ class model(object):
             self.Tparametrization = {}
             for pi in self.numbering:
                 self.N_TTVs[pi] = 0.
+                # Every planet needs an entry: before 2.2.11 only planets with T-parametrized TTVs had one, so a fit
+                # mixing them with planets that have dt or no TTVs raised a KeyError.
+                self.Tparametrization[pi] = False
 
             for instrument in self.inames:
                 for pi in self.numbering:
@@ -4842,7 +5490,8 @@ class model(object):
                         else:
                             self.model[instrument]['params'], self.model[instrument]['m'] = init_catwoman(self.times[instrument], self.dictionary[instrument]['ldlaw'],\
                                                                                                         nresampling = self.dictionary[instrument]['nresampling'],\
-                                                                                                        etresampling = self.dictionary[instrument]['exptimeresampling'])
+                                                                                                        etresampling = self.dictionary[instrument]['exptimeresampling'],
+                                                                                                          eclipse=self.dictionary[instrument]['TranEclFit'])
                     else:
                         if not self.dictionary[instrument]['TransitFitCatwoman']:
                             if self.dictionary[instrument]['TransitFit']:
@@ -4856,7 +5505,8 @@ class model(object):
                                                                                                                 self.dictionary[instrument]['ldlaw'])
                         else:
                             self.model[instrument]['params'], self.model[instrument]['m'] = init_catwoman(self.times[instrument], \
-                                                                                                               self.dictionary[instrument]['ldlaw'])
+                                                                                                               self.dictionary[instrument]['ldlaw'],
+                                                                                                          eclipse=self.dictionary[instrument]['TranEclFit'])
                     # Individual transit lightcurves for each planet:
                     for i in self.numbering:
                         self.model[instrument]['p' + str(i)] = np.ones(
@@ -4954,6 +5604,18 @@ class model(object):
 
                             raise Exception('Prior for fp is not properly defined: must be, e.g., fp_p1, fp_p1_inst or fp_p1_inst1_inst2. Currently is '+pname)
                         
+                    vec = pname.split('_')
+                    if vec[0] in self.cowanagol_iname and len(vec) > 1 and vec[1] in self.cowanagol_iname[vec[0]]:
+
+                        # As fp: C1_p1 is for all instruments; C1_p1_inst and C1_p1_inst1_inst2, for the ones named
+                        if len(vec) == 2:
+
+                            self.cowanagol_iname[vec[0]][vec[1]][instrument] = ''
+
+                        elif instrument in vec[2:]:
+
+                            self.cowanagol_iname[vec[0]][vec[1]][instrument] = '_' + '_'.join(vec[2:])
+
                     if pname[0:9] == 'aglambert':
 
                         # Note that amplitude can be a planetary and instrumental parameter
@@ -5144,6 +5806,9 @@ class model(object):
             # Set the model-type to M(t):
             self.evaluate = self.evaluate_model
             self.generate = self.generate_lc_model
+            # The regressors a global GP was fitted on, which evaluate conditions the GP on (also after a t= call):
+            if self.global_model and self.dictionary['global_model']['GPDetrend']:
+                self.original_GPregressors = copy.deepcopy(self.dictionary['global_model']['noise_model'].X)
 
         elif modeltype == 'rv':
             self.modeltype = 'rv'
@@ -5175,6 +5840,17 @@ class model(object):
             if self.global_model:
                 self.model['global'] = np.zeros(len(self.t))
                 self.model['global_variances'] = np.zeros(len(self.t))
+            # Only photometry can share a parameter among instruments. Say so, instead of failing to find mu_[instrument]:
+            all_instruments = list(self.inames) + list(data.inames_lc or [])
+            for instrument in self.inames:
+                for prefix in ['mu_', 'sigma_w_']:
+                    if prefix + instrument in self.priors:
+                        continue
+                    for pname in self.priors:
+                        shared = pname[len(prefix):].split('_')
+                        if pname.startswith(prefix) and len(shared) > 1 and instrument in shared and set(shared) <= set(all_instruments):
+                            raise ValueError('INPUT ERROR: ' + pname + ' is shared by several instruments, which only photometry supports. '
+                                             'Give each radial-velocity instrument its own prior (' + prefix + instrument + ').')
             # Initialize radvel:
             self.model['radvel'] = init_radvel(nplanets=self.nplanets)
             # First go around all planets to compute the full RV models:
@@ -5235,6 +5911,9 @@ class model(object):
             # Set the model-type to M(t):
             self.evaluate = self.evaluate_model
             self.generate = self.generate_rv_model
+            # The regressors a global GP was fitted on, which evaluate conditions the GP on (also after a t= call):
+            if self.global_model and self.dictionary['global_model']['GPDetrend']:
+                self.original_GPregressors = copy.deepcopy(self.dictionary['global_model']['noise_model'].X)
         else:
 
             raise Exception(
@@ -5271,7 +5950,8 @@ class gaussian_process(object):
         variables_that_match = []
         for pname in priors.keys():
             vec = pname.split('_')
-            if (vec[0] == 'GP') and (self.instrument in vec):
+            # (The instrument is looked for after the variable name, which may be the same: B, C, L, Q...)
+            if (vec[0] == 'GP') and (self.instrument in vec[2:]):
                 variables_that_match = variables_that_match + [vec[1]]
         # Now we have all the variables that match the current instrument in variables_that_match. Check which of the
         # implemented GP models gives a perfect match to all the variables; that will give us the name of the kernel:
@@ -5291,6 +5971,12 @@ class gaussian_process(object):
                     == counter) and (len(self.all_kernel_variables[kernel_name])
                                      == n_variables_that_match):
                 return kernel_name
+
+        raise ValueError(
+            'INPUT ERROR: the GP parameters of instrument ' + self.instrument + ' (' +
+            ', '.join('GP_' + name for name in variables_that_match) + ') are not those of any kernel. The kernels are:\n' +
+            '\n'.join('  ' + kernel_name + ': ' + ', '.join('GP_' + name for name in names)
+                      for kernel_name, names in self.all_kernel_variables.items()))
 
     def init_GP(self):
         if self.use_celerite:
@@ -5314,6 +6000,43 @@ class gaussian_process(object):
                                         fit_white_noise = True)
         self.compute_GP()
 
+    def predict(self, residuals, X):
+        """
+        The GP's mean prediction at X, conditioned on the residuals at the regressors the GP was computed on.
+
+        celerite's predict (0.4) overflows when the regressor jumps between two consecutive data points by more than
+        about 709 / c, with c the decay rate of a term, and returns inf or NaN from there on. Across a gap where even the
+        slowest term has decayed by more than e^-700, the data on either side are independent to double precision. So
+        the data are split at those gaps, and each prediction point is conditioned on the block of data nearest to it
+        (it is zero if even that block is farther than the same limit). Without such gaps, celerite predicts as before.
+        """
+        if not self.use_celerite:
+            return self.GP.predict(residuals, X, return_var=False, return_cov=False)
+        coefficients = self.GP.kernel.coefficients
+        rates = np.concatenate([coefficients[1], coefficients[4]])
+        t = np.ravel(self.GP._t)
+        X = np.ravel(X)
+        if len(rates) == 0 or np.min(rates) <= 0. or len(t) < 2:
+            return self.GP.predict(residuals, X, return_var=False, return_cov=False)
+        independent = 700. / np.min(rates)
+        starts = np.concatenate([[0], np.where(np.diff(t) > independent)[0] + 1])
+        if len(starts) == 1:
+            return self.GP.predict(residuals, X, return_var=False, return_cov=False)
+        ends = np.concatenate([starts[1:], [len(t)]])
+        # Distance from each prediction point to each block of data (0 inside a block):
+        distance = np.maximum(t[starts][None, :] - X[:, None], X[:, None] - t[ends - 1][None, :]).clip(min=0.)
+        nearest = np.argmin(distance, axis=1)
+        prediction = np.zeros(len(X))
+        yerr = np.ravel(self.GP._yerr)
+        for block, (start, end) in enumerate(zip(starts, ends)):
+            points = np.where((nearest == block) & (distance[:, block] <= independent))[0]
+            if len(points) == 0:
+                continue
+            gp = celerite.GP(self.GP.kernel, mean=0.0)
+            gp.compute(t[start:end], yerr[start:end])
+            prediction[points] = gp.predict(np.asarray(residuals)[start:end], X[points], return_cov=False)
+        return prediction
+
     def compute_GP(self, X=None):
         if self.yerr is not None:
             if X is None:
@@ -5335,9 +6058,7 @@ class gaussian_process(object):
             GPvariable = self.variables[i]
             for pnames in input_variables.keys():
                 vec = pnames.split('_')
-                if (vec[0] == 'GP') and (GPvariable
-                                         in vec[1]) and (self.instrument
-                                                         in vec):
+                if (vec[0] == 'GP') and (GPvariable == vec[1]) and (self.instrument in vec[2:]):
                     self.input_instrument.append('_'.join(vec[2:]))
 
     def set_parameter_vector(self, parameter_values):
@@ -5353,12 +6074,13 @@ class gaussian_process(object):
                                                 == 'M32Kernel'):
             if not self.global_GP:
                 self.parameter_vector[base_index] = np.log(
-                    (parameter_values['sigma_w_' + self.instrument] *
+                    (parameter_values['sigma_w_' + self.jitter_instrument] *
                      self.sigma_factor)**2)
                 base_index += 1
+            # george adds this constant up once per dimension of the kernel, so we divide the variance by them:
             self.parameter_vector[base_index] = np.log(
                 (parameter_values['GP_sigma_' + self.input_instrument[0]] *
-                 self.sigma_factor)**2.)
+                 self.sigma_factor)**2. / self.nX)
             alpha_name = 'alpha' if self.kernel_name == 'SEKernel' else 'malpha'
             for i in range(self.nX):
                 self.parameter_vector[base_index + 1 + i] = np.log(
@@ -5367,7 +6089,7 @@ class gaussian_process(object):
         elif self.kernel_name == 'ExpSineSquaredSEKernel':
             if not self.global_GP:
                 self.parameter_vector[base_index] = np.log(
-                    (parameter_values['sigma_w_' + self.instrument] *
+                    (parameter_values['sigma_w_' + self.jitter_instrument] *
                      self.sigma_factor)**2)
                 base_index += 1
             self.parameter_vector[base_index] = np.log(
@@ -5375,8 +6097,9 @@ class gaussian_process(object):
                  self.sigma_factor)**2.)
             self.parameter_vector[base_index + 1] = np.log(
                 1. / (parameter_values['GP_alpha_' + self.input_instrument[1]]))
-            self.parameter_vector[base_index + 2] = np.log( 
-                parameter_values['GP_Gamma_' + self.input_instrument[2]])
+            # Unlike the others, george's ExpSine2Kernel gamma is not a logarithm in the parameter vector:
+            self.parameter_vector[base_index + 2] = parameter_values[
+                'GP_Gamma_' + self.input_instrument[2]]
             self.parameter_vector[base_index + 3] = np.log(
                 parameter_values['GP_Prot_' + self.input_instrument[3]])
         elif self.kernel_name == 'CeleriteQPKernel':
@@ -5390,7 +6113,7 @@ class gaussian_process(object):
                 parameter_values['GP_C_' + self.input_instrument[3]])
             if not self.global_GP:
                 self.parameter_vector[4] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
         elif self.kernel_name == 'CeleriteExpKernel':
             self.parameter_vector[0] = np.log(
@@ -5399,7 +6122,7 @@ class gaussian_process(object):
                 parameter_values['GP_timescale_' + self.input_instrument[1]])
             if not self.global_GP:
                 self.parameter_vector[2] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
         elif self.kernel_name == 'CeleriteMaternKernel':
             self.parameter_vector[0] = np.log(
@@ -5408,7 +6131,7 @@ class gaussian_process(object):
                 parameter_values['GP_rho_' + self.input_instrument[1]])
             if not self.global_GP:
                 self.parameter_vector[2] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
         elif self.kernel_name == 'CeleriteMaternExpKernel':
             self.parameter_vector[0] = np.log(
@@ -5419,7 +6142,7 @@ class gaussian_process(object):
                 parameter_values['GP_rho_' + self.input_instrument[2]])
             if not self.global_GP:
                 self.parameter_vector[4] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
         elif self.kernel_name == 'CeleriteSHOKernel':
             self.parameter_vector[0] = np.log(
@@ -5432,7 +6155,7 @@ class gaussian_process(object):
             if not self.global_GP:
 
                 self.parameter_vector[3] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
                 
         elif self.kernel_name == 'CeleriteDoubleSHOKernel':
@@ -5449,7 +6172,7 @@ class gaussian_process(object):
             S1 = sigma**2 / ((1 + f) * omega1 * Q1)
 
             Q2 = 1 / 2 + Q0
-            omega2 = 8 * np.pi * Q1 / (P * np.sqrt(4 * Q1**2 - 1))
+            omega2 = 8 * np.pi * Q2 / (P * np.sqrt(4 * Q2**2 - 1))
             S2 = f * sigma**2 / ((1 + f) * omega2 * Q2)
 
             self.parameter_vector[0] = np.log(S1)
@@ -5462,7 +6185,7 @@ class gaussian_process(object):
             if not self.global_GP:
 
                 self.parameter_vector[6] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
 
         elif self.kernel_name == 'CeleriteTripleSHOKernel':
@@ -5489,7 +6212,7 @@ class gaussian_process(object):
 
             if not self.global_GP:
                 self.parameter_vector[8] = np.log(
-                    parameter_values['sigma_w_' + self.instrument] *
+                    parameter_values['sigma_w_' + self.jitter_instrument] *
                     self.sigma_factor)
         
         # For Matern+SHO kernel
@@ -5500,7 +6223,7 @@ class gaussian_process(object):
             self.parameter_vector[3] = np.log(parameter_values['GP_Q_'+self.input_instrument[3]])
             self.parameter_vector[4] = np.log(parameter_values['GP_omega0_'+self.input_instrument[4]])
             if not self.global_GP:
-                self.parameter_vector[5] = np.log(parameter_values['sigma_w_'+self.instrument]*self.sigma_factor)
+                self.parameter_vector[5] = np.log(parameter_values['sigma_w_' + self.jitter_instrument]*self.sigma_factor)
                 
         self.GP.set_parameter_vector(self.parameter_vector)
 
@@ -5531,6 +6254,12 @@ class gaussian_process(object):
 
         # Name of input instrument if given:
         self.instrument = instrument
+        # Name of its jitter, sigma_w_[jitter_instrument]: several instruments may share one (e.g., sigma_w_TESS1_TESS2):
+        self.jitter_instrument = instrument
+        for pname in data.priors.keys():
+            vec = pname.split('_')
+            if (vec[:2] == ['sigma', 'w']) and (instrument in vec[2:]):
+                self.jitter_instrument = '_'.join(vec[2:])
 
         # Initialize global model variable:
         self.global_GP = False
@@ -5756,11 +6485,8 @@ class gaussian_process(object):
             self.use_celerite = True
         # Check if use_celerite is True; if True, check that the regressor is ordered. If not, don't do the self.init_GP():
         if self.use_celerite:
-            idx_sorted = np.argsort(self.X)
-            lX = len(self.X)
-            diff1 = np.count_nonzero(self.X - self.X[idx_sorted])
-            diff2 = np.count_nonzero(self.X - self.X[idx_sorted[::-1]])
-            if diff1 == 0 or diff2 == 0:
+            # (Ascending: celerite doesn't accept a descending one.)
+            if np.count_nonzero(self.X - self.X[np.argsort(self.X)]) == 0:
                 self.init_GP()
                 self.isInit = True
         else:

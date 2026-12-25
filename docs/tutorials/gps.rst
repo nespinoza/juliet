@@ -61,7 +61,7 @@ points at absolute phases above 0.02). Let us save this out-of-transit data in d
 
 .. code-block:: python
 
-   # Period and t0 from Anderson et al. (201X):
+   # Period and t0 from Brahm et al. (2017):
    P,t0 =  4.7423729 ,  2457376.68539 - 2457000
    # Get phases --- identify out-of-transit (oot) times by phasing the data 
    # and selecting all points at absolute phases larger than 0.02:
@@ -80,7 +80,7 @@ log-likelihood blazing fast --- this in turn speeds up the posterior sampling wi
 
 where :math:`k(\tau_{i,j})` gives the element :math:`i,j` of the covariance matrix :math:`\mathbf{\Sigma}`, :math:`\tau_{i,j} = |t_i - t_j|` 
 with the :math:`t_i` and :math:`t_j` being the :math:`i` and :math:`j` GP regressors (typically --- as in this case --- the times), 
-:math:`\sigma_i` the errorbar of the :math:`i`-th datapoint, :math:`\sigma_{GP}` sets the amplitude (in ppm) of the GP, :math:`\sigma_w` (in ppm) is an added 
+:math:`\sigma_i` the errorbar of the :math:`i`-th datapoint, :math:`\sigma_{GP}` sets the amplitude (in relative flux) of the GP, :math:`\sigma_w` (in ppm) is an added 
 (unknown) *jitter* term, :math:`\delta_{i,j}` a Kronecker's delta (i.e., zero when :math:`i \neq j`, one otherwise) and where
 
 :math:`\tilde{M}(\tau_{i,j},\rho) = [(1+1/\epsilon)\exp(-[1-\epsilon]\sqrt{3}\tau/\rho) + (1- 1/\epsilon)\exp(-[1+\epsilon]\sqrt{3}\tau/\rho)]`
@@ -89,7 +89,7 @@ is the (approximate) Matern part of the kernel, which has a characteristic lengt
 
 To use this kernel within ``juliet`` you just have to give the priors for these parameters in the prior dictionary or file (see below for 
 a full list of all the available kernels). ``juliet`` will automatically recognize which kernel you want based on the priors selected for 
-each instrument. In this case, if you define a parameter ``GP_sigma`` (for :math:`\sigma_{GP}`) and ``rho`` (for the 
+each instrument. In this case, if you define a parameter ``GP_sigma`` (for :math:`\sigma_{GP}`) and ``GP_rho`` (for the 
 Matern time-scale, :math:`\rho`), ``juliet`` will automatically recognize you want to use this (approximate) Matern kernel. Let's thus give 
 these priors --- for now, let us set the dilution factor ``mdilution`` to 1, give a normal prior for the mean out-of-transit flux ``mflux`` and 
 wide log-uniform priors for all the other parameters:
@@ -119,8 +119,8 @@ wide log-uniform priors for all the other parameters:
 
 Note that the only new part in terms of loading the dataset is that one has to now add a new piece of data, the ``GP_regressors_lc``, 
 in order for the GP to run (emphasized in the code above). This is also a dictionary, which specifies the GP regressors for each instrument. 
-For ``celerite`` kernels, in theory the regressors have to be one-dimensional and ordered in ascending or descending order --- however, 
-internally ``juliet`` performs this ordering so the user doesn't have to worry about this last part. Let us now plot the GP fit and some 
+For ``celerite`` kernels, in theory the regressors have to be one-dimensional and in ascending order. For a global GP, ``juliet`` performs this ordering 
+internally; for a GP on a given instrument, as here, the data have to be given in that order. Let us now plot the GP fit and some 
 residuals below to see how we did:
 
 .. code-block:: python
@@ -157,7 +157,8 @@ Seems we did pretty good! By default, the ``results.lc.evaluate`` function evalu
 input GP regressors and input times). In our case, this was the out-of-transit data. To detrend the lightcurve, however, we have to *predict* 
 the model on the full time-series. This is easily done using the same function but giving the times and GP regressors we want to predict the 
 data on. So let us detrend the original lightcurve (stored in the arrays ``t``, ``f`` and ``ferr`` that we extracted at the beggining of 
-this section), and fit a transit to it to see how we do:
+this section), and fit a transit to it to see how we do. The priors are those of the :ref:`transitfit` tutorial, including the one on the 
+stellar density:
 
 .. code-block:: python
 
@@ -171,14 +172,14 @@ this section), and fit a transit to it to see how we do:
     # Set transit fit priors:
     priors = {}
 
-    params = ['P_p1','t0_p1','r1_p1','r2_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
+    params = ['P_p1','t0_p1','p_p1','b_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
                   'rho', 'mdilution_TESS', 'mflux_TESS', 'sigma_w_TESS']
 
     dists = ['normal','normal','uniform','uniform','uniform','uniform','fixed','fixed',\
-                     'loguniform', 'fixed', 'normal', 'loguniform']
+                     'normal', 'fixed', 'normal', 'loguniform']
 
     hyperps = [[4.7,0.1], [1329.9,0.1], [0.,1], [0.,1.], [0., 1.], [0., 1.], 0.0, 90.,\
-                       [100., 10000.], 1.0, [0.,0.1], [0.1, 1000.]]
+                       [1715., 200.], 1.0, [0.,0.1], [0.1, 1000.]]
 
     # Populate the priors dictionary:
     for param, dist, hyperp in zip(params, dists, hyperps):
@@ -243,16 +244,16 @@ previous section then to model the underlying process for HATS-46b *jointly* wit
     priors = {}
 
     # Same priors as for the transit-only fit, but we now add the GP priors:
-    params = ['P_p1','t0_p1','r1_p1','r2_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
+    params = ['P_p1','t0_p1','p_p1','b_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
               'rho', 'mdilution_TESS', 'mflux_TESS', 'sigma_w_TESS', \
               'GP_sigma_TESS', 'GP_rho_TESS']
 
     dists = ['normal','normal','uniform','uniform','uniform','uniform','fixed','fixed',\
-             'loguniform', 'fixed', 'normal', 'loguniform', \
+             'normal', 'fixed', 'normal', 'loguniform', \
              'loguniform', 'loguniform']
 
     hyperps = [[4.7,0.1], [1329.9,0.1], [0.,1], [0.,1.], [0., 1.], [0., 1.], 0.0, 90.,\
-               [100., 10000.], 1.0, [0.,0.1], [0.1, 1000.], \
+               [1715., 200.], 1.0, [0.,0.1], [0.1, 1000.], \
                [1e-6, 1e6], [1e-3, 1e3]]
 
     # Populate the priors dictionary:
@@ -416,7 +417,7 @@ examples. To define a global GP model, for radial-velocity fits, one has to simp
     # Add second planet to the prior:
     params = params + ['P_p2',   't0_p2',  'K_p2',    'ecc_p2','omega_p2']
     dists = dists +   ['uniform','uniform','uniform', 'fixed', 'fixed']
-    hyperps = hyperps + [[1.,10.],[2458325.,2458330.],[0.,100.], 0., 90.]
+    hyperps = hyperps + [[1.,10.],[2458327.,2458332.],[0.,100.], 0., 90.]
 
     # Repopulate priors dictionary:
     priors = {}
@@ -428,7 +429,7 @@ examples. To define a global GP model, for radial-velocity fits, one has to simp
     dataset = juliet.load(priors = priors, rvfilename='rvs_toi141.dat', out_folder = 'toi141_rvs-global', \
                           GPrveparamfile='GP_regressors_rv.dat')
 
-    results = dataset.fit(n_live_points = 300)
+    results = dataset.fit(n_live_points = 2000)
 
 Once done, let's plot the results. We'll plot a portion of the time-series so we can check what the different components of the model are doing, 
 and only plot the HARPS and FEROS data, which are the most constraining for our dataset:
@@ -509,7 +510,7 @@ between instruments will have instruments separated by underscores after the GP 
     # Add second planet to the prior:
     params = params + ['P_p2',   't0_p2',  'K_p2',    'ecc_p2','omega_p2']
     dists = dists +   ['uniform','uniform','uniform', 'fixed', 'fixed']
-    hyperps = hyperps + [[1.,10.],[2458325.,2458330.],[0.,100.], 0., 90.]
+    hyperps = hyperps + [[1.,10.],[2458327.,2458332.],[0.,100.], 0., 90.]
 
     # Repopulate priors dictionary:
     priors = {}
@@ -523,7 +524,7 @@ between instruments will have instruments separated by underscores after the GP 
 
 
 
-    results = dataset.fit(n_live_points = 300)
+    results = dataset.fit(n_live_points = 2000)
 
 Now let us plot the results of the fit. Because this is an instrument-by-instrument model, we have to plot the fits individually for each instruments. Let's plot the FEROS and HARPS data 
 once again:
@@ -539,7 +540,7 @@ once again:
     fig = plt.figure(figsize=(10,8))
     counter = 0
     for instrument,color in zip (instruments,colors):
-        plt.subplot('21'+str(counter+1))
+        plt.subplot(2,1,counter+1)
         keplerian, components = results.rv.evaluate(instrument,t = model_times, GPregressors = model_times, return_components = True)
         plt.errorbar(dataset.times_rv[instrument]-2454705,dataset.data_rv[instrument] - components['mu'], \
                      yerr = dataset.errors_rv[instrument], fmt = 'o', label = instrument+' data',mfc='white', mec = color, ecolor = color, \
@@ -560,12 +561,13 @@ Notice how in this instrument-by-instrument GP fit, not only the amplitude but t
 we are modelling with an instrument-by-instrument GP fit: a process that might share some hyperparameters, but that has different realizations on each instrument. 
 
 So, is the instrument-by-instrument model or the global GP fit the best for the TOI-141 dataset? We can use the log-evidences to find this out! For the global model, we 
-obtain a log-evidence of :math:`\ln Z = -678.76 \pm 0.03`, whereas for the instrument-by-instrument model we obtain a log-evidence of :math:`\ln Z = -679.4 \pm 0.1`. From this, 
+obtain a log-evidence of :math:`\ln Z = -674.1 \pm 0.1`, whereas for the instrument-by-instrument model we obtain a log-evidence of :math:`\ln Z = -673.7 \pm 0.1`. From this, 
 we see that although they are statistically indistinguishable (:math:`\Delta \ln Z < 2`), we will most likely want to favor the global model as it has fewer parameters. One interesting 
 point the reader might make is that, from the plots above, it might *seem* FEROS is dominating the GP component --- so it might be that the GP signal is actually arising from the 
 FEROS data, and not from all the other instruments. One way to check if this is the case is to run an instrument-by-instrument GP model where a GP is applied only to the FEROS data; 
 physically, this would be modelling a signal that is only arising in this instrument due to, e.g., unknown instrumental systematics. It is easy to test this out with ``juliet``; 
-we just repeat the instrument-by-instrument model above but adding a GP only to the FEROS data:
+we just repeat the instrument-by-instrument model above but adding a GP only to the FEROS data. The file with the GP regressors must then have 
+only the times of FEROS --- we have uploaded it [`here <https://github.com/nespinoza/juliet/blob/master/docs/tutorials/GP_regressors_rv_i-i-FEROS.dat>`_]:
 
 .. code-block:: python
 
@@ -597,7 +599,7 @@ we just repeat the instrument-by-instrument model above but adding a GP only to 
     # Add second planet to the prior:
     params = params + ['P_p2',   't0_p2',  'K_p2',    'ecc_p2','omega_p2']
     dists = dists +   ['uniform','uniform','uniform', 'fixed', 'fixed']
-    hyperps = hyperps + [[1.,10.],[2458325.,2458330.],[0.,100.], 0., 90.]
+    hyperps = hyperps + [[1.,10.],[2458327.,2458332.],[0.,100.], 0., 90.]
 
     # Repopulate priors dictionary:
     priors = {}
@@ -611,7 +613,7 @@ we just repeat the instrument-by-instrument model above but adding a GP only to 
 
 
 
-    results = dataset.fit(n_live_points = 300)
+    results = dataset.fit(n_live_points = 2000)
 
 Let us plot the result to see how this looks like:
 
@@ -626,7 +628,7 @@ Let us plot the result to see how this looks like:
     fig = plt.figure(figsize=(10,8))
     counter = 0
     for instrument,color in zip (instruments,colors):
-        plt.subplot('21'+str(counter+1))
+        plt.subplot(2,1,counter+1)
         keplerian, components = results.rv.evaluate(instrument,t = model_times, GPregressors = model_times, return_components = True)
         plt.errorbar(dataset.times_rv[instrument]-2454705,dataset.data_rv[instrument] - components['mu'], \
                      yerr = dataset.errors_rv[instrument], fmt = 'o', label = instrument+' data',mfc='white', mec = color, ecolor = color, \
@@ -646,6 +648,10 @@ Let us plot the result to see how this looks like:
 
 It seems the signal is fairly similar in this narrow time-range to the one we obtained in the global model and the instrument-by-instrument models above! 
 However, ``juliet`` has one more piece of data that can allow us to discriminate the "best" model: the log-evidence. This model has a log-evidence of 
-:math:`\ln Z = -681.65 \pm 0.07` --- the global model has a log-evidence which is :math:`\Delta \ln Z = 2.9` *higher* than this model and thus is about 
-18 times more likely than this FEROS-only instrument-by-instrument model. Given our data, then, it seems the *global* model is the best model at hand, at 
+:math:`\ln Z = -677.7 \pm 0.1` --- the global model has a log-evidence which is :math:`\Delta \ln Z = 3.6` *higher* than this model and thus is about 
+40 times more likely than this FEROS-only instrument-by-instrument model. Given our data, then, it seems the *global* model is the best model at hand, at 
 least compared against the instrument-by-instrument models defined above.
+
+.. warning::
+   The log-evidences of fits like these change by up to 3 when we repeat them, much more than the errors of 0.1 above. So a :math:`\Delta \ln Z = 3.6` from one 
+   fit of each model is only a hint: in a real analysis, repeat the fits with different seeds before choosing. See :ref:`evidence_errors`.

@@ -90,9 +90,8 @@ will be dictionaries themselves, containing the ``distribution`` of the paramete
 what each parameter name mean, see the next section of this document: :ref:`priorsnparameters`). 
 
 Let us give normal priors for the period ``P_p1``, time-of-transit center ``t0_p1``, mean out-of-transit
-flux ``mflux_TESS``, uniform distributions for the parameters ``r1_p1`` and ``r2_p1`` of the 
-`Espinoza (2018) <https://ui.adsabs.harvard.edu/abs/2018RNAAS...2d.209E/abstract>`_ parametrization
-for the impact parameter and planet-to-star radius ratio, same for the ``q1_p1`` and ``q2_p1`` 
+flux ``mflux_TESS``, uniform distributions for the planet-to-star radius ratio ``p_p1`` and the impact
+parameter ``b_p1``, same for the ``q1_TESS`` and ``q2_TESS`` 
 `Kipping (2013) <https://ui.adsabs.harvard.edu/abs/2013MNRAS.435.2152K/abstract>`_
 limb-darkening parametrization (``juliet`` assumes a quadratic limb-darkening by default --- other laws can 
 be easily defined, as it will be shown in the tutorials), log-uniform distributions for the stellar density 
@@ -105,7 +104,7 @@ parameters (eccentricity ``ecc_p1``, argument of periastron (in degrees) ``omega
     priors = {}
 
     # Name of the parameters to be fit:
-    params = ['P_p1','t0_p1','r1_p1','r2_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
+    params = ['P_p1','t0_p1','p_p1','b_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
                   'rho', 'mdilution_TESS', 'mflux_TESS', 'sigma_w_TESS']
 
     # Distribution for each of the parameters:
@@ -132,7 +131,7 @@ With these definitions, to fit this dataset with ``juliet`` one would simply do:
                           yerr_lc = fluxes_error, out_folder = 'toi141_fit')
 
     # Fit and absorb results into a juliet.fit object:
-    results = dataset.fit(n_live_points = 300)
+    results = dataset.fit()
 
 This code will run ``juliet`` and save the results both to the ``results`` object and to the ``toi141_fit`` 
 folder.
@@ -145,8 +144,8 @@ in the third column the ``hyperparameters``. The priors defined above would look
 
     P_p1                 normal               1.0,0.1   
     t0_p1                normal               1325.55,0.1 
-    r1_p1                uniform              0.0,1.0 
-    r2_p1                uniform              0.0,1.0    
+    p_p1                 uniform              0.0,1.0 
+    b_p1                 uniform              0.0,1.0    
     q1_TESS              uniform              0.0,1.0 
     q2_TESS              uniform              0.0,1.0 
     ecc_p1               fixed                0.0 
@@ -166,13 +165,15 @@ dataset into ``juliet`` and fit it, one would do:
                           yerr_lc = fluxes_error, out_folder = 'toi141_fit')
 
     # Fit and absorb results into a juliet.fit object:
-    results = dataset.fit(n_live_points = 300)
+    results = dataset.fit()
 
 And that's it! Cool ``juliet`` fact is that, once you have defined an ``out_folder``, **all your data will be saved there --- 
 not only the prior file and the results of the fit, but also the photometry or radial-velocity you fed into juliet will 
 be saved**. This makes it easy to come back later to this dataset without having to download the data all over again, or 
 re-run your fits. So, for example, suppose we have already ran the code above, closed our terminals, and wanted to come back 
-at this dataset again with another ``python`` session and say, plot the data and best-fit model. To do this one can simply do:
+at this dataset again with another ``python`` session and say, plot the data and best-fit model. (What is saved are the data, the
+regressors and the priors. If you gave ``juliet.load`` other options, like ``ld_laws`` or the ones for supersampling, give them again
+when loading the folder: otherwise, ``juliet`` uses their default values, and ``fit`` stops if the results were made with others.) To do this one can simply do:
 
 .. code-block:: python
 
@@ -206,4 +207,12 @@ Which will give us a nice plot of the data and the ``juliet`` fit:
 .. figure:: juliet_transit_fit.png
    :alt: Juliet fit of TOI-141b.
 
-.. WARNING:: When using MultiNest, make sure that the ``out_folder`` full path is less than 69 characters long. This is because MultiNest internally has a character limit for the full output path of 100 characters (`see this fun discussion <https://github.com/JohannesBuchner/PyMultiNest/issues/107>`_). Because the largest MultiNest output ``juliet`` produces (produced by MultiNest itself) is called ``jomnest_post_equal_weights.dat``, which has 30 characters, this leaves the possible total character length of the folder to be 69 characters not counting the backlash at the end. Bottom line: when using MultiNest, stick to small ``out_folder`` lengths.
+.. WARNING:: Use a new ``out_folder`` for each fit. If you change the data, the priors or the options of the model and use the same folder, ``fit`` stops with an error that lists what changed, and leaves the folder as it was: choose another folder, or delete the old one. Changing only the sampler's options (``n_live_points``, for example) is not an error: ``juliet`` reads the results it finds. If you don't give an ``out_folder``, results are saved in the current directory. ``juliet`` reads them back if you repeat the same fit there, and ignores them if you do another one.
+
+.. versionchanged:: 2.2.11
+   In ``juliet`` < 2.2.11, ``fit`` returned any results it found in the folder (or in the current directory, without an ``out_folder``), even if they were of other data or priors. Results saved by those versions don't say what data they were made with, so ``juliet`` still reads them and can't tell if only the data changed: the files in the folder (``lc.dat``, ``rvs.dat``, ``priors.dat``) are compared, but the results in the current directory only give a warning. If in doubt, fit again in a new folder.
+
+.. WARNING:: When using MultiNest, keep ``out_folder`` short: up to 69 characters, not counting a slash at the end. MultiNest versions up to 3.10 allow 100 characters for the whole path of their files (`see this fun discussion <https://github.com/JohannesBuchner/PyMultiNest/issues/107>`_), and ``juliet`` and MultiNest add up to 31 to the folder (``/jomnest_post_equal_weights.dat``). With a longer path these versions fail, sometimes stopping Python itself; later versions accept longer paths. What counts is the path as you give it, so a path relative to the current directory can be much shorter than the full one.
+
+.. versionchanged:: 2.2.11
+   In ``juliet`` < 2.2.11, a path that was too long failed with an error about a missing file, or with no Python error at all. From 2.2.11, ``juliet`` warns before running MultiNest, and the error, if there is one, gives the reason.

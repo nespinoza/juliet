@@ -1,0 +1,219 @@
+{
+ "A1": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.129,
+  "width_ratio_high": 1.129,
+  "width_ratio_low": 0.886
+ },
+ "A1@dynamic_dynesty": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.1,
+  "width_ratio_high": 1.1,
+  "width_ratio_low": 0.9
+ },
+ "A1@emcee": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.1,
+  "width_ratio_high": 1.1,
+  "width_ratio_low": 0.9
+ },
+ "A1@multinest": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.158,
+  "width_ratio_high": 1.1,
+  "width_ratio_low": 0.9
+ },
+ "A1@ultranest": {
+  "lnZ_sigma": 2.181,
+  "shift_sigma": 0.163,
+  "width_ratio_high": 1.106,
+  "width_ratio_low": 0.9
+ },
+ "R1": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.265,
+  "width_ratio_high": 1.385,
+  "width_ratio_low": 0.722
+ },
+ "R2": {
+  "lnZ_sigma": 4.41,
+  "shift_sigma": 0.16,
+  "width_ratio_high": 1.183,
+  "width_ratio_low": 0.845
+ },
+ "R3": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.526,
+  "width_ratio_high": 1.104,
+  "width_ratio_low": 0.9
+ },
+ "R3@dynamic_dynesty": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.405,
+  "width_ratio_high": 1.218,
+  "width_ratio_low": 0.821
+ },
+ "R3@multinest": {
+  "lnZ_sigma": 2.213,
+  "shift_sigma": 0.1,
+  "width_ratio_high": 1.1,
+  "width_ratio_low": 0.9
+ },
+ "R4a": {
+  "lnZ_sigma": 2.547,
+  "shift_sigma": 0.364,
+  "width_ratio_high": 1.512,
+  "width_ratio_low": 0.661
+ },
+ "R4b": {
+  "lnZ_sigma": 2.894,
+  "shift_sigma": 2.127,
+  "width_ratio_high": 4.724,
+  "width_ratio_low": 0.212
+ },
+ "R4b@dynamic_dynesty": {
+  "lnZ_sigma": 15.223,
+  "shift_sigma": 9.303,
+  "width_ratio_high": 37.781,
+  "width_ratio_low": 0.026
+ },
+ "R4c": {
+  "lnZ_sigma": 30.091,
+  "shift_sigma": 51.974,
+  "width_ratio_high": 101.689,
+  "width_ratio_low": 0.01
+ },
+ "R4d": {
+  "lnZ_sigma": 3.237,
+  "shift_sigma": 0.618,
+  "width_ratio_high": 1.721,
+  "width_ratio_low": 0.581
+ },
+ "R5": {
+  "lnZ_sigma": 15.715,
+  "shift_sigma": 4.963,
+  "width_ratio_high": 9.798,
+  "width_ratio_low": 0.102
+ },
+ "R5@dynamic_dynesty": {
+  "lnZ_sigma": 6.644,
+  "shift_sigma": 3.995,
+  "width_ratio_high": 9.548,
+  "width_ratio_low": 0.105
+ },
+ "R6a": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.293,
+  "width_ratio_high": 1.21,
+  "width_ratio_low": 0.826
+ },
+ "R6b": {
+  "lnZ_sigma": 2.879,
+  "shift_sigma": 0.382,
+  "width_ratio_high": 1.671,
+  "width_ratio_low": 0.598
+ },
+ "R6c": {
+  "lnZ_sigma": 8.901,
+  "shift_sigma": 0.831,
+  "width_ratio_high": 1.597,
+  "width_ratio_low": 0.626
+ },
+ "R7": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.384,
+  "width_ratio_high": 1.784,
+  "width_ratio_low": 0.56
+ },
+ "R8a": {
+  "lnZ_sigma": 15.747,
+  "shift_sigma": 12.563,
+  "width_ratio_high": 29.194,
+  "width_ratio_low": 0.034
+ },
+ "R8b": {
+  "lnZ_sigma": 22.788,
+  "shift_sigma": 4.085,
+  "width_ratio_high": 11.553,
+  "width_ratio_low": 0.087
+ },
+ "R9a": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.274,
+  "width_ratio_high": 1.126,
+  "width_ratio_low": 0.888
+ },
+ "R9b": {
+  "lnZ_sigma": 2.313,
+  "shift_sigma": 0.484,
+  "width_ratio_high": 1.349,
+  "width_ratio_low": 0.741
+ },
+ "R9c": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.41,
+  "width_ratio_high": 1.367,
+  "width_ratio_low": 0.731
+ },
+ "S1a": {
+  "lnZ_sigma": 6.423,
+  "shift_sigma": 0.962,
+  "width_ratio_high": 2.095,
+  "width_ratio_low": 0.477
+ },
+ "S1b": {
+  "lnZ_sigma": 6.058,
+  "shift_sigma": 2.047,
+  "width_ratio_high": 3.122,
+  "width_ratio_low": 0.32
+ },
+ "S2": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.431,
+  "width_ratio_high": 1.544,
+  "width_ratio_low": 0.648
+ },
+ "S2@dynamic_dynesty": {
+  "lnZ_sigma": 31.275,
+  "shift_sigma": 0.525,
+  "width_ratio_high": 1.724,
+  "width_ratio_low": 0.58
+ },
+ "S2@multinest": {
+  "lnZ_sigma": 2.522,
+  "shift_sigma": 0.106,
+  "width_ratio_high": 1.245,
+  "width_ratio_low": 0.803
+ },
+ "S3": {
+  "lnZ_sigma": 4.969,
+  "shift_sigma": 0.298,
+  "width_ratio_high": 1.439,
+  "width_ratio_low": 0.695
+ },
+ "S4": {
+  "lnZ_sigma": 17.492,
+  "shift_sigma": 0.517,
+  "width_ratio_high": 1.424,
+  "width_ratio_low": 0.702
+ },
+ "S5": {
+  "lnZ_sigma": 2.651,
+  "shift_sigma": 0.197,
+  "width_ratio_high": 1.106,
+  "width_ratio_low": 0.9
+ },
+ "S6": {
+  "lnZ_sigma": 3.882,
+  "shift_sigma": 1.84,
+  "width_ratio_high": 2.432,
+  "width_ratio_low": 0.411
+ },
+ "default": {
+  "lnZ_sigma": 31.275,
+  "shift_sigma": 51.974,
+  "width_ratio_high": 101.689,
+  "width_ratio_low": 0.01
+ },
+ "reference": "ref-2.2.10"
+}
