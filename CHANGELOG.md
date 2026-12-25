@@ -5,8 +5,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [2.2.11] -
+This version fixes bugs and documentation. Some of the fixes change the results of earlier fits. **You may have to repeat a fit, or revisit its priors, if it had:**
+
+| Your fit had | Made with | Entry under "Changed results" |
+|---|---|---|
+| TTVs for two or more planets | any earlier version | Multi-planet TTVs |
+| The Exp-sine-squared kernel (`GP_Gamma`) | 2.2.6 to 2.2.10 | Exp-sine-squared kernel |
+| The double SHO kernel (`GP_dQ`) | any earlier version | Double SHO kernel |
+| The squared-exponential or Matern 3/2 kernel, with two or more external parameters | any earlier version | GP kernels with two or more external parameters (only `GP_sigma` and the log-evidence change) |
+| Phase-curve parameters, for an instrument with an eclipse and no transit | 2.2.5 to 2.2.10 | Phase curves without a transit |
+| A Lambertian phase curve (`aglambert`), for an instrument with TTVs | 2.2.9 and 2.2.10 | Lambertian phase curve with TTVs |
+| `non_linear_functions`, with the light curves read from files | 2.2.8 to 2.2.10 | Non-linear functions with data from files |
+| An `out_folder` (or, without one, a current directory) where a fit with other data, priors or options had left its results | any earlier version | Results of another fit |
+| A celerite kernel, with priors set from the units in the docs | any earlier version | "GP kernels", under "Documentation" |
+
+The rest of "Changed results" is about what is computed from a finished fit (`evaluate`, `posteriors.dat`, `bin_data`), which doesn't need to be repeated, and about fits that could not run.
+
 ### Added
-- 
+- `non_linear_regressors`, an option of `evaluate`: the regressors of the non-linear functions at the times `t`.
+- `fit` writes in its results file what the fit was made with (`fingerprint`), to recognize the results of another fit (see "Changed results").
+- `juliet` is now tested automatically, with every change, on Python 3.10 to 3.13 (see `tests/README.md`), and compared with reference fits of real and synthetic datasets (see `validation/README.md`).
 ### Fixed
 - An eclipse evaluated twice in a row with the same `t_secondary` was placed from `t0` instead (batman finds the time of conjunction only when `t_secondary` changes), so the stored log-likelihoods of repeated posterior samples, and models evaluated over the samples, were wrong for eclipse fits.
 - **dynesty keywords (#138):** keywords given to `fit` for dynesty's `NestedSampler` (`bound`, `sample`, `walks`, `slices`, `rstate`...) reach it. Since 2.2.3 (dynesty 2 builds `NestedSampler` in `__new__`, and juliet looked for its `__init__`) they were dropped without a warning, so every static dynesty fit used `bound='multi'` and `sample='rwalk'`; the keywords of `run_nested` were dropped in 2.2.3 to 2.2.5. juliet now reads them with `inspect`, for dynesty 2 and 3, and warns about any keyword no dynesty function accepts.
