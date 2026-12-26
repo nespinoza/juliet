@@ -33,6 +33,7 @@ except:
     )
 
 from .KeplerOrbit import KeplerOrbit
+from . import orbits
 
 
 def init_batman(t, ld_law, nresampling=None, etresampling=None):
@@ -650,18 +651,7 @@ def convert_ld_coeffs(ld_law, coeff1, coeff2):
 
 
 def reverse_bp(r1, r2, pl, pu):
-    Ar = (pu - pl) / (2. + pl + pu)
-    nsamples = len(r1)
-    p = np.zeros(nsamples)
-    b = np.zeros(nsamples)
-    for i in range(nsamples):
-        if r1[i] > Ar:
-            b[i],p[i] = (1+pl)*(1. + (r1[i]-1.)/(1.-Ar)),\
-                        (1-r2[i])*pl + r2[i]*pu
-        else:
-            b[i],p[i] = (1. + pl) + np.sqrt(r1[i]/Ar)*r2[i]*(pu-pl),\
-                        pu + (pl-pu)*np.sqrt(r1[i]/Ar)*(1.-r2[i])
-    return b, p
+    return orbits.bp_from_r1r2(np.asarray(r1), np.asarray(r2), pl, pu)
 
 
 from scipy.stats import gamma, norm, beta, truncnorm, lognorm
@@ -1149,7 +1139,6 @@ def writepp(fout, posteriors, priors):
     if 'pu' in posteriors:
         pu = posteriors['pu']
         pl = posteriors['pl']
-        Ar = (pu - pl) / (2. + pl + pu)
 
     fout.write('# {0:18} \t \t {1:12} \t \t {2:12} \t \t {3:12}\n'.format(
         'Parameter Name', 'Median', 'Upper 68 CI', 'Lower 68 CI'))
@@ -1166,14 +1155,7 @@ def writepp(fout, posteriors, priors):
                 par, planet = pname.split('_')
                 r1 = posteriors['posterior_samples']['r1_' + planet]
                 r2 = posteriors['posterior_samples']['r2_' + planet]
-                b, p = np.zeros(len(r1)), np.zeros(len(r1))
-                for i in range(len(r1)):
-                    if r1[i] > Ar:
-                        b[i],p[i] = (1+pl)*(1. + (r1[i]-1.)/(1.-Ar)),\
-                                    (1-r2[i])*pl + r2[i]*pu
-                    else:
-                        b[i],p[i] = (1. + pl) + np.sqrt(r1[i]/Ar)*r2[i]*(pu-pl),\
-                                    pu + (pl-pu)*np.sqrt(r1[i]/Ar)*(1.-r2[i])
+                b, p = orbits.bp_from_r1r2(r1, r2, pl, pu)
                 val, valup, valdown = get_quantiles(p)
                 usigma = valup - val
                 dsigma = val - valdown
@@ -1188,27 +1170,20 @@ def writepp(fout, posteriors, priors):
                     format('b_' + planet, val, usigma, dsigma))
                 # Calculate inclination (omega in radians here). Any of these parameters can be fixed:
                 if value('ecosomega_' + planet) is not None:
-                    ecosomega, esinomega = value('ecosomega_' + planet), value('esinomega_' + planet)
-                    ecc = np.sqrt(ecosomega**2 + esinomega**2)
-                    omega = np.arctan2(esinomega, ecosomega)
+                    ecc, omega = orbits.ecc_omega_from_ecosomega(value('ecosomega_' + planet), value('esinomega_' + planet))
                 elif value('secosomega_' + planet) is not None:
-                    secosomega, sesinomega = value('secosomega_' + planet), value('sesinomega_' + planet)
-                    ecc = secosomega**2 + sesinomega**2
-                    omega = np.arctan2(sesinomega, secosomega)
+                    ecc, omega = orbits.ecc_omega_from_secosomega(value('secosomega_' + planet), value('sesinomega_' + planet))
                 elif value('ecc_' + planet) is not None and value('omega_' + planet) is not None:
                     ecc = value('ecc_' + planet)
                     omega = value('omega_' + planet) * np.pi / 180.
                 else:
                     ecc = 0.
                     omega = np.pi / 2.
-                ecc_factor = (1. + ecc * np.sin(omega)) / (1. - ecc**2)
                 if value('rho') is not None:
-                    G = 6.67408e-11
-                    a = ((value('rho') * G * ((value('P_' + planet) * 24. * 3600.)**2)) / (3. * np.pi))**(1. / 3.)
+                    a = orbits.a_from_rho(value('rho'), value('P_' + planet))
                 else:
                     a = value('a_' + planet)
-                inc_inv_factor = (b / a) * ecc_factor
-                inc = np.arccos(inc_inv_factor) * 180. / np.pi
+                inc = np.arccos(orbits.cos_inclination(a, b, ecc, omega)) * 180. / np.pi
                 val, valup, valdown = get_quantiles(inc)
                 usigma = valup - val
                 dsigma = val - valdown
@@ -1219,15 +1194,7 @@ def writepp(fout, posteriors, priors):
             if pname.split('_')[0] == 'P':
                 if 'rho' in posteriors['posterior_samples']:
                     par, planet = pname.split('_')
-                    G = 6.67408e-11
-                    if 'P_' + planet in posteriors['posterior_samples']:
-                        a = ((posteriors['posterior_samples']['rho'] * G *
-                              ((posteriors['posterior_samples']['P_' + planet] *
-                                24. * 3600.)**2)) / (3. * np.pi))**(1. / 3.)
-                    else:
-                        a = ((posteriors['posterior_samples']['rho'] * G *
-                              ((priors['P_' + planet]['hyperparameters'] * 24. *
-                                3600.)**2)) / (3. * np.pi))**(1. / 3.)
+                    a = orbits.a_from_rho(samples['rho'], samples[pname])
                     val, valup, valdown = get_quantiles(a)
                     usigma = valup - val
                     dsigma = val - valdown
@@ -1239,13 +1206,10 @@ def writepp(fout, posteriors, priors):
             if par in ('ecosomega', 'secosomega') or \
                (par in ('esinomega', 'sesinomega') and par.replace('sinomega', 'cosomega') + '_' + planet not in samples):
                 if par in ('ecosomega', 'esinomega'):
-                    ecosomega, esinomega = value('ecosomega_' + planet), value('esinomega_' + planet)
-                    ecc = np.sqrt(ecosomega**2 + esinomega**2)
-                    omega = np.arctan2(esinomega, ecosomega) * (180 / np.pi)
+                    ecc, omega = orbits.ecc_omega_from_ecosomega(value('ecosomega_' + planet), value('esinomega_' + planet))
                 else:
-                    secosomega, sesinomega = value('secosomega_' + planet), value('sesinomega_' + planet)
-                    ecc = secosomega**2 + sesinomega**2
-                    omega = np.arctan2(sesinomega, secosomega) * (180 / np.pi)
+                    ecc, omega = orbits.ecc_omega_from_secosomega(value('secosomega_' + planet), value('sesinomega_' + planet))
+                omega = omega * (180 / np.pi)
 
                 for name, derived in (('ecc_', ecc), ('omega_', omega)):
                     val, valup, valdown = get_quantiles(derived)
