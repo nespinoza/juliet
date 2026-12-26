@@ -487,6 +487,12 @@ This step has three parts, because the fits run on the maintainer's server and n
 - **Category:** none. **Depends on:** 0.2.
 - **Do:** add `benchmarks/likelihood.py`, timing 1000 likelihood calls on six configurations: a transit, a transit with supersampling, a phase curve, three photometric instruments, RVs with a celerite GP, the K2-32 joint dataset, a two-planet TTV fit, and an eclipse with `light_travel_delay`. The last two rebuild batman objects on every call (section 2.6), so they are the slowest paths and the ones a refactor can most easily slow further. It prints a table and can compare against a stored result from another commit. Store the result for `baseline-2.2.11`.
 - **Done when:** repeated runs agree to within 2%, or the measured noise is reported so the 5% rule can be adjusted.
+- **Status (2026-12-26):** done, on branch `p0/benchmarks`. Where it differs from the text above:
+  - Nine configurations: the eight listed, and a small transit (300 points), where juliet's own Python code, rather than batman, takes most of the time. They use the datasets of `validation/` at their stored posterior samples.
+  - It compares two versions by running both in turns (`--against v.2.2.11`), rather than with stored times, which hold for one computer only. `v.2.2.11` replaces `baseline-2.2.11` (which is before the fixes of phase 1) as the reference; its times on the maintainer's laptop are in `benchmarks/results/v.2.2.11.json`.
+  - It also checks that both versions give the same log-likelihoods.
+  - **Noise:** the same code against itself differs by at most 1%, so the 5% rule stands.
+  - **2.2.11 against 2.2.10:** the phase curve is 6% slower (0.005 ms per call) and the light-travel delay 4.5%; the others are within about 2%. The log-likelihoods differ only where phase 1 fixed them: the TTVs of two planets, and the repeated eclipse sample of S2.
 
 ### Phase 1: fix the legacy code and release 2.2.11
 
@@ -704,7 +710,7 @@ Found so far (step 0.5c, 2026-12-21):
   3. Finish the CHANGELOG, with a "Documentation" section listing what earlier versions documented badly (the table at the top of phase 1). Merge `dev-2.2.11` into `dev` and run the code suite and the replay test there.
      - **Status (2026-12-25):** the CHANGELOG is finished, and `dev` passes all tests with `dev-2.2.11` merged (PR #177 and before). The CHANGELOG starts with a table of the fits that may have to be repeated.
   4. Merge `dev` into `master` and tag `v.2.2.11`. The maintainer publishes.
-     - **Status (2026-12-25):** merged and tagged (`d0401aa`), with all checks passing on `master`.
+     - **Status (2026-12-25):** merged and tagged (`d0401aa`), with all checks passing on `master`. Published on PyPI on 2026-12-25 and as a GitHub release on 2026-12-26, and the fixed issues are closed.
   5. Once 2.2.11 is on `master`, close the issues phase 1 fixed, each with a one-line comment that the fix is in 2.2.11. Each step PR has already commented on its issues. The list grows with each step; so far:
      - #135, multi-planet TTVs (PR #161);
      - #138, dynesty keywords (PR #162);
