@@ -18,7 +18,7 @@ Evidence labels used below: **[ran]** I executed it here, **[read]** from readin
 
 **Full code review (2026-11-24, second pass).** I have now read every line of `juliet/fit.py`, `juliet/utils.py` and the packaging files, and probed what looked wrong. The architecture and the order of the phases stand. The review adds eleven defects that neither plan had (section 2.6), six of which return wrong results without any error, and it changes twelve steps and adds one, 1.7b (listed at the end of section 2.6).
 
-**Fastest route to astrometry.** Gaia DR4 is out (2 December 2026) and the full refactor is not. juliet already has an `extra_loglikelihood` hook that receives every sampled parameter. Once its `NameError` is fixed (step 1.4), an astrometric likelihood written as a standalone module can be mixed with transits and RVs on the legacy code. Step 9.0 does this, and step 9.2 later promotes the same code to a first-class data type.
+**Fastest route to astrometry.** Gaia DR4 is out (2 December 2026) and the full refactor is not. juliet already has an `extra_loglikelihood` hook that receives every sampled parameter. Once its `NameError` is fixed (step 1.4), an astrometric likelihood written as a standalone module can be mixed with transits and RVs on the legacy code. Step 9.0 does this, and step 9.2 later promotes the same code to a first-class data type. **Decided (2026-12-26):** step 9.0 comes right after step 2.1, includes fits of astrometry alone, and is released as 2.3.0 before the rest of the refactor.
 
 **Confirmed by the maintainer (2026-11-24).** Existing usage must keep working: every existing script, prior file, input folder and output folder keeps working, and anything new is added alongside. The fixes ship as 2.2.11 from a `dev-2.2.11` branch, the refactor is 3.0 on its own branch cut from 2.2.11, and the reference fits run on the maintainer's server and come back as lightweight bundles (sections 4 and 5.5).
 
@@ -144,7 +144,7 @@ Each row was checked against the Opus plan, this plan and the test suite, and no
 - **dynesty runs on 2.2.10 can't be seeded.** Because of #138 no keyword reaches dynesty, including `rstate`, and dynesty 2 draws from its own unseeded generator.
 - **The model description is spread over `load` and `fit`:** `pl`, `pu`, `ecclim`, `ta`, `light_travel_delay`, `stellar_radius`, `stellar_teff` and the seven kelp options are `fit` arguments. `matern_eps`, `george_hodlr`, supersampling, `ld_laws`, `non_linear_functions` and `extra_loglikelihood` are `load` arguments. The last two hold user callables, and neither is documented outside the CHANGELOG.
 - **`mag_to_flux`, `lctimedef` and `rvtimedef` are accepted by `load` and never used.** **[read]**
-- **The astrometry bridge has three limits** that step 9.0 must state: `load` refuses to run without photometry or RVs; a planet seen only by astrometry (no `K_pN`, `r1_pN` or `b_pN`) isn't counted, so the period-order check ignores it; and the extra likelihood must be picklable for `nthreads`, so it must be a module-level class and not a closure.
+- **The astrometry bridge has three limits** that step 9.0 must state: `load` refuses to run without photometry or RVs; a planet seen only by astrometry (no `K_pN`, `r1_pN` or `b_pN`) isn't counted, so the period-order check ignores it; and the extra likelihood must be picklable for `nthreads`, so it must be a module-level class and not a closure. **Step 9.0 removed the first two:** an extra likelihood can be the only data, and the class checks the order of the periods itself. It is a module-level class.
 
 **What this changes in the plan:**
 
@@ -226,13 +226,13 @@ These are design constraints to respect from phase 2 on, so astrometry doesn't f
 **Current state.** `origin/master` is 2.2.10 (`01836b5`). `origin/dev` is one commit ahead (`986724e`). `tests/framework` is `dev` plus two unpushed commits, so it branches from `dev` cleanly. Your local `master` is 89 commits behind `origin/master` and should be fast-forwarded.
 
 ```text
-master       2.2.10 ───────────────────────────── 2.2.11 ──────────────────────── 3.0.0
-                                                    ↑ (3) tag v2.2.11                ↑
-dev          986724e ─────────────────────────── merge ── later 2.2.x fixes ──┐     │
-               │                                  ↑ (2)                       │     │
-dev-2.2.11     └─ phase 0 ─ phase 1 ─ tested (1) ─┘                           ↓     │
-                                                                        (merged forward)
-dev-3.0                               (cut from v2.2.11) ─ phases 2–7 (3.0.0a1 … rc1) ┴─ phases 8–9 (3.1)
+master       2.2.10 ───────────────────────────── 2.2.11 ──────────── 2.3.0 ────────────────────────── 3.0.0
+                                                    ↑ (3) tag v2.2.11   ↑                                ↑
+dev          986724e ─────────────────────────── merge ────────────── merge ─ later 2.x fixes ──┐        │
+               │                                  ↑ (2)                 ↑                       │        │
+dev-2.2.11     └─ phase 0 ─ phase 1 ─ tested (1) ─┘                     │                       ↓        │
+                                                                        │               (merged forward) │
+dev-3.0                               (cut from v2.2.11) ─ 2.1 ─ 9.0 ───┴─ phases 2–7 (3.0.0a1 … rc1) ───┴─ phases 8–9 (3.1)
 ```
 
 **Rules:**
@@ -243,9 +243,10 @@ dev-3.0                               (cut from v2.2.11) ─ phases 2–7 (3.0.0
   2. It merges into `dev`, and the suites run again there.
   3. `dev` merges into `master`, which is tagged `v.2.2.11` and published.
 - **`master` only receives releases.**
-- **The refactor lives on `dev-3.0`,** cut from the `v.2.2.11` tag. Phases 2 to 9 are PRs into `dev-3.0`. It merges into `dev`, and then `master`, only for the 3.0.0 release.
-- **`dev` stays the 2.2.x line until 3.0.0.** A bug found after 2.2.11 is fixed on `dev`, released from `master` as 2.2.12, and merged forward into `dev-3.0` in the same week, so the two lines never drift.
-- **The refactor ships as 3.0 pre-releases** (`3.0.0a1`, and so on), tagged on `dev-3.0`, which pip installs only with `--pre`. Default installs stay on 2.2.x until the scientific suite passes on a release candidate and volunteers have tried it.
+- **The refactor lives on `dev-3.0`,** cut from the `v.2.2.11` tag. Phases 2 to 9 are PRs into `dev-3.0`. It merges into `dev`, and then `master`, only for the 3.0.0 release, with one exception.
+- **The exception is 2.3.0 (decided on 2026-12-26):** the astrometry of step 9.0, right after step 2.1. At that point the package on `dev-3.0` differs from 2.2.11 only by those two steps, and step 2.1 changes no results. So it merges into `dev`, with the version 2.3.0, and then into `master`, through the same gates as 2.2.11. The refactor continues on `dev-3.0` after it.
+- **`dev` stays the 2.x line until 3.0.0.** A bug found after a release is fixed on `dev`, released from `master` as the next 2.x version, and merged forward into `dev-3.0` in the same week, so the two lines never drift.
+- **The refactor ships as 3.0 pre-releases** (`3.0.0a1`, and so on), tagged on `dev-3.0`, which pip installs only with `--pre`. Default installs stay on 2.x until the scientific suite passes on a release candidate and volunteers have tried it.
 - **The public API doesn't change in 3.0.** The major version signals that the internals are new, and it gives room for the few approved result changes.
 - **Golden baselines change only in category C PRs,** with the reason recorded. This rule already exists.
 
@@ -735,7 +736,7 @@ Found so far (step 0.5c, 2026-12-21):
 - **Status (2026-12-26):** done, on branch `p2/orbits`. Where it differs from the text above:
   - `writepp` computes no durations or depths, so there was nothing to move. They come with `derived_samples()` (step 5.3).
   - The function for the inclination is `cos_inclination`: the light curves need the cosine, to reject the orbits for which it is 1 or more.
-  - There is no solver for Kepler's equation yet. It comes with step 9.0, the first to need one.
+  - There was no solver for Kepler's equation. Step 9.0, the first to need one, added `eccentric_anomaly`.
   - **ω convention:** `omega_p1` is the argument of periastron of the **star's** orbit, from the node where the star moves away from us, for both batman and radvel. The planet's is 180° larger. It is in the module docstring, in the docs, and in the tests, which check it against an orbit written independently.
   - **Nothing changed:** 544 `posteriors.dat` files are identical byte for byte, and the models of 9000 random RV orbits and 31800 random transiting ones are identical bit for bit.
   - **Speed:** the nine benchmarks are within 1% of 2.2.11. They have no `r1`/`r2`, which I timed apart: 0.2 to 0.3 µs slower per call with numpy numbers (under 2% for a transit of 1000 points).
@@ -968,11 +969,25 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
   4. Add a synthetic joint RV and astrometry recovery test to the sampler layer.
 - **Constraints from the code (section 2.6):** `load` needs photometry or RVs, so the bridge can't fit astrometry alone. (Tried on 2026-12-26 in a copy of the code: without that check in `load`, a dynesty fit with only an extra likelihood runs and recovers its parameters. Saving, reloading and the other samplers weren't tried.) A planet seen only by astrometry has no `K_pN`, `r1_pN` or `b_pN`, so juliet doesn't count it and the period-order check skips it: the helper must check the order itself. The object returned by `juliet.astrometry_likelihood` must be an instance of a module-level class, so it pickles for `nthreads`.
 - **Limits to state in the docs:** no `results.astrometry.evaluate`, no astrometry in `posteriors.dat` beyond the sampled parameters, and no plots, until step 9.2.
+- **Status (2026-12-26):** done, on branch `p9/astrometry`, waiting for the maintainer's review. Where it differs from the text above:
+  - **Astrometry alone works** (the maintainer asked for it): `load` accepts an extra likelihood as the only data.
+  - `juliet.astrometry_likelihood` is a class, and `load` takes the object itself. The old dictionary, `{'loglikelihood': function}`, still works.
+  - **`results.astrometry` exists already,** with `evaluate` (the model at the data, with its components) and `orbit` (the position of the star at any time). There are no plots, but the tutorial has the code of two.
+  - **Both sizes of the orbit are supported.** With `alphastar_p1` in the priors it is a free parameter, independent of `K_p1`. Without it, it is computed from `K_p1`, the inclination and the parallax, which needs no masses. That is what a joint fit of a planet needs.
+  - The step 1.7b guard covers the astrometry: results of a fit to other astrometric data are not reused.
+  - **Found and fixed on the way:** in 2.2.11, `fit` could never warn that the code of the function in `extra_loglikelihood` had changed (it looked for the source of the dictionary). My tests of step 1.7b missed it.
+  - **Gaia-4, with the data of DR4** (the example of the tutorial). From the astrometry alone (13 parameters, MultiNest, a bit more than a minute): P = 578.4 ± 3.6 d, e = 0.41 ± 0.08, i = 121.2 ± 2.8° and M<sub>p</sub> = 10.8 ± 0.5 M<sub>J</sub>. With the 23 radial-velocities of Stefansson et al. (2025) as well (19 parameters, dynesty, three minutes): 575.9 ± 1.3 d, 0.33 ± 0.03, 120.6 ± 2.2° and 10.8 ± 0.4 M<sub>J</sub>. Yahalomi et al. (2026), with the same data and another code, get 578.6 ± 3.7 d, 0.404 ± 0.078, 120.6 ± 2.8° and 10.93 ± 0.54 M<sub>J</sub>, and 575.8 ± 1.2 d, 0.328 ± 0.022, 120.2 ± 2.2° and 10.85 ± 0.41 M<sub>J</sub>.
+  - **A sampler can miss the right solution, and the tutorial says so.** In the joint fit with a period prior from 400 to 800 days, 3 of 14 dynesty runs ended in a wrong one, with jitters several times larger. With the prior of the tutorial, from 540 to 620 days, 21 of 21 were right. In searches for periods from 10 to 3000 days with the astrometry alone, MultiNest found the planet 4 of 4 times, dynesty 3 of 4 with juliet's options, and 8 of 8 with `walks=100` or `sample='rslice'` (4 runs each). MultiNest didn't finish the joint fit in 16 minutes. Marginalizing the five linear parameters (step 9.1) should make all these fits easier.
+  - **Limits, in the docs:** a planet can't have an impact parameter and a node, no accelerations, independent errors, and the astrometry isn't saved in the `out_folder`.
 
 #### Step 9.1: design note
 
 - **Category:** none. **Depends on:** 9.0.
-- **Do:** write `docs/dev/astrometry_design.md`, settling the following with the maintainer: the parameter names; the conventions for inclination and node; whether `K` and the astrometric semi-major axis are independent or tied through masses and parallax; which data types come first (Gaia along-scan epochs, two-dimensional relative astrometry, Hipparcos–Gaia proper-motion anomalies); the reference epoch; and how a transit's `b` and an astrometric inclination coexist.
+- **Do:** write `docs/dev/astrometry_design.md`. Step 9.0 settled the names, the conventions for inclination and node, the relation between `K` and the size of the orbit, and the reference epoch (an argument, J2017.5 by default): once 2.3.0 is out, they can't change. To settle with the maintainer:
+  - how a transit's `b` and an astrometric inclination coexist, so that both can be fit for the same planet;
+  - which data types come next: two-dimensional relative astrometry, Hipparcos–Gaia proper-motion anomalies;
+  - accelerations, for companions with periods much longer than the data;
+  - whether to marginalize the position, proper motion and parallax analytically. The model is linear in them, so a fit would have five parameters fewer.
 
 #### Step 9.2: astrometry as a data kind
 
@@ -986,7 +1001,7 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
 #### Step 9.3: validation
 
 - **Category:** none. **Depends on:** 9.2.
-- **Do:**
+- **Do:** (step 9.0 did the first two for one system each, on a laptop. What is left is to do it with repeats, and to calibrate.)
   1. Synthetic: simulate Gaia-like epochs with a realistic scan law for a known companion, alone and with RVs, and recover the truth.
   2. Literature: Gaia-4 b, a planet with DR4 epoch astrometry, published RVs, and a joint solution to compare with ([Yahalomi et al. 2026](https://arxiv.org/abs/2611.41873), which also gives ω for the star's orbit). It replaces Gaia BH3, which I had proposed from memory.
   3. Add both to the scientific suite with calibrated thresholds.
@@ -997,10 +1012,10 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
 
 | # | Decision | My recommendation |
 |---|---|---|
-| D1 | **Versions and branches.** | **Decided:** fixes as 2.2.11 on `dev-2.2.11`, merged to `dev` and then `master`. The refactor is 3.0 on `dev-3.0`, cut from 2.2.11. No separate maintenance branch: `dev` is the 2.2.x line until 3.0.0. |
+| D1 | **Versions and branches.** | **Decided:** fixes as 2.2.11 on `dev-2.2.11`, merged to `dev` and then `master`. The refactor is 3.0 on `dev-3.0`, cut from 2.2.11. No separate maintenance branch: `dev` is the 2.x line until 3.0.0. **Added (2026-12-26):** the astrometry of step 9.0 is released before the refactor, as 2.3.0. |
 | D2 | **Where validation data and references live.** | **Decided (2026-11-24):** in this repository, under `validation/`, excluded from the built package. No separate repository. It must stay well inside GitHub's limits (files under 50 MB, repository well under 1 GB), so: 1 MB per fit, 15 MB per reference, and 100 MB for all references over the whole project. Bundles are written once and never regenerated in place, because every rewrite of a binary file stays in the history. |
 | D3 | **A new-style `load(datasets=[...])`** beside the keyword form. | Yes. Astrometry needs per-point columns that the `t_x, y_x, yerr_x` pattern can't carry. |
-| D4 | **Astrometry conventions:** names (I suggest `plx`, `pmra`, `pmdec`, `dra_<inst>`, `ddec_<inst>`, `a0_p1`, `inc_p1`, `lan_p1`), and whether `K_p1` and `a0_p1` are sampled independently. | Independent first. It matches juliet's "names define the model" approach and needs no stellar mass. Add a mass-based option later. Avoid `Omega_p1`, which differs from `omega_p1` only by case. |
+| D4 | **Astrometry conventions:** names, and whether `K_p1` and the size of the star's orbit on the sky are sampled independently. | **Names, to be confirmed before 2.3.0:** `plx`, `pmra`, `pmdec`, `dra_<inst>`, `ddec_<inst>`, `sigma_w_<inst>`, and per planet `alphastar_p1`, `inc_p1` or `cosi_p1`, and `node_p1`. The maintainer found my first `a0_p1` and `lan_p1` unclear, and wrote the former as α<sub>*</sub>. `alpha_p1` is taken by kelp's phase curves, and `Omega_p1` differs from `omega_p1` only by case. **Sampling:** both. The names define the model: with `alphastar_p1` it is independent of `K_p1`, and without it, it comes from `K_p1`. Neither needs a stellar mass. |
 | D5 | **Global GP likelihood errors return `-inf`** (step 1.4, item 3). | Yes, catching specific exceptions and counting them. |
 | D6 | **Minimum Python version.** | The lowest that CI passes in step 0.2: 3.10. |
 | D7 | **Commit the two plan files?** | **Decided (2026-11-24):** yes, under `docs/dev/refactoring/`. Done in step 0.1. |
@@ -1017,13 +1032,12 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
 ```text
 0.1 → 0.2 → 0.3 ─┬→ 0.5a → 0.5b (server) → 0.5c → 1.1 … 1.7e → 1.8 (2.2.11, then cut dev-3.0)
       0.4 ───────┘         │
-      0.6                  ├→ 9.0 (astrometry bridge, needs 1.4 and 2.1)
-                           ↓
-            2.1 → 2.2 → 3.1 → 3.2 ─┐
-                   └→ 4.1 → 4.2 → 4.3 → 4.4 → 5.1 → 5.2 → 5.3 (3.0.0a1)
-                                                      │       └→ 8.1 → 8.2
-                              6.1 → 6.2 → 6.3 → 6.4 → 6.5 → 7.1 … 7.5 (3.0.0)
-                                                       └→ 9.1 → 9.2 → 9.3 (3.1)
+      0.6                  ↓
+            2.1 → 9.0 (2.3.0) → 2.2 → 3.1 → 3.2 ─┐
+                                 └→ 4.1 → 4.2 → 4.3 → 4.4 → 5.1 → 5.2 → 5.3 (3.0.0a1)
+                                                                    │       └→ 8.1 → 8.2
+                                            6.1 → 6.2 → 6.3 → 6.4 → 6.5 → 7.1 … 7.5 (3.0.0)
+                                                                     └→ 9.1 → 9.2 → 9.3 (3.1)
 ```
 
 | Risk | Mitigation |
@@ -1032,8 +1046,8 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
 | The reference fits are too noisy to detect small shifts. | Thresholds are calibrated from repeats. The exact comparison is the replay test, not the refit. |
 | Phase 1 fixes disturb users in the middle of an analysis. | A "Changed results" entry per fix that states who is affected. `ref-2.2.10` against `ref-2.2.11` shows that nothing else moved. |
 | The likelihood gets slower. | The benchmark of step 0.6 runs on every phase 3 to 6 step, with a 5% limit. |
-| The refactor stalls halfway. | Every step leaves `dev-3.0` passing both suites, and the 2.2.x line on `dev` is untouched by it. Phases 0 and 1 are worth doing on their own. |
-| The astrometry bridge of step 9.0 sets conventions that step 9.2 regrets. | Decision D4 is settled before step 9.0, and the step 9.0 module is the one step 9.2 reuses. |
+| The refactor stalls halfway. | Every step leaves `dev-3.0` passing both suites, and the 2.x line on `dev` is untouched by it. Phases 0 and 1 are worth doing on their own. |
+| The astrometry bridge of step 9.0 sets conventions that step 9.2 regrets. | The maintainer confirms decision D4 before 2.3.0 is released, and the step 9.0 module is the one step 9.2 reuses. |
 | Upstream packages change during the work (dynesty 3, numpy). | The latest-dependencies CI job, and pinned baselines. |
 
 **What this review didn't cover:**
@@ -1043,5 +1057,5 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
 - **I only skimmed** `KeplerOrbit.py` (706 lines, used only by the light-travel correction), `plots.py` (it can't be imported), the kelp functions' physics, and the scripts in `examples/validation/`.
 - **I didn't run** catwoman, kelp, MultiNest, UltraNest or zeus paths, or anything with `nthreads`.
 - **I read no fit output,** because no scientific fit has been run.
-- **The astrometry section is a design, not a tested model.**
+- **The astrometry section was a design, not a tested model.** Step 9.0 has since tested it.
 - **GitHub issues were read through the public API** on 2026-11-24: the first 1100 characters of each open issue, without comments, and closed issues by title only.
