@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- **Astrometry:** `juliet` can now fit astrometry measured along scans, like the epoch astrometry of *Gaia* DR4, alone or together with the transits and radial-velocities of the same star. Create a `juliet.astrometry_likelihood` with the data, and give it to `load` as `extra_loglikelihood`. The parameters of the star are `plx`, `pmra`, `pmdec`, `dra_instrument` and `ddec_instrument`, with a jitter `sigma_w_instrument`. The new ones of each planet are `node_p1`, `inc_p1` (or `cosi_p1`) and `alphastar_p1`. Without a prior for `alphastar_p1`, it is computed from `K_p1`. In the results, `results.astrometry` evaluates the model (`evaluate`) and the orbit of the star on the sky (`orbit`). For now, a planet with `node_p1` can't have an impact parameter, so the transits and the astrometry of the *same* planet can't be fit together. See the new tutorial, "Fitting astrometry", and "Astrometry" in "Models, priors and outputs".
 - `extra_loglikelihood` can be the only data of a fit. Before, `load` raised an error without photometry or radial-velocities.
 - `extra_loglikelihood` can be the function itself. Before, it had to be in a dictionary, as `{'loglikelihood': function}`, which still works.
 ### Fixed

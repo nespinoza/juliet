@@ -115,6 +115,7 @@ log2pi = np.log(2. * np.pi)  # ln(2*pi)
 # Import all the utils functions:
 from .utils import *
 from . import orbits
+from .astrometry import astrometry_likelihood
 
 # What the GP solvers raise when a covariance matrix can't be factorized (for example, when it isn't positive definite
 # for the parameters tried). A likelihood evaluation that raises one of them gets a log-likelihood of -inf and is
@@ -227,7 +228,7 @@ def _differences(old, new):
             lines.append(key + ': not in this fit')
         elif key not in old:
             lines.append(key + ': only in this fit')
-        elif 'regressors of' in key or key.startswith(('photometry of', 'radial velocities of')):
+        elif 'regressors of' in key or key.startswith(('photometry of', 'radial velocities of', 'astrometry of')):
             lines.append(key + ': not the same values')
         else:
             lines.append('{}: was {}, now {}'.format(key, old[key], new[key]))
@@ -453,8 +454,9 @@ class load(object):
     :param extra_loglikelihood: (optional, function)
         A log-likelihood to add to juliet's: a function that receives a dictionary with the current value of every parameter
         in the priors (fixed ones included) and returns a float. Parameters that no light-curve or RV model uses are sampled
-        too, and reach only this function, so it can bring in data juliet doesn't model. If there is more than one, give a
-        function that returns their sum. Added in 2.2.8.
+        too, and reach only this function, so it can bring in data juliet doesn't model. To fit astrometry (e.g., of Gaia),
+        give a :class:`juliet.astrometry_likelihood`. If there is more than one, give a function that returns their sum.
+        Added in 2.2.8.
 
         .. versionchanged:: 2.3.0
             The data can be only those of this function: photometry and radial-velocities are optional with it. It can be
@@ -1545,7 +1547,7 @@ class load(object):
                     not os.path.exists(self.input_folder + 'rvs.dat')) and extra_loglikelihood is None:
                 raise Exception('INPUT ERROR: No lightcurve data file (lc.dat) or radial-velocity data file (rvs.dat) found in folder '+self.input_folder+\
                                 '. \n Create them and try again. For details, check juliet.load? (If it is the folder of a fit of only an '
-                                'extra_loglikelihood, give it again: it is not saved there.)')
+                                'extra_loglikelihood, e.g., of astrometry, give it again: it is not saved there.)')
             if os.path.exists(self.input_folder + 'GP_lc_regressors.dat'):
                 GPlceparamfile = self.input_folder + 'GP_lc_regressors.dat'
             if os.path.exists(self.input_folder + 'GP_rv_regressors.dat'):
@@ -1780,6 +1782,10 @@ class load(object):
             self.times_rv = times_rv
             self.data_rv = data_rv
             self.errors_rv = errors_rv
+
+        # Check that astrometry can be fit with these priors and data (before writing anything):
+        if self.extra_loglikelihood_boolean and isinstance(self.extra_loglikelihood['loglikelihood'], astrometry_likelihood):
+            self.extra_loglikelihood['loglikelihood']._check_inputs(self)
 
         # If out_folder does not exist, create it, and save data to it:
         if out_folder is not None:
@@ -2117,6 +2123,8 @@ class fit(object):
         if self.extra_loglikelihood_boolean:
             inputs['extra_loglikelihood'] = 'given'
             functions['extra_loglikelihood'] = _function_source(self.extra_loglikelihood['loglikelihood'])
+        if self.astrometry is not None:
+            inputs.update({name: _describe(value) for name, value in self.astrometry._describe_inputs().items()})
         for option in ['ecclim', 'light_travel_delay', 'stellar_radius', 'stellar_teff', 'kelp_refl_interpolation_knots',
                        'kelp_thm_interpolation_knots', 'kelp_filt_wav', 'kelp_filt_trans', 'kelp_ntheta', 'kelp_nphi']:
             if option == 'stellar_radius' and not self.light_travel_delay:
@@ -2302,6 +2310,12 @@ class fit(object):
         # Inhert extra likelihood:
         self.extra_loglikelihood = data.extra_loglikelihood
         self.extra_loglikelihood_boolean = data.extra_loglikelihood_boolean
+
+        # If it is one of astrometry, use a copy of it with the options of this fit (as self.lc and self.rv below):
+        self.astrometry = None
+        if self.extra_loglikelihood_boolean and isinstance(self.extra_loglikelihood['loglikelihood'], astrometry_likelihood):
+            self.astrometry = self.extra_loglikelihood['loglikelihood']._for_fit(data.priors, self.ecclim)
+            self.extra_loglikelihood = {'loglikelihood': self.astrometry}
 
         # Define prefixes in case saving is turned on (i.e., user passed an out_folder). PyMultiNest and dynesty ones are set by hand. For the rest, use the new
         # sampler string directly:
@@ -2989,11 +3003,13 @@ class fit(object):
         # Save all results (posteriors) to the self.results object:
         self.posteriors = out
 
-        # Save posteriors to lc and rv:
+        # Save posteriors to lc, rv and astrometry:
         if self.data.t_lc is not None:
             self.lc.set_posterior_samples(out['posterior_samples'])
         if self.data.t_rv is not None:
             self.rv.set_posterior_samples(out['posterior_samples'])
+        if self.astrometry is not None:
+            self.astrometry.posteriors = out['posterior_samples']
 
 
 class model(object):

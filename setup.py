@@ -17,7 +17,7 @@ setup(name='juliet',
       author='Nestor Espinoza',
       author_email='nespinoza@stsci.edu',
       license='MIT',
-      packages=['juliet'],
+      packages=['juliet', 'juliet.models'],
       install_requires=['batman-package','radvel','dynesty>=1.2.2','george','celerite','astropy','numpy','scipy', 'emcee', 'ultranest', 'h5py',
                         # batman imports distutils, which Python 3.12 removed and setuptools still provides:
                         'setuptools'],

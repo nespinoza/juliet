@@ -16,6 +16,7 @@ import pytest
 import juliet
 from contract.helpers import write_results
 from contract.test_file_round_trip import DATA_ARGUMENTS, ROUND_TRIP
+from support.astrometry import J2017_5, PARAMETERS, simulate
 from support.build import make_priors, make_samples, transit_parameters
 from support.datasets import lc_data
 
@@ -232,6 +233,29 @@ def test_results_of_2_2_11_do_not_have_the_code_of_the_likelihood(out_folder, re
         pickle.dump(out, f)
     load_and_fit(priors, out_folder=out_folder, extra_loglikelihood=likelihood, **lc_data())
     assert not [w for w in recwarn if w.category is UserWarning]
+
+
+@pytest.mark.parametrize('name', ['t', 'abscissa', 'err', 'scan_angle', 'parallax_factor', 'reference_epoch'])
+def test_other_astrometry_is_an_error(name, out_folder):
+    priors, data = make_priors(PARAMETERS), dict(simulate(), reference_epoch=J2017_5)
+    finished_fit(out_folder, priors, {'extra_loglikelihood': juliet.astrometry_likelihood(**data)})
+    load_and_fit(priors, out_folder=out_folder, extra_loglikelihood=juliet.astrometry_likelihood(**data))
+    message = 'astrometry of Gaia: not the same values'
+    if name == 'reference_epoch':
+        message = 'reference epoch of the astrometry: was 2457936.875, now 2457936.876'
+        data[name] += 1e-3
+    else:
+        data[name][3] += 1e-3
+    with pytest.raises(ValueError, match=message.replace('.', r'\.')):
+        load_and_fit(priors, out_folder=out_folder, extra_loglikelihood=juliet.astrometry_likelihood(**data))
+
+
+def test_a_joint_fit_read_without_its_astrometry_is_an_error(out_folder):
+    outer = {name.replace('p1', 'p2'): value for name, value in PARAMETERS.items()}
+    priors = make_priors(dict(transit_parameters(), **outer))
+    finished_fit(out_folder, priors, dict(lc_data(), extra_loglikelihood=juliet.astrometry_likelihood(**simulate())))
+    with pytest.raises(ValueError, match='astrometry of Gaia: not in this fit'):
+        load_and_fit(priors, out_folder=out_folder, **lc_data())
 
 
 # ---------------------------------------------------------------- Another fit, without an out_folder

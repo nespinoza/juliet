@@ -7,7 +7,9 @@ import pickle
 import numpy as np
 import pytest
 
+import juliet
 from contract.helpers import fit_without_sampling, free_vector
+from support.astrometry import PARAMETERS, simulate
 from support.build import rv_parameters, transit_parameters
 from support.datasets import lc_data, rv_data, stack
 from support.kernels import gp_parameters
@@ -43,6 +45,15 @@ def joint():
     return dict(rv_params, **lc_params), dict(lc_inputs, **rv_inputs)
 
 
+def astrometry():
+    return PARAMETERS, {'extra_loglikelihood': juliet.astrometry_likelihood(**simulate())}
+
+
+def velocities_and_astrometry():
+    params, data = velocities()
+    return dict(params, **dict(PARAMETERS, K_p1=300.)), dict(data, **astrometry()[1])
+
+
 CASES = {
     'lc': photometry,
     'lc_celerite_gp': lambda: photometry('CeleriteMaternKernel'),
@@ -53,6 +64,8 @@ CASES = {
     'rv_celerite_global_gp': lambda: velocities('CeleriteMaternKernel'),
     'rv_george_global_gp': lambda: velocities('SEKernel'),
     'joint_with_gps': joint,
+    'astrometry': astrometry,
+    'rv_and_astrometry': velocities_and_astrometry,
 }
 
 
@@ -91,14 +104,14 @@ def test_logprob_and_prior_transform_survive_pickling(case, out_folder):
 
 
 # (Global GPs are left out: evaluate() without t fails for them today. See GLOBAL_STATE in test_evaluate_matrix.py.)
-@pytest.mark.parametrize('case', ['lc', 'lc_celerite_gp', 'lc_george_gp', 'rv'])
+@pytest.mark.parametrize('case', ['lc', 'lc_celerite_gp', 'lc_george_gp', 'rv', 'astrometry', 'rv_and_astrometry'])
 def test_results_object_survives_pickling(case, out_folder):
     """Users save fit results with pickle to plot them later."""
     params, data = CASES[case]()
     results = fit_without_sampling(params, out_folder, **data)
     copy = pickle.loads(pickle.dumps(results))
-    for kind in ('lc', 'rv'):
-        if hasattr(results, kind):
+    for kind in ('lc', 'rv', 'astrometry'):
+        if getattr(results, kind, None) is not None:
             original, copied = getattr(results, kind), getattr(copy, kind)
             for instrument in original.inames:
                 np.testing.assert_array_equal(copied.evaluate(instrument, all_samples=True),
