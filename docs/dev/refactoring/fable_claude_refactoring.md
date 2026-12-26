@@ -18,7 +18,7 @@ Evidence labels used below: **[ran]** I executed it here, **[read]** from readin
 
 **Full code review (2026-11-24, second pass).** I have now read every line of `juliet/fit.py`, `juliet/utils.py` and the packaging files, and probed what looked wrong. The architecture and the order of the phases stand. The review adds eleven defects that neither plan had (section 2.6), six of which return wrong results without any error, and it changes twelve steps and adds one, 1.7b (listed at the end of section 2.6).
 
-**Fastest route to astrometry.** Gaia DR4 is weeks away and the full refactor is not. juliet already has an `extra_loglikelihood` hook that receives every sampled parameter. Once its `NameError` is fixed (step 1.4), an astrometric likelihood written as a standalone module can be mixed with transits and RVs on the legacy code. Step 9.0 does this, and step 9.2 later promotes the same code to a first-class data type.
+**Fastest route to astrometry.** Gaia DR4 is out (2 December 2026) and the full refactor is not. juliet already has an `extra_loglikelihood` hook that receives every sampled parameter. Once its `NameError` is fixed (step 1.4), an astrometric likelihood written as a standalone module can be mixed with transits and RVs on the legacy code. Step 9.0 does this, and step 9.2 later promotes the same code to a first-class data type.
 
 **Confirmed by the maintainer (2026-11-24).** Existing usage must keep working: every existing script, prior file, input folder and output folder keeps working, and anything new is added alongside. The fixes ship as 2.2.11 from a `dev-2.2.11` branch, the refactor is 3.0 on its own branch cut from 2.2.11, and the reference fits run on the maintainer's server and come back as lightweight bundles (sections 4 and 5.5).
 
@@ -732,6 +732,14 @@ Found so far (step 0.5c, 2026-12-21):
   3. **Pin the ω convention.** For an eccentric orbit, record the phase of the transit and of the RV maximum that batman and radvel give for the same `omega_p1`, state in the module docstring whose argument of periastron this is, and freeze it in a test.
   4. In separate commits, make `writepp`, then `generate_rv_model`, then `generate_lc_model` call these functions. `posteriors.dat` for the fixture and all baselines must be unchanged.
 - **Don't:** change constants. `G` stays as it is (#37 is a separate category C decision).
+- **Status (2026-12-26):** done, on branch `p2/orbits`. Where it differs from the text above:
+  - `writepp` computes no durations or depths, so there was nothing to move. They come with `derived_samples()` (step 5.3).
+  - The function for the inclination is `cos_inclination`: the light curves need the cosine, to reject the orbits for which it is 1 or more.
+  - There is no solver for Kepler's equation yet. It comes with step 9.0, the first to need one.
+  - **ω convention:** `omega_p1` is the argument of periastron of the **star's** orbit, from the node where the star moves away from us, for both batman and radvel. The planet's is 180° larger. It is in the module docstring, in the docs, and in the tests, which check it against an orbit written independently.
+  - **Nothing changed:** 544 `posteriors.dat` files are identical byte for byte, and the models of 9000 random RV orbits and 31800 random transiting ones are identical bit for bit.
+  - **Speed:** the nine benchmarks are within 1% of 2.2.11. They have no `r1`/`r2`, which I timed apart: 0.2 to 0.3 µs slower per call with numpy numbers (under 2% for a transit of 1000 points).
+  - **Two defects found, not fixed here (category A):** `a_p1` is missing from `posteriors.dat` when `rho` or `P_p1` is fixed (strict xfail in `test_review_findings.py`), and `inc_p1` is only written for fits with `r1` and `r2`, not with `p` and `b`. See step 5.3.
 
 #### Step 2.2: `ModelSpec` from the legacy dictionaries
 
@@ -827,7 +835,7 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
 - **Category:** B (additions). **Depends on:** 5.2.
 - **Do:**
   1. Add `evaluate_full(...)`, returning a `ModelEvaluation` dataclass: times, median, quantiles, optional samples, and a dictionary of components (each planet, GP, linear model, non-linear model, trend, instrument offset), each with the same fields. Offer a choice between per-component medians and components taken from the sample closest to the median model, so they add up (#56).
-  2. Add `results.derived_samples()`, built on `orbits.py`: `b`, `p`, `a/R*`, inclination, `e`, `ω`, durations and depths, for every posterior sample. It includes what `fit` already derives and stores among the samples: `T_pN_<inst>_<n>` from `dt`, and `P_pN`, `t0_pN` from `T`. Those stay in `posterior_samples` too, for compatibility. `posteriors.dat` keeps its format.
+  2. Add `results.derived_samples()`, built on `orbits.py`: `b`, `p`, `a/R*`, inclination, `e`, `ω`, durations and depths, for every posterior sample. It includes what `fit` already derives and stores among the samples: `T_pN_<inst>_<n>` from `dt`, and `P_pN`, `t0_pN` from `T`. Those stay in `posterior_samples` too, for compatibility. `posteriors.dat` keeps its format. It misses `a_pN` when `rho` or `P_pN` is fixed, and `inc_pN` when fitting `p` and `b` (step 2.1): `derived_samples()` must give both, and the maintainer decides whether `posteriors.dat` gets them too.
   3. Draft replies for #21, #40, #56, #61 and #115.
 - **Milestone:** `3.0.0a1`, tagged on `dev-3.0`. The maintainer runs the reference fits as `ref-3.0.0a1` on the server, and `compare_references.py ref-2.2.11 ref-3.0.0a1` must show no difference beyond the thresholds.
 
@@ -958,7 +966,7 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
 
      The priors include the astrometric names, and `P_p1`, `t0_p1`, `ecc_p1` and `omega_p1` are shared with the RV and transit models automatically, because every sampled parameter reaches the extra likelihood.
   4. Add a synthetic joint RV and astrometry recovery test to the sampler layer.
-- **Constraints from the code (section 2.6):** `load` needs photometry or RVs, so the bridge can't fit astrometry alone. A planet seen only by astrometry has no `K_pN`, `r1_pN` or `b_pN`, so juliet doesn't count it and the period-order check skips it: the helper must check the order itself. The object returned by `juliet.astrometry_likelihood` must be an instance of a module-level class, so it pickles for `nthreads`.
+- **Constraints from the code (section 2.6):** `load` needs photometry or RVs, so the bridge can't fit astrometry alone. (Tried on 2026-12-26 in a copy of the code: without that check in `load`, a dynesty fit with only an extra likelihood runs and recovers its parameters. Saving, reloading and the other samplers weren't tried.) A planet seen only by astrometry has no `K_pN`, `r1_pN` or `b_pN`, so juliet doesn't count it and the period-order check skips it: the helper must check the order itself. The object returned by `juliet.astrometry_likelihood` must be an instance of a module-level class, so it pickles for `nthreads`.
 - **Limits to state in the docs:** no `results.astrometry.evaluate`, no astrometry in `posteriors.dat` beyond the sampled parameters, and no plots, until step 9.2.
 
 #### Step 9.1: design note
@@ -980,7 +988,7 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
 - **Category:** none. **Depends on:** 9.2.
 - **Do:**
   1. Synthetic: simulate Gaia-like epochs with a realistic scan law for a known companion, alone and with RVs, and recover the truth.
-  2. Literature: Gaia BH3 is a candidate, because I recall its epoch astrometry being published ahead of DR4 with the discovery paper. **Confirm that the data are available and in what format before relying on this.** A DR4 source with a published orbit can be added once the release is out.
+  2. Literature: Gaia-4 b, a planet with DR4 epoch astrometry, published RVs, and a joint solution to compare with ([Yahalomi et al. 2026](https://arxiv.org/abs/2611.41873), which also gives ω for the star's orbit). It replaces Gaia BH3, which I had proposed from memory.
   3. Add both to the scientific suite with calibrated thresholds.
 
 ---
@@ -1035,5 +1043,5 @@ These steps first shrink `generate_lc_model` in place and then move it. Doing th
 - **I only skimmed** `KeplerOrbit.py` (706 lines, used only by the light-travel correction), `plots.py` (it can't be imported), the kelp functions' physics, and the scripts in `examples/validation/`.
 - **I didn't run** catwoman, kelp, MultiNest, UltraNest or zeus paths, or anything with `nthreads`.
 - **I read no fit output,** because no scientific fit has been run.
-- **The astrometry section is a design, not a tested model.** The claim about Gaia BH3 data is from memory.
+- **The astrometry section is a design, not a tested model.**
 - **GitHub issues were read through the public API** on 2026-11-24: the first 1100 characters of each open issue, without comments, and closed issues by title only.

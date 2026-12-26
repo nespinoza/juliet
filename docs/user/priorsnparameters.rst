@@ -67,6 +67,10 @@ can be exchanged between the variables. When fitting for transit data, all of th
 have to be defined for each planet. When fitting radial-velocities, only ``P``, ``t0``, ``ecc``, ``omega`` 
 and ``K`` have to be defined. When fitting both, all of these have to be defined.
 
+The argument of periastron, ``omega_p1``, is the one of the orbit of the **star** (as is usual in radial-velocity papers), measured from 
+the point where the star crosses the plane of the sky moving away from us. The one of the orbit of the planet is 180 degrees larger. Keep 
+this in mind when using values from the literature in your priors, as not all papers use the same convention (see `Householder & Weiss 2022 <https://arxiv.org/abs/2212.06966>`_).
+
 Although the above are the basic planetary parameters allowed by ``juliet``, the library 
 allows to perform three more advanced and efficient parametrizations for some of its 
 parameters:

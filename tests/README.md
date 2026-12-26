@@ -12,6 +12,7 @@ The old scripts that did real fits at import time are now in `examples/validatio
 | Folder | What it checks | Runs |
 |---|---|---|
 | `unit/` | Single functions against scipy and closed forms. `test_gp_dense.py` checks every GP kernel against a dense calculation. | Always |
+| `unit/test_orbits.py` | `juliet/orbits.py` against batman, radvel and an independent orbit; whose argument of periastron `omega` is. | Always |
 | `golden/` | Models, likelihoods and `evaluate` output at fixed parameters, against stored baselines. | Always |
 | `contract/` | The evaluation matrix, state handling, public signatures and attributes, the functions `fit` hands to samplers, pickling, reading and writing files. Known bugs live here. | Always |
 | `contract/test_benchmark.py` | The likelihood benchmark (`benchmarks/README.md`) runs. How long the likelihood takes isn't tested. | Always |

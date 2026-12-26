@@ -109,11 +109,12 @@ from multiprocessing import Pool
 import contextlib
 
 # Define constants on the code:
-G = 6.67408e-11  # Gravitational constant, mks
+from .orbits import G  # Gravitational constant, mks
 log2pi = np.log(2. * np.pi)  # ln(2*pi)
 
 # Import all the utils functions:
 from .utils import *
+from . import orbits
 
 # What the GP solvers raise when a covariance matrix can't be factorized (for example, when it isn't positive definite
 # for the parameters tried). A likelihood evaluation that raises one of them gets a log-likelihood of -inf and is
@@ -3038,15 +3039,11 @@ class model(object):
                     'ecc_p' +
                     str(i)], parameter_values['omega_p' + str(i)] * np.pi / 180.
             elif self.dictionary['ecc_parametrization'][i] == 1:
-                ecc = np.sqrt(parameter_values['ecosomega_p' + str(i)]**2 +
-                              parameter_values['esinomega_p' + str(i)]**2)
-                omega = np.arctan2(parameter_values['esinomega_p' + str(i)],
-                                   parameter_values['ecosomega_p' + str(i)])
+                ecc, omega = orbits.ecc_omega_from_ecosomega(parameter_values['ecosomega_p' + str(i)],
+                                                             parameter_values['esinomega_p' + str(i)])
             else:
-                ecc = parameter_values['secosomega_p' + str(
-                    i)]**2 + parameter_values['sesinomega_p' + str(i)]**2
-                omega = np.arctan2(parameter_values['sesinomega_p' + str(i)],
-                                   parameter_values['secosomega_p' + str(i)])
+                ecc, omega = orbits.ecc_omega_from_secosomega(parameter_values['secosomega_p' + str(i)],
+                                                              parameter_values['sesinomega_p' + str(i)])
 
             # Generate lightcurve for the current planet if ecc is OK:
             if ecc > self.ecclim:
@@ -4438,14 +4435,8 @@ class model(object):
                         else:
                             rho,r1,r2 = parameter_values['rho'], parameter_values['r1_p'+str(i)],\
                                         parameter_values['r2_p'+str(i)]
-                            a = ((rho * G * ((P * 24. * 3600.)**2)) /
-                                 (3. * np.pi))**(1. / 3.)
-                        if r1 > self.Ar:
-                            b,p = (1+self.pl)*(1. + (r1-1.)/(1.-self.Ar)),\
-                                  (1-r2)*self.pl + r2*self.pu
-                        else:
-                            b,p = (1. + self.pl) + np.sqrt(r1/self.Ar)*r2*(self.pu-self.pl),\
-                                  self.pu + (self.pl-self.pu)*np.sqrt(r1/self.Ar)*(1.-r2)
+                            a = orbits.a_from_rho(rho, P)
+                        b,p = orbits.bp_from_r1r2(r1, r2, self.pl, self.pu)
                     else:
                         if not self.dictionary['fitrho']:
                             if not self.dictionary[instrument][
@@ -4478,8 +4469,7 @@ class model(object):
 
                                 p = np.min([p1, p2])
 
-                            a = ((rho * G * ((P * 24. * 3600.)**2)) /
-                                 (3. * np.pi))**(1. / 3.)
+                            a = orbits.a_from_rho(rho, P)
 
                     # Now extract eccentricity and omega depending on the used parametrization for each planet:
                     if self.dictionary['ecc_parametrization'][i] == 0:
@@ -4487,21 +4477,13 @@ class model(object):
                             'ecc_p' + str(i)], parameter_values['omega_p' +
                                                                 str(i)]
                     elif self.dictionary['ecc_parametrization'][i] == 1:
-                        ecc = np.sqrt(
-                            parameter_values['ecosomega_p' + str(i)]**2 +
-                            parameter_values['esinomega_p' + str(i)]**2)
-                        omega = np.arctan2(
-                            parameter_values['esinomega_p' + str(i)],
-                            parameter_values['ecosomega_p' +
-                                             str(i)]) * 180. / np.pi
+                        ecc, omega = orbits.ecc_omega_from_ecosomega(parameter_values['ecosomega_p' + str(i)],
+                                                                     parameter_values['esinomega_p' + str(i)])
+                        omega = omega * 180. / np.pi
                     else:
-                        ecc = parameter_values['secosomega_p' +
-                                               str(i)]**2 + parameter_values[
-                                                   'sesinomega_p' + str(i)]**2
-                        omega = np.arctan2(
-                            parameter_values['sesinomega_p' + str(i)],
-                            parameter_values['secosomega_p' +
-                                             str(i)]) * 180. / np.pi
+                        ecc, omega = orbits.ecc_omega_from_secosomega(parameter_values['secosomega_p' + str(i)],
+                                                                      parameter_values['sesinomega_p' + str(i)])
+                        omega = omega * 180. / np.pi
 
                     # Generate lightcurve for the current planet if ecc is OK:
                     if ecc > self.ecclim:
@@ -4511,9 +4493,7 @@ class model(object):
 
                     else:
 
-                        ecc_factor = (1. + ecc * np.sin(omega * np.pi / 180.)
-                                     ) / (1. - ecc**2)
-                        inc_inv_factor = (b / a) * ecc_factor
+                        inc_inv_factor = orbits.cos_inclination(a, b, ecc, omega * np.pi / 180.)
 
                         if not (b > 1. + p or inc_inv_factor >= 1.):
 
