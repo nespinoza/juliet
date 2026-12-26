@@ -109,11 +109,12 @@ from multiprocessing import Pool
 import contextlib
 
 # Define constants on the code:
-G = 6.67408e-11  # Gravitational constant, mks
+from .orbits import G  # Gravitational constant, mks
 log2pi = np.log(2. * np.pi)  # ln(2*pi)
 
 # Import all the utils functions:
 from .utils import *
+from . import orbits
 
 # What the GP solvers raise when a covariance matrix can't be factorized (for example, when it isn't positive definite
 # for the parameters tried). A likelihood evaluation that raises one of them gets a log-likelihood of -inf and is
@@ -3038,15 +3039,11 @@ class model(object):
                     'ecc_p' +
                     str(i)], parameter_values['omega_p' + str(i)] * np.pi / 180.
             elif self.dictionary['ecc_parametrization'][i] == 1:
-                ecc = np.sqrt(parameter_values['ecosomega_p' + str(i)]**2 +
-                              parameter_values['esinomega_p' + str(i)]**2)
-                omega = np.arctan2(parameter_values['esinomega_p' + str(i)],
-                                   parameter_values['ecosomega_p' + str(i)])
+                ecc, omega = orbits.ecc_omega_from_ecosomega(parameter_values['ecosomega_p' + str(i)],
+                                                             parameter_values['esinomega_p' + str(i)])
             else:
-                ecc = parameter_values['secosomega_p' + str(
-                    i)]**2 + parameter_values['sesinomega_p' + str(i)]**2
-                omega = np.arctan2(parameter_values['sesinomega_p' + str(i)],
-                                   parameter_values['secosomega_p' + str(i)])
+                ecc, omega = orbits.ecc_omega_from_secosomega(parameter_values['secosomega_p' + str(i)],
+                                                              parameter_values['sesinomega_p' + str(i)])
 
             # Generate lightcurve for the current planet if ecc is OK:
             if ecc > self.ecclim:
