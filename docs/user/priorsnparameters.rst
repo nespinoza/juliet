@@ -32,7 +32,7 @@ course be modified --- we refer the users to the API on this documentation for d
 Exoplanets with juliet, pt. I: planetary parameters
 --------------------------------
 
-To date, ``juliet`` is able to model transits, eclipses, phase curves and radial-velocities (RVs), each of which have their own set of
+To date, ``juliet`` is able to model transits, eclipses, phase curves, radial-velocities (RVs) and astrometry, each of which have their own set of
 parameters. We have divided the types of parameters into what we call the **planetary parameters** and 
 the **instrument parameters**. Within ``juliet``, the former set of parameters are always of the form 
 ``parameter_pN``, where ``N`` is a number identifier for a given planet (yes, ``juliet`` handles 
@@ -250,6 +250,54 @@ The thermal model also needs the effective temperature of the star (in K) and th
 ``transmittances`` are dictionaries with an array for each instrument. As these models can be slow, they can be calculated at a number of phases and
 interpolated: check the ``kelp_*`` options of ``juliet.fit`` in the :ref:`api`.
 
+Astrometry
+++++++++++++++++++++++++++++++++++
+
+``juliet`` can also fit for the motion of a star on the sky (since version 2.3.0), using measurements of its position along the scans of a telescope such as the ones in *Gaia* DR4.
+To do this, create a ``juliet.astrometry_likelihood`` object with the data, and give it to ``juliet.load`` as ``extra_loglikelihood`` --- check out the
+:ref:`astrometryfits` tutorial for the details. These parameters always have to be defined (``instrument`` is ``Gaia`` by default):
+
+.. table::
+   :class: wrapped
+
+   +------------------------+--------------------------------------------------------------------------------------------+
+   | Parameter name         |           Description                                                                      |
+   +========================+============================================================================================+
+   | ``plx``                | Parallax of the star (in mas).                                                             |
+   +------------------------+--------------------------------------------------------------------------------------------+
+   | ``pmra``, ``pmdec``    | Proper motion in right ascension (times the cosine of the declination) and in declination  |
+   |                        | (in mas/year).                                                                             |
+   +------------------------+--------------------------------------------------------------------------------------------+
+   | ``dra_instrument``,    | Offsets in right ascension (times the cosine of the declination) and in declination, with  |
+   | ``ddec_instrument``    | respect to the fixed point of the data, at the reference epoch (in mas).                   |
+   +------------------------+--------------------------------------------------------------------------------------------+
+   | ``sigma_w_instrument`` | A jitter (in mas) added in quadrature to the errorbars of `instrument`.                    |
+   +------------------------+--------------------------------------------------------------------------------------------+
+
+On top of those, each planet that moves the star needs ``P_p1``, ``t0_p1``, the eccentricity and the argument of periastron (in any of the three forms above) and:
+
+.. table::
+   :class: wrapped
+
+   +------------------------+--------------------------------------------------------------------------------------------+
+   | Parameter name         |           Description                                                                      |
+   +========================+============================================================================================+
+   | ``node_p1``            | Position angle of the ascending node, i.e., the point where the star crosses the plane of  |
+   |                        | the sky moving away from us (in degrees, from north through east).                         |
+   +------------------------+--------------------------------------------------------------------------------------------+
+   | ``inc_p1``             | Inclination of the orbit (in degrees, between 0 and 180). You can fit for its cosine       |
+   |                        | instead, with ``cosi_p1`` (between -1 and 1).                                              |
+   +------------------------+--------------------------------------------------------------------------------------------+
+   | ``alphastar_p1``       | Semi-major axis of the orbit of the star (in mas), also called the astrometric signature.  |
+   +------------------------+--------------------------------------------------------------------------------------------+
+
+If ``alphastar_p1`` is not given, ``juliet`` computes it from ``K_p1`` (which has to be in m/s), the inclination and ``plx``. This is what you want in a joint fit with radial-velocities, as both see the
+same orbit. If you give both ``K_p1`` and ``alphastar_p1``, they are independent parameters. This is useful if the companion is another star: *Gaia* sees the center of light of the
+two, which usually moves less than the brightest one.
+
+Two details about the priors. With astrometry alone, an orbit with 180 degrees more in both ``omega_p1`` and ``node_p1`` looks exactly the same on the sky, so define ``node_p1`` in a range of 180 degrees; if
+you have radial-velocities too, you can use the full 360 degrees. And a planet can't have ``b_p1`` and ``node_p1`` at the same time yet, but a planet with the first and another one with the second are fine.
+
 Exoplanets with juliet, pt. II: instrumental parameters
 --------------------------------
 
@@ -336,14 +384,22 @@ is not already used by ``juliet``. For example, for a sinusoid with parameters `
 By default the function is added to the model. To multiply the model by it instead, set ``non_linear_functions['TESS']['multiplicative'] = True``.
 
 In a similar way, you can add your own term to the log-likelihood (e.g., to include data that ``juliet`` doesn't model) via the ``extra_loglikelihood`` input. This is a
-dictionary with a function that receives the parameters and returns the log-likelihood to add:
+function that receives the parameters and returns the log-likelihood to add:
 
 .. code-block:: python
 
     def my_loglikelihood(parameters):
         return -0.5 * ((parameters['rho'] - 1400.) / 100.)**2
 
-    dataset = juliet.load(..., extra_loglikelihood = {'loglikelihood': my_loglikelihood})
+    dataset = juliet.load(..., extra_loglikelihood = my_loglikelihood)
+
+If you already use this input for astrometry (see above), give a function that returns the sum of the two terms. In that case ``juliet`` can't tell that there is astrometry in the
+fit, so there is no ``results.astrometry``. To evaluate the model, use the ``evaluate`` function of the object that you created, with the posterior samples (and any fixed parameter)
+as its ``parameter_values``.
+
+.. versionchanged:: 2.3.0
+   In ``juliet`` < 2.3.0, the function had to be given in a dictionary, i.e., ``extra_loglikelihood = {'loglikelihood': my_loglikelihood}`` (which still works), and only along with photometry
+   or radial-velocities. From 2.3.0, no other data are needed.
 
 .. versionchanged:: 2.2.11
    ``extra_loglikelihood`` was added in 2.2.8, but in ``juliet`` < 2.2.11 it raised an error in every fit. From 2.2.11, it works.
