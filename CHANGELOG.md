@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.2.11] -
+## [2.2.11] - 2026-12-25
 This version fixes bugs and documentation. Some of the fixes change the results of earlier fits. **You may have to repeat a fit, or revisit its priors, if it had:**
 
 | Your fit had | Made with | Entry under "Changed results" |

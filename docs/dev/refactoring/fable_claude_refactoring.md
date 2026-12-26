@@ -702,7 +702,7 @@ Found so far (step 0.5c, 2026-12-21):
        - Against the literature, one new difference: R5b `rho` and `b_p1` (2.6 and 2.2 sigma), marked in `EXPLAINED` (decided by the maintainer): they trade off, and each run covers part of the range, even with 2000 live points.
        - `lnZerr` is often too small: with dynesty 3.2.0, which changed its formula, the scatter between repeats is typically 3.5 times larger, and up to 31. `validation/evidence_scatter.py` measures it, `docs/developers/validation.rst` shows it, and the tutorials that compare evidences warn about it.
   3. Finish the CHANGELOG, with a "Documentation" section listing what earlier versions documented badly (the table at the top of phase 1). Merge `dev-2.2.11` into `dev` and run the code suite and the replay test there.
-     - **Status (2026-12-24):** the CHANGELOG is finished except for the release date. It starts with a table of the fits that may have to be repeated.
+     - **Status (2026-12-25):** the CHANGELOG is finished, and `dev` passes all tests with `dev-2.2.11` merged (PR #177 and before). The CHANGELOG starts with a table of the fits that may have to be repeated.
   4. Merge `dev` into `master` and tag `v.2.2.11`. The maintainer publishes.
   5. Once 2.2.11 is on `master`, close the issues phase 1 fixed, each with a one-line comment that the fix is in 2.2.11. Each step PR has already commented on its issues. The list grows with each step; so far:
      - #135, multi-planet TTVs (PR #161);
