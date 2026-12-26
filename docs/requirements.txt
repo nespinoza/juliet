@@ -1,5 +1,3 @@
-batman-package
-radvel
-dynesty
-pybind11
-astropy
+# What the documentation needs besides juliet and its dependencies (see .readthedocs.yaml).
+sphinx
+sphinx_rtd_theme
