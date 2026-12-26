@@ -38,6 +38,11 @@ in the system.
    an error. From 2.2.11, each planet uses its own TTVs, and the parametrizations can be mixed. Fits with TTVs for a single planet are
    unchanged.
 
+.. versionchanged:: 2.3.0
+   The planets fitted with their transit times can also have radial-velocities (i.e., a ``K_p1``), as well as photometric instruments
+   for which you don't fit their transit times. Both use the :math:`P` and :math:`t_0` defined above. Before, these fits stopped with a
+   ``KeyError``.
+
 Let's try finding how big the perturbations are on the HATS-46 b TESS dataset. For this, we use the same priors used in section :ref:`transitfit`, but we remove the priors 
 on :math:`t_0` and :math:`P` (i.e., ``t0_p1`` and ``P_p1``), and add the priors for each time of transit. We will assume normal, zero-mean gaussian priors with a standard deviation 
 of 0.1 days (i.e., about 2.4 hours) for the planet. We define these along the other priors previously defined for HATS-46 b as follows:

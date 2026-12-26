@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- Fits with the transit times of a planet as parameters (`T_pN_instrument_n`) can now include radial-velocities of that planet (`K_pN`), and photometric instruments without transit times of it. Before, they stopped with a `KeyError` (`'P_p1'` or `'t0_p1'`). Its period and `t0` are the ones of the straight line that best fits the transit times, as in the light curves with them.
 ### Documentation
 - Whose argument of periastron `omega_p1` is: the one of the orbit of the star, for transits and radial-velocities (see "Models, priors and outputs" in the docs). This was always so, but wasn't stated.
 
