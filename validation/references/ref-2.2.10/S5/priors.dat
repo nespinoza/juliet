@@ -1,0 +1,14 @@
+K_p1                 uniform              0.0,50.0            
+P_p1                 normal               6.3,0.02            
+ecc_p1               fixed                0.0                 
+mu_A                 uniform              -50.0,50.0          
+mu_B                 uniform              -50.0,50.0          
+omega_p1             fixed                90.0                
+rv_intercept         uniform              -50.0,50.0          
+rv_quad              uniform              -0.1,0.1            
+rv_slope             uniform              -1.0,1.0            
+sigma_w_A            loguniform           0.01,50.0           
+sigma_w_B            loguniform           0.01,50.0           
+t0_p1                normal               2458461.7,0.02      
+theta0_A             uniform              -50.0,50.0          
+theta0_B             uniform              -50.0,50.0          

@@ -1,0 +1,30 @@
+{
+ "created": "2026-12-24T23:21:38+00:00",
+ "environment": {
+  "dependencies": {
+   "astropy": "7.2.2",
+   "batman-package": "2.5.3",
+   "catwoman": "1.1.0",
+   "celerite": "0.4.3",
+   "dynesty": "3.2.0",
+   "emcee": "3.1.6",
+   "george": "0.4.4",
+   "matplotlib": "3.11.1",
+   "multinest": "3.10",
+   "numpy": "2.2.6",
+   "pymultinest": "2.12",
+   "scipy": "1.17.1",
+   "ultranest": "4.6.3",
+   "zeus-mcmc": null
+  },
+  "juliet": {
+   "commit": null,
+   "file": "/home/nespinoza/miniforge3/envs/juliet-validation-samplers/lib/python3.12/site-packages/juliet/__init__.py",
+   "version": "2.2.11"
+  },
+  "platform": "Linux-5.14.0-741.35.1.el9_9.x86_64-x86_64-with-glibc2.34",
+  "python": "3.12.16"
+ },
+ "juliet_commit": null,
+ "juliet_version": "2.2.11"
+}

@@ -1,0 +1,137 @@
+{
+ "bundle_bytes": 628445,
+ "complete": true,
+ "dataset": "R7",
+ "dependencies": {
+  "astropy": "7.2.2",
+  "batman-package": "2.5.3",
+  "catwoman": "1.1.0",
+  "celerite": "0.4.3",
+  "dynesty": "3.2.0",
+  "emcee": "3.1.6",
+  "george": "0.4.4",
+  "matplotlib": "3.11.1",
+  "multinest": "3.10",
+  "numpy": "2.2.6",
+  "pymultinest": "2.12",
+  "scipy": "1.17.1",
+  "ultranest": "4.6.3",
+  "zeus-mcmc": null
+ },
+ "description": "HATS-46: TESS transit with a Matern GP (gps.rst)",
+ "files": {
+  "model.npz": 302798,
+  "plots/corner.png": 28972,
+  "plots/lc_TESS_time.png": 40974,
+  "plots/lc_phase_p1.png": 40900,
+  "posteriors.dat": 926,
+  "priors.dat": 882,
+  "replay.npz": 129018,
+  "samples.npz": 83975
+ },
+ "finished": "2026-12-24T23:36:36+00:00",
+ "fit_kwargs": {},
+ "inputs": {
+  "GP_regressors_lc": "706ba02267fa400d1c954a73729b7f457e42d9b909ad270dc6b6b76c4043e9a0",
+  "priors": "d3ffbd232b207902e3fe3a60d33affd82e5d3c95474926067019a0f0375dbd06",
+  "t_lc": "706ba02267fa400d1c954a73729b7f457e42d9b909ad270dc6b6b76c4043e9a0",
+  "y_lc": "08a9e3468bc7f40b014f8c0054b67dfc13761cfe1133fdaca0d05e7f5ab47620",
+  "yerr_lc": "9891456220cb731ab3bfcfbd1c254d9ebab5eef8b73ca4f326632891f93153c6"
+ },
+ "juliet": {
+  "commit": null,
+  "file": "/home/nespinoza/miniforge3/envs/juliet-validation-samplers/lib/python3.12/site-packages/juliet/__init__.py",
+  "version": "2.2.11"
+ },
+ "lnZ": 56843.64252914899,
+ "lnZerr": 0.21825395664317448,
+ "model_errors": {},
+ "nposterior": 14566,
+ "out_folder": "/astro/planet/nespinoza/juliet-scratch/ref-2.2.11-samplers/R7/run-0",
+ "parameters": {
+  "GP_rho_TESS": {
+   "free": true,
+   "lower": 0.21610604789623378,
+   "median": 1.2952038020550807,
+   "upper": 0.28931036165357216
+  },
+  "GP_sigma_TESS": {
+   "free": true,
+   "lower": 0.0008688155214477116,
+   "median": 0.005729186609275473,
+   "upper": 0.001263184056105082
+  },
+  "P_p1": {
+   "free": true,
+   "lower": 0.00154635411039461,
+   "median": 4.74244796322242,
+   "upper": 0.0014462965188410948
+  },
+  "b_p1": {
+   "free": true,
+   "lower": 0.24514248476668837,
+   "median": 0.3723249144814994,
+   "upper": 0.29428595746428843
+  },
+  "mflux_TESS": {
+   "free": true,
+   "lower": 0.0017447583353308435,
+   "median": -1.3831939269099044e-05,
+   "upper": 0.001794178824107623
+  },
+  "p_p1": {
+   "free": true,
+   "lower": 0.005566924225179654,
+   "median": 0.1022813639653508,
+   "upper": 0.007092155999857061
+  },
+  "q1_TESS": {
+   "free": true,
+   "lower": 0.26811546926280755,
+   "median": 0.4007837034318843,
+   "upper": 0.3685064944907407
+  },
+  "q2_TESS": {
+   "free": true,
+   "lower": 0.2733162919084557,
+   "median": 0.38956947492737837,
+   "upper": 0.3677724452870752
+  },
+  "rho": {
+   "free": true,
+   "lower": 1248.7330429910946,
+   "median": 2730.947909232118,
+   "upper": 830.2181129649721
+  },
+  "sigma_w_TESS": {
+   "free": true,
+   "lower": 5.482029783541463,
+   "median": 5.853146319790666,
+   "upper": 79.17578189217453
+  },
+  "t0_p1": {
+   "free": true,
+   "lower": 0.003282722688481954,
+   "median": 1329.9022562760401,
+   "upper": 0.0032598045529539377
+  }
+ },
+ "platform": "Linux-5.14.0-741.35.1.el9_9.x86_64-x86_64-with-glibc2.34",
+ "python": "3.12.16",
+ "quick": false,
+ "reference": "ref-2.2.11-samplers",
+ "repeat": 0,
+ "run": "R7",
+ "runtime_seconds": 892.1,
+ "seeded": true,
+ "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
+ "settings": {
+  "bundle": "full",
+  "n_live_points": 500,
+  "nthreads": null,
+  "sampler": "dynesty",
+  "sampler_kwargs": {},
+  "seed": 111
+ },
+ "started": "2026-12-24T23:21:44+00:00"
+}

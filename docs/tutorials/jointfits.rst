@@ -13,13 +13,13 @@ semi-amplitude is only constrained by the radial-velocity dataset. Performing jo
 information for common parameters between those datasets simultaneously in order to properly propagate that into the 
 uncertainties and correlations between all the parameters being constrained.
 
-Here, we use the TOI-141 dataset whose transit information was already presented in the :ref:`quickstart` section, and 
+Here, we use the TOI-141 dataset whose transit information was already presented in the :ref:`quicktest` section, and 
 whose radial-velocity data was already presented in the :ref:`rvfits` section.
 
 A joint fit to the TOI-141 system
 ----------------------------------
 
-In the :ref:`rvfits` tutorial, we have already seen how the RV data (which you can download from [`here <https://github.com/nespinoza/juliet/blob/master/docs/tutorials/rvs_toi141.dat>`_]) support the presence of at least two planets in the system, while in the :ref:`quickstart` section we have already seen 
+In the :ref:`rvfits` tutorial, we have already seen how the RV data (which you can download from [`here <https://github.com/nespinoza/juliet/blob/master/docs/tutorials/rvs_toi141.dat>`_]) support the presence of at least two planets in the system, while in the :ref:`quicktest` section we have already seen 
 how to fit a transit lightcurve for this system. Let us then simply join the prior distributions and data from these two sections into one. Let's 
 first define the joint prior distribution:
 
@@ -29,7 +29,7 @@ first define the joint prior distribution:
     priors = {}
 
     # Name of the parameters to be fit:
-    params = ['P_p1','t0_p1','r1_p1','r2_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
+    params = ['P_p1','t0_p1','p_p1','b_p1','q1_TESS','q2_TESS','ecc_p1','omega_p1',\
                   'rho', 'mdilution_TESS', 'mflux_TESS', 'sigma_w_TESS']
 
     # Distribution for each of the parameters:
@@ -58,7 +58,7 @@ first define the joint prior distribution:
 
     # Hyperparameters
     hyperps = [[-100,100], [-100,100], [-100,100], [-100,100], [0.,100.], [1e-3, 100.], [1e-3, 100.], \
-               [1e-3, 100.], [1e-3, 100.], [1.,10.], [2458325.,2458330.], [0.,100.], 0., 90.]
+               [1e-3, 100.], [1e-3, 100.], [1.,10.], [2458327.,2458332.], [0.,100.], 0., 90.]
 
     # Populate the priors dictionary:
     for param, dist, hyperp in zip(params, dists, hyperps):
@@ -77,6 +77,10 @@ Now let's get the transit data, load the radial-velocity data and priors into ``
                                  'hlsp_tess-data-alerts_tess_phot_00403224672-'+\
                                  's01_tess_v1_lc.fits')
 
+   # Remove two stretches of bad data (see below):
+   good = ((t < 1347.5) | (t > 1349.3)) & (t < 1352.)
+   t, f, ferr = t[good], f[good], ferr[good]
+
    # Put data in dictionaries, add 2457000 to the times to convert from TESS JD to JD:
    times, fluxes, fluxes_error = {},{},{}
    times['TESS'], fluxes['TESS'], fluxes_error['TESS'] = t + 2457000,f,ferr
@@ -87,15 +91,17 @@ Now let's get the transit data, load the radial-velocity data and priors into ``
                       out_folder = 'toi141_jointfit')
 
    # And now let's fit it!
-   results = dataset.fit(n_live_points = 500)
+   results = dataset.fit(n_live_points = 2000)
 
-We first should note that this fit has 21 (!) free parameters. Consequently, we have increased the number of live-points 
-(with respect to other tutorials were we defined it to be 300) as there is a larger parameter space the live-points 
-have to explore (for details on this, check Section 2.5 of the `juliet paper <https://arxiv.org/abs/1812.08549>`_ and 
-references therein). As a rule-of-thumb, live-points :math:`n_\textrm{live}` should scale with about the square of the number 
-of parameters :math:`n_p`. In our case, :math:`n_p = 21` so :math:`n_\textrm{live}\sim n_p^2 = 440` --- we set it to 500 just 
-to be on the safe side. Given the enlarged parameter space and number of live-points, the run will of course take longer to 
-finish --- in my laptop, this fit took about an hour. 
+Note that we removed two stretches of the *TESS* lightcurve, as was done in Section 2 of `Espinoza et al. (2020) <https://arxiv.org/abs/1903.07694>`_: 
+from 1347.5 to 1349.3 (in BJD - 2457000), when the pointing jitter of the spacecraft increased, and after 1352, when there is a drop in the flux. 
+The extra noise of those data is not that of the rest of the lightcurve, and a single jitter term ``sigma_w_TESS`` can't describe both: with 
+them, the jitter of the whole lightcurve is overestimated.
+
+Note also that this fit has 21 (!) free parameters, and a posterior with more than one mode, as we'll see below. With few live points, nested sampling 
+can miss the mode that holds most of the evidence, so here we use 2000 instead of the default of 500. To check that they are enough, run the fit twice 
+(each time in its own ``out_folder``) and compare the log-evidences and the posteriors.
+This is a long fit: with ``MultiNest``, each of our two runs took between five and six hours on a busy laptop.
 
 Let's plot the *phased* transit lightcurve and radial-velocities of the planets in the same plot, so we can showcase some nice 
 tricks that can be handy for dealing with the results provided by ``juliet``. First, let us prepare the plot; we'll generate 
@@ -111,7 +117,7 @@ of the other planets:
 
 Let's first deal with **the plot for the transiting planet lightcurve** (``p1``). For this one, we will not only plot the phased data and model, but 
 will also bin the data so we can more easily see the transit event --- to this end we will use the ``juliet.bin_data`` function, 
-which given times/phases, data and a number of bins, will bin your data and return binned times/phases, data and errors:
+which given times/phases, data and a number of points per bin, will bin your data and return binned times/phases, data and errors:
 
 .. code-block:: python
 
@@ -194,10 +200,10 @@ this end, we will substract the planetary component to the full radial-velocity 
     ax2.set_ylabel('Radial-velocity (m/s)')
 
 Now, finally, **we deal with the non-transiting planet** (``p2``). There is an interesting detail about this one, however. 
-We already saw in the :ref:`rvfits` tutorial that there we obtained a period slightly different to the one that was 
-published in the paper. Well, if you explore the posterior distribution of the period of this second planet with this 
-joint-fit you will be able to see why: turns out there are actually *two* possible periods (one at :math:`4.785` days and 
-another one at :math:`4.760` days): 
+We already saw in the :ref:`rvfits` tutorial that the radial-velocities alone allow *two* possible periods for it, and only one of them 
+is the one published in the paper. If you explore the posterior distribution of the period of this second planet with this 
+joint-fit you will see that both are still there (one at :math:`4.785` days and another one at :math:`4.760` days), as the transits of the 
+first planet don't tell us anything about the period of the second one: 
 
 .. figure:: toi141-P2.png
    :alt: Posterior distribution of the period of the non-transiting planet.

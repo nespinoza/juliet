@@ -137,6 +137,9 @@ dmypy.json
 # Cython debug symbols
 cython_debug/
 
+# Output of validation/compare_references.py
+/validation/reports/
+
 /juliet/test.py
 /juliet/kelt-11_tra.dat
 /juliet/wasp-189_ecl.dat

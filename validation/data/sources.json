@@ -1,0 +1,29 @@
+{
+ "hats-46/HATS-46_TESS_s01.dat": {
+  "fits_sha256": "26596844013f95b8f9100e592573cff7aa5b047dd52db692ea2af459b7126980",
+  "flux": "PDCSAP_FLUX divided by its median (juliet.get_TESS_data)",
+  "points": 18103,
+  "retrieved": "2026-11-25",
+  "text_sha256": "a941d52ab58aeb9966a508243ec2788c625fb9ea5be83fbe1b54866ee211ad79",
+  "time": "BJD - 2457000",
+  "url": "https://archive.stsci.edu/hlsps/tess-data-alerts/hlsp_tess-data-alerts_tess_phot_00281541555-s01_tess_v1_lc.fits"
+ },
+ "hats-46/HATS-46_TESS_s02.dat": {
+  "fits_sha256": "b9d72ec7e83d96b8b01f7b23808f75af9e094b1fb26591a25cc65adae12ac1e4",
+  "flux": "PDCSAP_FLUX divided by its median (juliet.get_TESS_data)",
+  "points": 18316,
+  "retrieved": "2026-11-25",
+  "text_sha256": "9866e25a5536e5089575cd8e8afd0c9ff27dad1c1da55eeb592ea5033c0200ef",
+  "time": "BJD - 2457000",
+  "url": "https://archive.stsci.edu/hlsps/tess-data-alerts/hlsp_tess-data-alerts_tess_phot_00281541555-s02_tess_v1_lc.fits"
+ },
+ "toi-141/TOI-141_TESS_s01.dat": {
+  "fits_sha256": "55501b359b7afce612f75fdbd2e64f9bd3e76c25eaa219f3794469d90234648b",
+  "flux": "PDCSAP_FLUX divided by its median (juliet.get_TESS_data)",
+  "points": 18122,
+  "retrieved": "2026-11-25",
+  "text_sha256": "9fa1a83dbe200ad4c638a90ccb57c4839cd780db5fef460fb9eea1a58e29fc00",
+  "time": "BJD - 2457000",
+  "url": "https://archive.stsci.edu/hlsps/tess-data-alerts/hlsp_tess-data-alerts_tess_phot_00403224672-s01_tess_v1_lc.fits"
+ }
+}

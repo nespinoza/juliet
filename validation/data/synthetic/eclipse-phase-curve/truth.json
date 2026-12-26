@@ -1,0 +1,17 @@
+{
+ "P_p1": 1.3,
+ "a_p1": 4.2,
+ "b_p1": 0.25,
+ "ecc_p1": 0.0,
+ "fp_p1": 0.0006,
+ "mdilution_SIM": 1.0,
+ "mflux_SIM": 0.0,
+ "omega_p1": 90.0,
+ "p_p1": 0.11,
+ "phaseoffset_p1": 15.0,
+ "q1_SIM": 0.4,
+ "q2_SIM": 0.3,
+ "sigma_w_SIM": 80.0,
+ "t0_p1": 2458460.6,
+ "t_secondary_p1": 2458461.25
+}
