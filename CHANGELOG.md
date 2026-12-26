@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- `extra_loglikelihood` can be the only data of a fit. Before, `load` raised an error without photometry or radial-velocities.
+- `extra_loglikelihood` can be the function itself. Before, it had to be in a dictionary, as `{'loglikelihood': function}`, which still works.
+### Fixed
+- `fit` now warns when the code of the function in `extra_loglikelihood` has changed since the results in the `out_folder` were made, as it does for `non_linear_functions`. In 2.2.11 this warning never appeared, because `juliet` looked for the source code of the dictionary that has the function.
 ### Documentation
 - Whose argument of periastron `omega_p1` is: the one of the orbit of the star, for transits and radial-velocities (see "Models, priors and outputs" in the docs). This was always so, but wasn't stated.
 
