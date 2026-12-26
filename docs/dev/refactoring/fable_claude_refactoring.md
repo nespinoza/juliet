@@ -704,6 +704,7 @@ Found so far (step 0.5c, 2026-12-21):
   3. Finish the CHANGELOG, with a "Documentation" section listing what earlier versions documented badly (the table at the top of phase 1). Merge `dev-2.2.11` into `dev` and run the code suite and the replay test there.
      - **Status (2026-12-25):** the CHANGELOG is finished, and `dev` passes all tests with `dev-2.2.11` merged (PR #177 and before). The CHANGELOG starts with a table of the fits that may have to be repeated.
   4. Merge `dev` into `master` and tag `v.2.2.11`. The maintainer publishes.
+     - **Status (2026-12-25):** merged and tagged (`d0401aa`), with all checks passing on `master`.
   5. Once 2.2.11 is on `master`, close the issues phase 1 fixed, each with a one-line comment that the fix is in 2.2.11. Each step PR has already commented on its issues. The list grows with each step; so far:
      - #135, multi-planet TTVs (PR #161);
      - #138, dynesty keywords (PR #162);
@@ -711,7 +712,7 @@ Found so far (step 0.5c, 2026-12-21):
      - #94, capitalised distribution names, and #91, the `ModJeffreys` prior missing from the docs (step 1.6).
      - #41, NaN values in the data, and #119, `light_travel_delay` with a `t_secondary` prior (step 1.7).
      The issues commented on but already closed need nothing more: #110 and #109 (also fixed by #161 and #162), and #118 (corrected by #160; its last question to a user is open).
-  6. Create `dev-3.0` from the `v.2.2.11` tag, and set its version to `3.0.0.dev0`.
+  6. Create `dev-3.0` from the `v.2.2.11` tag, and set its version to `3.0.0.dev0`. Done (2026-12-25).
 - **Done when:** the maintainer has published, and the issues fixed here are closed.
 
 ### Phase 2: foundations
