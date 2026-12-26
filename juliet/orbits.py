@@ -73,6 +73,24 @@ def cos_inclination(a, b, ecc, omega):
     return (b / a) * ecc_factor
 
 
+def eccentric_anomaly(M, ecc):
+    """
+    Eccentric anomaly at the mean anomaly ``M``: the solution of Kepler's equation, ``M = E - ecc * sin(E)``. It is between -pi and
+    pi. ``ecc`` has to be at least 0 and below 1.
+    """
+    M = np.remainder(M + np.pi, 2. * np.pi) - np.pi
+    # Newton's method, for abs(M), as the solution of -M is -E. Between 0 and pi, E - ecc * sin(E) - M grows with E and is
+    # convex. This starting point is never below the solution, so the steps go down to it, whatever ecc is:
+    target = np.abs(M)
+    E = np.minimum(target + ecc, np.pi)
+    for _ in range(100):
+        step = (E - ecc * np.sin(E) - target) / (1. - ecc * np.cos(E))
+        E = E - step
+        if np.max(np.abs(step)) < 1e-12:
+            break
+    return np.copysign(E, M)
+
+
 def _transit_minus_periastron(P, ecc, omega):
     """Time from the periastron to the transit closest to it (negative if the transit is first)."""
     f = np.pi / 2. - omega
