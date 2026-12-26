@@ -250,6 +250,15 @@ def test_other_astrometry_is_an_error(name, out_folder):
         load_and_fit(priors, out_folder=out_folder, extra_loglikelihood=juliet.astrometry_likelihood(**data))
 
 
+def test_other_regressors_of_the_astrometry_are_an_error(out_folder):
+    priors, data = make_priors(dict(PARAMETERS, GP_sigma_Gaia=0.05, GP_rho_Gaia=30.)), simulate()
+    finished_fit(out_folder, priors, {'extra_loglikelihood': juliet.astrometry_likelihood(**data)})
+    load_and_fit(priors, out_folder=out_folder, extra_loglikelihood=juliet.astrometry_likelihood(**data))
+    with pytest.raises(ValueError, match='GP regressors of the astrometry of Gaia: not the same values'):
+        load_and_fit(priors, out_folder=out_folder,
+                     extra_loglikelihood=juliet.astrometry_likelihood(**data, GP_regressors=data['scan_angle']))
+
+
 def test_a_joint_fit_read_without_its_astrometry_is_an_error(out_folder):
     outer = {name.replace('p1', 'p2'): value for name, value in PARAMETERS.items()}
     priors = make_priors(dict(transit_parameters(), **outer))

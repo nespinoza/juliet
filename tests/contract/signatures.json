@@ -1,5 +1,5 @@
 {
- "juliet.astrometry_likelihood": "(self, t, abscissa, err, scan_angle, parallax_factor, instrument='Gaia', reference_epoch=2457936.875)",
+ "juliet.astrometry_likelihood": "(self, t, abscissa, err, scan_angle, parallax_factor, instrument='Gaia', reference_epoch=2457936.875, GP_regressors=None)",
  "juliet.astrometry_likelihood.evaluate": "(self, instrument=None, parameter_values=None, all_samples=False, nsamples=1000, return_samples=False, return_err=False, alpha=0.68, return_components=False)",
  "juliet.astrometry_likelihood.orbit": "(self, t, planet=1, parameter_values=None, all_samples=False, nsamples=1000, return_samples=False)",
  "juliet.fit": "(self, data, sampler='multinest', n_live_points=500, nwalkers=100, nsteps=300, nburnin=500, emcee_factor=0.0001, ecclim=1.0, pl=0.0, pu=1.0, ta=2458460.0, nthreads=None, light_travel_delay=False, stellar_radius=None, kelp_refl_interpolation_knots=None, kelp_thm_interpolation_knots=None, kelp_filt_wav=None, kelp_filt_trans=None, stellar_teff=None, kelp_ntheta=5, kelp_nphi=75, use_ultranest=False, use_dynesty=False, dynamic=False, dynesty_bound='multi', dynesty_sample='rwalk', dynesty_nthreads=None, dynesty_n_effective=inf, dynesty_use_stop=True, dynesty_use_pool=None, dynesty_save_states=False, dynesty_resume=False, **kwargs)",

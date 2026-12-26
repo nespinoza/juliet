@@ -274,6 +274,24 @@ To do this, create a ``juliet.astrometry_likelihood`` object with the data, and 
    | ``sigma_w_instrument`` | A jitter (in mas) added in quadrature to the errorbars of `instrument`.                    |
    +------------------------+--------------------------------------------------------------------------------------------+
 
+If the star has a companion with a period much longer than your data, you may only see a small part of its orbit, i.e., a proper motion that changes with time. To model this,
+add an acceleration, which is analogous to ``rv_slope`` for the RVs. It moves the star by half of the acceleration times :math:`(t-t_{ref})^2`, where :math:`t_{ref}` is the
+reference epoch (the proper motion is then the one at that time):
+
+.. table::
+   :class: wrapped
+
+   +------------------------+--------------------------------------------------------------------------------------------+
+   | Parameter name         |           Description                                                                      |
+   +========================+============================================================================================+
+   | ``accelra``,           | Acceleration in right ascension (times the cosine of the declination) and in declination,  |
+   | ``acceldec``           | i.e., the change per year of ``pmra`` and ``pmdec`` (in mas/year^2). Define both or none.  |
+   +------------------------+--------------------------------------------------------------------------------------------+
+
+You can also add a `Gaussian Process` (GP) to the noise of an instrument, in case there are systematics in the data that you don't know about. To do this, define the parameters of any of the kernels listed
+at the end of this page, e.g., ``GP_sigma_Gaia`` and ``GP_rho_Gaia``. The units of the data are mas here, so amplitudes are in mas and variances in mas^2. By default the GP depends on time; for anything else (e.g., the angle of the scans), use the ``GP_regressors``
+of ``juliet.astrometry_likelihood``.
+
 On top of those, each planet that moves the star needs ``P_p1``, ``t0_p1``, the eccentricity and the argument of periastron (in any of the three forms above) and:
 
 .. table::
@@ -412,7 +430,8 @@ as its ``parameter_values``.
 For `Gaussian Processes` (GPs), the regressors can be given in a similar manner as for linear regressors when doing the ``juliet.load`` call (i.e., via the 
 analogous ``GP_regressors_lc`` and ``GP_regressors_rv`` inputs). Alternatively, the name of a file which contains the different regressors on each column with the 
 last column being the instrument name can be given through the same ``juliet.load`` call using the ``GPlceparamfile`` for the file defining the GP regressors 
-for the lightcurves and ``GPrveparamfile`` for the file defining the GP regressors for the radial-velocities. 
+for the lightcurves and ``GPrveparamfile`` for the file defining the GP regressors for the radial-velocities. (For astrometry, the GP depends on time unless you
+give ``GP_regressors`` to ``juliet.astrometry_likelihood``.)
 
 ``juliet`` automatically identifies which kernel the user wants to use for each instrument depending on the name of the GP hyperparameters in the `priors`. 
 For instrument-by-instrument models (i.e., GP regressions which are individual to each instrument) the parameter names follow the ``pname_instrument`` form, 
@@ -422,7 +441,7 @@ which are models that are `not` instrument-specific (for more details on the dif
 
 Below we list the GP kernels implemented so far within `juliet`. More kernels can be implemented upon request and/or via git push to the `juliet` repository --- 
 again, for usage details, please check out the :ref:`gps` tutorial. In the expressions below, :math:`\tau` is the difference between two values of the external
-parameter (e.g., the time), and "units of the data" are relative flux for the photometry (**not** ppm) and the units of the measurements for RVs:
+parameter (e.g., the time), and "units of the data" are relative flux for the photometry (**not** ppm), the units of the measurements for RVs and mas for astrometry:
 
 .. versionchanged:: 2.2.11
    Only the documentation of the celerite kernels changed here, not the code. Before 2.2.11, this page said that ``GP_B`` and ``GP_sigma`` are amplitudes in ppm for the

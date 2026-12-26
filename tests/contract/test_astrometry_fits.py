@@ -15,6 +15,7 @@ from contract.helpers import fit_without_sampling, free_vector
 from support.astrometry import PARAMETERS, simulate
 from support.build import make_priors, rv_parameters, transit_parameters
 from support.datasets import lc_data, rv_data
+from support.kernels import _celerite_matern
 
 pytestmark = pytest.mark.contract
 
@@ -26,7 +27,12 @@ STAR = {name: PARAMETERS[name] for name in ('dra_Gaia', 'ddec_Gaia', 'pmra', 'pm
 SAME = dict(STAR, Omega_p1=170.)
 CASES = {
     'alone': (PARAMETERS, {}),
+    'acceleration': (dict(PARAMETERS, accelra=0.1, acceldec=-0.2), {}),
+    'GP': (dict(PARAMETERS, GP_sigma_Gaia=0.05, GP_rho_Gaia=30.), {}),
     'rv': (dict(rv_parameters(('R',)), **OUTER), rv_data(('R',))),
+    # A GP for each dataset, with a parameter in common:
+    'rv, GPs': (dict(rv_parameters(('R',)), GP_sigma_Gaia=0.05, GP_sigma_R=3., GP_rho_R_Gaia=30., **OUTER),
+                dict(rv_data(('R',)), GP_regressors_rv=rv_data(('R',))['t_rv'])),
     'transits': (dict(transit_parameters(), **OUTER), lc_data()),
     'all': (dict(rv_parameters(('R',)), **dict(transit_parameters(), **OUTER)), dict(lc_data(), **rv_data(('R',)))),
     # The transits, the radial-velocities and the astrometry of the same planet:
@@ -125,6 +131,8 @@ def with_changes(params, changes):
 
 @pytest.mark.parametrize('case,changes,message', [
     ('alone', dict(plx=None), r'INPUT ERROR: there are no priors \(or values\) for these parameters of the astrometry: plx.'),
+    ('alone', dict(accelra=0.1), r'parameters of the astrometry: acceldec \(needed with accelra\).'),
+    ('GP', dict(GP_rho_Gaia=None), 'the GP parameters of instrument Gaia'),
     ('all', dict(t0_p2=None), 'parameters of the astrometry: t0_p2.'),
     ('transits', dict(Omega_p1=0., cosi_p1=0., alphastar_p1=0.1), 'p1 has cosi_p1 and b_p1, and both define the inclination'),
     ('transits', dict(Omega_p1=0., a_p1=None), 'parameters of the astrometry: a_p1 or rho; alphastar_p1 or K_p1.'),
@@ -151,6 +159,25 @@ def test_errors_in_the_data(likelihood):
     with pytest.raises(ValueError, match='Gaia is the name of an instrument with radial-velocities and of one with astrometry'):
         juliet.load(priors=make_priors(dict(params, mu_Gaia=0.)), extra_loglikelihood=likelihood,
                     **{name: {'Gaia': values['R']} for name, values in data.items()})
+
+
+@pytest.mark.parametrize('matern_eps', [0.01, 0.1])
+def test_matern_eps(matern_eps, out_folder):
+    """The option of load for celerite's Matern kernel is also the one of the astrometry."""
+    params, data = CASES['GP'][0], simulate()
+    results = fit_without_sampling(params, out_folder, extra_loglikelihood=juliet.astrometry_likelihood(**data), matern_eps=matern_eps)
+    residuals = data['abscissa'] - juliet.astrometry_likelihood(**data).evaluate(parameter_values=PARAMETERS)
+    C = _celerite_matern(np.abs(data['t'][:, None] - data['t'][None, :]), 0.05, 30., matern_eps)
+    C += np.diag(data['err']**2 + PARAMETERS['sigma_w_Gaia']**2)
+    expected = -0.5 * (np.linalg.slogdet(2. * np.pi * C)[1] + residuals @ np.linalg.solve(C, residuals))
+    assert results.loglike(free_vector(results, params)) == pytest.approx(expected, abs=1e-6)
+
+
+def test_regressors_without_a_gaussian_process_give_a_warning():
+    data = simulate()
+    with pytest.warns(UserWarning, match='There are GP_regressors for Gaia, but no parameters of a Gaussian process'):
+        juliet.load(priors=make_priors(PARAMETERS),
+                    extra_loglikelihood=juliet.astrometry_likelihood(**data, GP_regressors=data['scan_angle']))
 
 
 def test_a_node_without_astrometry_gives_a_warning():

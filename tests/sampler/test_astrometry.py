@@ -25,35 +25,45 @@ def generate_priors(priors):
 
 # ------------------------------------------------------------------------------ Without planets: the posterior is known
 
-def exact_solution(data, width):
+def exact_solution(data, width, noise=0.):
     """
     The posterior of the five parameters of a star without planets, for flat priors of this width. The model is linear, so it is
-    a Gaussian. Returns its mean, its covariance matrix and the log-evidence.
+    a Gaussian. Returns its mean, its covariance matrix and the log-evidence. noise is the covariance matrix of the correlated noise.
     """
     years, angle = (data['t'] - J2017_5) / 365.25, np.radians(data['scan_angle'])
-    design = np.array([np.sin(angle), np.cos(angle), years * np.sin(angle), years * np.cos(angle), data['parallax_factor']]) / data['err']
+    C = np.diag(data['err']**2) + noise
+    whiten = np.linalg.inv(np.linalg.cholesky(C))
+    design = np.array([np.sin(angle), np.cos(angle), years * np.sin(angle), years * np.cos(angle), data['parallax_factor']]) @ whiten.T
+    abscissa = whiten @ data['abscissa']
     covariance = np.linalg.inv(design @ design.T)
-    mean = covariance @ design @ (data['abscissa'] / data['err'])
-    residuals = data['abscissa'] / data['err'] - mean @ design
-    best = -0.5 * np.sum(residuals**2 + np.log(2. * np.pi * data['err']**2))
+    mean = covariance @ design @ abscissa
+    best = -0.5 * (np.sum((abscissa - mean @ design)**2) + np.linalg.slogdet(2. * np.pi * C)[1])
     return mean, covariance, best + 0.5 * np.linalg.slogdet(2. * np.pi * covariance)[1] - len(mean) * np.log(width)
 
 
-@pytest.mark.parametrize('sampler,module', [
-    ('dynesty', 'dynesty'),
-    ('dynamic_dynesty', 'dynesty'),
-    ('ultranest', 'ultranest'),
-    ('emcee', 'emcee'),
-    pytest.param('multinest', 'pymultinest', marks=pytest.mark.requires_multinest),
+@pytest.mark.parametrize('sampler,module,gp', [
+    ('dynesty', 'dynesty', False),
+    ('dynesty', 'dynesty', True),
+    ('dynamic_dynesty', 'dynesty', False),
+    ('ultranest', 'ultranest', False),
+    ('emcee', 'emcee', False),
+    pytest.param('multinest', 'pymultinest', False, marks=pytest.mark.requires_multinest),
 ])
-def test_five_parameters(sampler, module, out_folder):
-    """Every sampler finds the exact posterior and evidence, from the data of the astrometry only."""
+def test_five_parameters(sampler, module, gp, out_folder):
+    """Every sampler finds the exact posterior and evidence, from the data of the astrometry only. Also with correlated noise."""
     pytest.importorskip(module)
     truth = dict({name: PARAMETERS[name] for name in FIVE}, sigma_w_Gaia=0.)
-    data = simulate(truth)
-    mean, covariance, lnZ = exact_solution(data, 0.2)
-    priors = {name: ('uniform', [truth[name] - 0.1, truth[name] + 0.1]) for name in FIVE}
-    dataset = juliet.load(priors=generate_priors(dict(priors, sigma_w_Gaia=('fixed', 0.))), starting_point=truth,
+    data, noise, fixed = simulate(truth), 0., {'sigma_w_Gaia': 0.}
+    if gp:
+        # (The Matern kernel, with a standard deviation of twice the errors and a length-scale of 30 days.)
+        fixed.update(GP_sigma_Gaia=0.06, GP_malpha0_Gaia=1. / 30.**2)
+        r = np.sqrt(3.) * np.abs(data['t'][:, None] - data['t'][None, :]) / 30.
+        noise = 0.06**2 * (1. + r) * np.exp(-r)
+        data['abscissa'] = data['abscissa'] + np.random.RandomState(5).multivariate_normal(np.zeros(len(r)), noise)
+    mean, covariance, lnZ = exact_solution(data, 0.4, noise)
+    priors = {name: ('uniform', [truth[name] - 0.2, truth[name] + 0.2]) for name in FIVE}
+    priors.update({name: ('fixed', value) for name, value in fixed.items()})
+    dataset = juliet.load(priors=generate_priors(priors), starting_point=truth,
                           # (A short path for MultiNest: see test_recovery.py.)
                           out_folder='fit/' if sampler == 'multinest' else out_folder,
                           extra_loglikelihood=juliet.astrometry_likelihood(**data))

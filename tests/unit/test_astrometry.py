@@ -12,6 +12,7 @@ from juliet import orbits
 from juliet.models import astrometry as sky
 from tests.support.astrometry import J2017_5, PARAMETERS, orbit_of_the_star, scans, simulate, time_of_periastron
 from tests.support.build import build
+from tests.support.kernels import KERNELS
 
 pytestmark = pytest.mark.unit
 
@@ -101,6 +102,36 @@ def test_each_parameter_moves_the_star_as_documented():
     np.testing.assert_allclose(model(pmdec=1.), [-1., 0., 2. * diagonal], atol=1e-15)
     np.testing.assert_allclose(model(pmra=1.), [0., 0., 2. * diagonal], atol=1e-15)
     np.testing.assert_allclose(model(plx=2.), [1., -1.4, 0.2])
+    # Half of the acceleration times the square of the time:
+    np.testing.assert_allclose(model(accelra=0., acceldec=1.), [0.5, 0., 2. * diagonal], atol=1e-15)
+    np.testing.assert_allclose(model(accelra=1., acceldec=0.), [0., 0., 2. * diagonal], atol=1e-15)
+
+
+def test_an_acceleration_is_the_change_of_the_proper_motion(data):
+    """Seen from another reference epoch, the same star has the proper motion of that time."""
+    accelerated = dict(STAR, accelra=0.8, acceldec=-0.3)
+    moved = dict(accelerated)
+    for offset, motion, acceleration in (('dra_Gaia', 'pmra', 'accelra'), ('ddec_Gaia', 'pmdec', 'acceldec')):
+        moved[offset] += STAR[motion] * 2. + 0.5 * accelerated[acceleration] * 2.**2
+        moved[motion] += accelerated[acceleration] * 2.
+    later = juliet.astrometry_likelihood(**data, reference_epoch=J2017_5 + 2. * 365.25)
+    np.testing.assert_allclose(later.evaluate(parameter_values=moved),
+                               juliet.astrometry_likelihood(**data).evaluate(parameter_values=accelerated), atol=1e-10)
+
+
+def test_a_companion_with_a_very_long_period_is_an_acceleration(data):
+    """Over a small piece of its orbit, the star moves as with a constant acceleration, plus an offset and a proper motion."""
+    P = 1000. * 365.25
+    companion = dict(NOTHING, P_p1=P, t0_p1=J2017_5, ecc_p1=0., omega_p1=90., alphastar_p1=5000., inc_p1=60., Omega_p1=30.)
+    likelihood = juliet.astrometry_likelihood(**data)
+    step = 0.1 * 365.25
+    (e0, e1, e2), (n0, n1, n2) = likelihood.orbit(J2017_5 + step * np.array([-1., 0., 1.]), parameter_values=companion)
+    parabola = dict(NOTHING, dra_Gaia=e1, ddec_Gaia=n1, pmra=(e2 - e0) / 0.2, pmdec=(n2 - n0) / 0.2,
+                    accelra=(e2 - 2. * e1 + e0) / 0.01, acceldec=(n2 - 2. * n1 + n0) / 0.01)
+    expected = likelihood.evaluate(parameter_values=companion)
+    model, parts = likelihood.evaluate(parameter_values=parabola, return_components=True)
+    np.testing.assert_allclose(model, expected, atol=2e-2 * np.ptp(parts['acceleration']))
+    assert np.max(np.abs(expected - (model - parts['acceleration']))) > 0.1
 
 
 def test_the_reference_epoch_moves_the_offsets(data):
@@ -120,7 +151,8 @@ def test_recovers_the_simulated_star(data):
     np.testing.assert_allclose(residuals, noise, atol=1e-7)
 
 
-@pytest.mark.parametrize('parameters', [STAR, PARAMETERS, dict(PARAMETERS, **SECOND)], ids=['no planet', 'one', 'two'])
+@pytest.mark.parametrize('parameters', [STAR, PARAMETERS, dict(PARAMETERS, **SECOND), dict(PARAMETERS, accelra=0.1, acceldec=-0.2)],
+                         ids=['no planet', 'one', 'two', 'acceleration'])
 def test_likelihood(likelihood, data, parameters):
     model = likelihood.evaluate(parameter_values=parameters)
     expected = norm.logpdf(data['abscissa'], model, np.hypot(data['err'], parameters['sigma_w_Gaia'])).sum()
@@ -312,3 +344,119 @@ def test_orbit_samples(likelihood):
 def test_evaluate_needs_values(likelihood):
     with pytest.raises(ValueError, match='give parameter_values. Only results.astrometry'):
         likelihood.evaluate()
+
+
+# ----------------------------------------------------------------------------------------------- With a Gaussian process
+
+VARIANCES = ('sigma', 'B', 'S0')  # what sets the amplitude of the kernels
+
+
+def gp_values(kernel):
+    """The parameters of a kernel for the astrometry (those of the radial-velocities, with smaller amplitudes)."""
+    return {name: value * 0.01 if name in VARIANCES else value for name, value in KERNELS[kernel]['rv'].items()}
+
+
+def named(values, instrument='Gaia'):
+    return {'GP_{}_{}'.format(name, instrument): value for name, value in values.items()}
+
+
+def dense(kernel, values, x, residuals, variances):
+    """The log-likelihood of the residuals, and the prediction of the process at the data, from the whole covariance matrix."""
+    K = KERNELS[kernel]['closed_form'](np.abs(x[:, None] - x[None, :]), values, 'rv', 0.01)
+    C = K + np.diag(variances)
+    solved = np.linalg.solve(C, residuals)
+    return -0.5 * (len(x) * np.log(2. * np.pi) + np.linalg.slogdet(C)[1] + residuals @ solved), K @ solved
+
+
+def shuffled(data):
+    """The same data in another order: juliet must sort them for celerite, and return the model in the order of the user."""
+    order = np.random.RandomState(1).permutation(len(data['t']))
+    return {name: values[order] for name, values in data.items()}
+
+
+@pytest.mark.parametrize('regressor', ['t', 'scan_angle'])
+@pytest.mark.parametrize('kernel', KERNELS)
+def test_gaussian_process(kernel, regressor, data):
+    """The likelihood and the prediction of every kernel, against those of the dense matrices."""
+    data, values = shuffled(data), gp_values(kernel)
+    regressors = {} if regressor == 't' else {'GP_regressors': data[regressor]}
+    likelihood = juliet.astrometry_likelihood(**data, **regressors)
+    # (Two values in a row, as the object keeps the process from one evaluation to the next.)
+    for amplitude in (1., 2.):
+        values = {name: value * amplitude if name in VARIANCES else value for name, value in values.items()}
+        parameters = dict(PARAMETERS, **named(values))
+        white = likelihood.evaluate(parameter_values=PARAMETERS)
+        variances = data['err']**2 + PARAMETERS['sigma_w_Gaia']**2
+        loglike, prediction = dense(kernel, values, data[regressor], data['abscissa'] - white, variances)
+        assert likelihood(parameters) == pytest.approx(loglike, abs=1e-6)
+        model, parts = likelihood.evaluate(parameter_values=parameters, return_components=True)
+        np.testing.assert_allclose(parts['GP'], prediction, atol=1e-7)
+        np.testing.assert_allclose(model, white + prediction, atol=1e-7)
+
+
+def test_gaussian_process_with_two_regressors(data):
+    regressors = np.array([(data['t'] - J2017_5) / 100., data['scan_angle'] / 90.]).T
+    values = {'sigma': 0.05, 'alpha0': 0.5, 'alpha1': 2.}
+    likelihood = juliet.astrometry_likelihood(**data, GP_regressors=regressors)
+    residuals = data['abscissa'] - likelihood.evaluate(parameter_values=PARAMETERS)
+    differences = regressors[:, None, :] - regressors[None, :, :]
+    C = 0.05**2 * np.exp(-0.5 * (0.5 * differences[..., 0]**2 + 2. * differences[..., 1]**2))
+    C += np.diag(data['err']**2 + PARAMETERS['sigma_w_Gaia']**2)
+    expected = -0.5 * (np.linalg.slogdet(2. * np.pi * C)[1] + residuals @ np.linalg.solve(C, residuals))
+    assert likelihood(dict(PARAMETERS, **named(values))) == pytest.approx(expected, abs=1e-6)
+
+
+def test_gaussian_processes_of_two_instruments(data):
+    """Each instrument has its own process, or none; they can share its parameters, also with other data."""
+    both = {name: {'Gaia': values, 'Other': values[:40]} for name, values in data.items()}
+    likelihood = juliet.astrometry_likelihood(**both)
+    parameters = dict(PARAMETERS, dra_Other=0.1, ddec_Other=0.3, sigma_w_Other=0.05)
+    alone = {name: juliet.astrometry_likelihood(**{key: values[name] for key, values in both.items()}, instrument=name)
+             for name in ('Gaia', 'Other')}
+    gp = {'sigma': 0.05, 'rho': 30.}
+
+    def expected(*instruments):
+        values = {name: {key: value for key, value in parameters.items() if not key.endswith('_' + other)}
+                  for name, other in (('Gaia', 'Other'), ('Other', 'Gaia'))}
+        return sum(alone[name](dict(values[name], **(named(gp, name) if name in instruments else {}))) for name in alone)
+
+    for instruments, names in (((), {}), (('Gaia',), named(gp)), (('Other',), named(gp, 'Other')),
+                               (('Gaia', 'Other'), dict(named(gp), **named(gp, 'Other'))),
+                               (('Gaia', 'Other'), named(gp, 'Gaia_Other')),
+                               (('Gaia', 'Other'), {'GP_sigma_Gaia': 0.05, 'GP_sigma_Other': 0.05, 'GP_rho_TESS_Gaia_Other': 30.}),
+                               ((), named(gp, 'TESS'))):
+        assert likelihood(dict(parameters, **names)) == pytest.approx(expected(*instruments), rel=1e-10)
+    assert abs(expected('Gaia') - expected()) > 0.1
+
+
+def test_posterior_samples_with_a_gaussian_process(likelihood):
+    """evaluate gives the median of the models of the samples, each one with its own process."""
+    samples = {name: np.array([value, value]) for name, value in dict(PARAMETERS, **named({'sigma': 0.05, 'rho': 30.})).items()}
+    samples['GP_rho_Gaia'][1], samples['plx'][1] = 100., 13.61
+    models, _ = likelihood.evaluate(parameter_values=samples, return_samples=True)
+    for i in range(2):
+        one = likelihood.evaluate(parameter_values={name: values[i] for name, values in samples.items()})
+        np.testing.assert_allclose(models[i], one, rtol=1e-12)
+    # The orbit is only the one of the planet:
+    without_gp = {name: values for name, values in samples.items() if not name.startswith('GP_')}
+    np.testing.assert_array_equal(likelihood.orbit([2458000.], parameter_values=samples),
+                                  likelihood.orbit([2458000.], parameter_values=without_gp))
+
+
+def test_a_covariance_that_cant_be_factorized(likelihood):
+    """It is an impossible set of parameters, and it is counted (juliet.fit gives a warning with their number)."""
+    parameters = dict(PARAMETERS, GP_sigma_Gaia=1e12, GP_alpha0_Gaia=1e-9)
+    assert likelihood(parameters) == -np.inf
+    assert likelihood.gp_failures == 1
+
+
+def test_errors_in_the_gaussian_process(data):
+    with pytest.raises(ValueError, match=r'the GP parameters of instrument Gaia \(GP_sigma\) are not those of any kernel'):
+        juliet.astrometry_likelihood(**data)(dict(PARAMETERS, GP_sigma_Gaia=1.))
+    with pytest.raises(ValueError, match='GP_regressors of Gaia need one .* for each of its 90 measurements'):
+        juliet.astrometry_likelihood(**data, GP_regressors=data['t'][1:])
+    with pytest.raises(ValueError, match='give GP_regressors as the data'):
+        juliet.astrometry_likelihood(**data, GP_regressors={'Gaia': data['t']})
+    with pytest.raises(ValueError, match='GP_regressors has Hipparcos, but'):
+        juliet.astrometry_likelihood(**{name: {'Gaia': values} for name, values in data.items()},
+                                     GP_regressors={'Hipparcos': data['t']})

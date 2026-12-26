@@ -5,6 +5,7 @@ file finds its parameters among the priors of a fit, and computes its likelihood
 import copy
 import functools
 import re
+import types
 import warnings
 
 import numpy as np
@@ -16,6 +17,9 @@ __all__ = ['astrometry_likelihood']
 
 # J2017.5 (BJD), the reference epoch of Gaia DR4:
 GAIA_DR4_EPOCH = 2457936.875
+
+# The (optional) acceleration of the star:
+ACCELERATION = ('accelra', 'acceldec')
 
 # What juliet.fit returns for parameters that no model accepts:
 IMPOSSIBLE = -1e101
@@ -30,6 +34,8 @@ def _find_parameters(names, instruments):
         each instrument. E.g., ``{1: {'P': 'P_p1', ...}}`` and ``{'Gaia': {'dra': 'dra_Gaia', ...}}``.
     """
     missing = [name for name in ('plx', 'pmra', 'pmdec') if name not in names]
+    if any(name in names for name in ACCELERATION):
+        missing += ['{} (needed with {})'.format(*pair) for pair in (ACCELERATION, ACCELERATION[::-1]) if pair[0] not in names]
     offsets = {}
     for instrument in instruments:
         offsets[instrument] = {}
@@ -112,6 +118,11 @@ def _find_parameters(names, instruments):
     return planets, offsets
 
 
+def _gp_parameters(names, instrument):
+    """The names of the parameters of the Gaussian process of an instrument (e.g., GP_sigma_Gaia, or GP_Prot_TESS_Gaia if it is shared)."""
+    return [name for name in names if name.startswith('GP_') and instrument in name.split('_')[2:]]
+
+
 class astrometry_likelihood(object):
     """
     The likelihood of along-scan astrometry, such as the epoch astrometry of Gaia. Give it to :class:`juliet.load` as
@@ -125,6 +136,8 @@ class astrometry_likelihood(object):
 
     The model is the position, proper motion and parallax of the star, and its orbit around the barycenter for each planet that has
     an ``Omega_p1``, ``Omega_p2``, etc., in the priors. If the planet also transits, its inclination is the one of the transit model.
+    With ``accelra`` and ``acceldec`` in the priors, the proper motion changes with time at a constant rate. With the parameters of one
+    of juliet's Gaussian processes in the priors (e.g., ``GP_sigma_Gaia`` and ``GP_rho_Gaia``), the errors are correlated.
     The parameters are described in :ref:`priorsnparameters`.
 
     After the fit, ``results.astrometry`` is a copy of this object that has the priors and the posterior samples, as ``results.lc``
@@ -152,12 +165,19 @@ class astrometry_likelihood(object):
         photometric or radial-velocity instrument of the same fit can have this name.
 
     :param reference_epoch: (optional, float)
-        Time (BJD) at which ``dra`` and ``ddec`` are the offsets of the star. By default, J2017.5, which is that of Gaia DR4.
+        Time (BJD) at which ``dra`` and ``ddec`` are the offsets of the star and, if it accelerates, ``pmra`` and ``pmdec`` are its
+        proper motion. By default, J2017.5, which is that of Gaia DR4.
+
+    :param GP_regressors: (optional, array, or dictionary)
+        What the Gaussian process depends on, if there is one: an array with a value for each measurement or, for the kernels with
+        several external parameters, one of shape [number of measurements, number of parameters]. If the data are dictionaries, a
+        dictionary with an array for each instrument for which it isn't the time. By default, the times of the measurements.
 
     .. versionadded:: 2.3.0
     """
 
-    def __init__(self, t, abscissa, err, scan_angle, parallax_factor, instrument='Gaia', reference_epoch=GAIA_DR4_EPOCH):
+    def __init__(self, t, abscissa, err, scan_angle, parallax_factor, instrument='Gaia', reference_epoch=GAIA_DR4_EPOCH,
+                 GP_regressors=None):
         data = {'t': t, 'abscissa': abscissa, 'err': err, 'scan_angle': scan_angle, 'parallax_factor': parallax_factor}
         dictionaries = [isinstance(values, dict) for values in data.values()]
         if not any(dictionaries):
@@ -171,7 +191,10 @@ class astrometry_likelihood(object):
         # juliet.fit gives these to its copy (see _for_fit):
         self.priors = {}
         self.posteriors = None
-        self.ecclim, self.pl, self.pu = 1., 0., 1.
+        self.ecclim, self.pl, self.pu, self.matern_eps = 1., 0., 1., 0.01
+        # How many evaluations of the likelihood the solver of the Gaussian process couldn't compute:
+        self.gp_failures = 0
+        self._gps = {}
         for name, values in data.items():
             # (Masked values become NaN, which the checks below don't accept.)
             setattr(self, name, {instrument: np.ma.filled(np.ma.array(values[instrument], dtype=float, copy=True), np.nan)
@@ -181,6 +204,27 @@ class astrometry_likelihood(object):
             self._check_data(instrument)
             angle = np.radians(self.scan_angle[instrument])
             self._geometry[instrument] = ((self.t[instrument] - self.reference_epoch) / sky.YEAR, np.sin(angle), np.cos(angle))
+
+        if GP_regressors is None:
+            GP_regressors = {}
+        elif isinstance(GP_regressors, dict) != any(dictionaries):
+            raise ValueError('INPUT ERROR: give GP_regressors as the data: an array if they are arrays, or a dictionary if they are '
+                             'dictionaries.')
+        elif not isinstance(GP_regressors, dict):
+            GP_regressors = {instrument: GP_regressors}
+        self.GP_regressors = dict(self.t)
+        for instrument, values in GP_regressors.items():
+            if instrument not in self.inames:
+                raise ValueError('INPUT ERROR: GP_regressors has {}, but there is no astrometry with that name.'.format(instrument))
+            values = np.ma.filled(np.ma.array(values, dtype=float, copy=True), np.nan)
+            if values.ndim not in (1, 2) or len(values) != len(self.t[instrument]) or not np.all(np.isfinite(values)):
+                raise ValueError('INPUT ERROR: the GP_regressors of {} need one (finite) value, or one row, for each of its {} measurements. '
+                                 'Their shape is {}.'.format(instrument, len(self.t[instrument]), values.shape))
+            self.GP_regressors[instrument] = values
+
+    def __getstate__(self):
+        # (A copy, also one for another process, creates its own Gaussian processes.)
+        return dict(self.__dict__, _gps={})
 
     def _check_data(self, instrument):
         """Raises an error if the data of an instrument can't be used."""
@@ -236,6 +280,12 @@ class astrometry_likelihood(object):
                 warnings.warn('The orbit of p{0} on the sky is computed from K_p{0}, which has to be in m/s, but the errors of the radial-'
                               'velocities are very small (their median is {1:.2g}): are they in km/s? If so, convert them to '
                               'm/s.'.format(number, np.median(dataset.yerr_rv)))
+        # The Gaussian processes. (This raises an error if their parameters are not those of a kernel.)
+        for instrument in self.inames:
+            self._gp(dataset.priors, instrument)
+            if self.GP_regressors[instrument] is not self.t[instrument] and not _gp_parameters(dataset.priors, instrument):
+                warnings.warn('There are GP_regressors for {0}, but no parameters of a Gaussian process in the priors (e.g., GP_sigma_{0} and '
+                              'GP_rho_{0}), so there is none in the fit.'.format(instrument))
 
     def _describe_inputs(self):
         """What this likelihood depends on, for juliet.fit to know if the results in a folder are of the same fit."""
@@ -243,16 +293,43 @@ class astrometry_likelihood(object):
         for instrument in self.inames:
             inputs['astrometry of ' + instrument] = np.array([getattr(self, name)[instrument] for name in (
                 't', 'abscissa', 'err', 'scan_angle', 'parallax_factor')])
+            if _gp_parameters(self.priors, instrument):
+                inputs['GP regressors of the astrometry of ' + instrument] = self.GP_regressors[instrument]
+                inputs['matern_eps'] = self.matern_eps
         return inputs
 
-    def _for_fit(self, priors, ecclim, pl, pu):
+    def _for_fit(self, priors, ecclim, pl, pu, matern_eps=0.01):
         """
-        A copy of this object for a fit: with its priors, the largest eccentricity it allows, and the limits of the planet-to-star
-        radius ratio (which define the impact parameter of a planet with ``r1_p1`` and ``r2_p1``).
+        A copy of this object for a fit: with its priors, the largest eccentricity it allows, the limits of the planet-to-star
+        radius ratio (which define the impact parameter of a planet with ``r1_p1`` and ``r2_p1``), and celerite's parameter for the
+        Matern kernels.
         """
         new = copy.copy(self)
-        new.priors, new.ecclim, new.pl, new.pu = priors, ecclim, pl, pu
+        new.priors, new.ecclim, new.pl, new.pu, new.matern_eps = priors, ecclim, pl, pu, matern_eps
         return new
+
+    def _gp(self, names, instrument):
+        """
+        The Gaussian process of an instrument and the order of the data in it, or None if there are no parameters of one among
+        these names.
+        """
+        gp_names = _gp_parameters(names, instrument)
+        if not gp_names:
+            return None
+        jitters = [name for name in names if name.startswith('sigma_w_') and instrument in name.split('_')[2:]]
+        key = (instrument, self.matern_eps, *gp_names, *jitters)
+        if key not in self._gps:
+            from .fit import gaussian_process  # (juliet/fit.py imports this file.)
+            X = self.GP_regressors[instrument]
+            if X.ndim == 2 and X.shape[1] == 1:
+                X = X[:, 0]
+            # (celerite needs them in order.)
+            order = np.argsort(X, kind='stable') if X.ndim == 1 else np.arange(len(X))
+            data = types.SimpleNamespace(priors=dict.fromkeys(gp_names + jitters), GP_astrometry_arguments={instrument: X[order]},
+                                         yerr_astrometry={instrument: self.err[instrument][order]})
+            # (With this few data, george's exact solver is fast enough.)
+            self._gps[key] = gaussian_process(data, 'astrometry', instrument, george_hodlr=False, matern_eps=self.matern_eps), order
+        return self._gps[key]
 
     def _orbits(self, parameters, planets):
         """The arguments of sky.orbit for each planet, or None if there are no such orbits or if the periods are not in order."""
@@ -301,6 +378,8 @@ class astrometry_likelihood(object):
         north = parameters[offsets['ddec']] + parameters['pmdec'] * years
         parts = {'position': sky.along_scan(east, north, sin_scan, cos_scan),
                  'parallax': parameters['plx'] * self.parallax_factor[instrument]}
+        if ACCELERATION[0] in parameters:
+            parts['acceleration'] = sky.along_scan(*(0.5 * parameters[name] * years**2 for name in ACCELERATION), sin_scan, cos_scan)
         for number, arguments in planet_orbits.items():
             parts['p{}'.format(number)] = sky.along_scan(*sky.orbit(self.t[instrument], *arguments), sin_scan, cos_scan)
         return parts
@@ -308,8 +387,9 @@ class astrometry_likelihood(object):
     def __call__(self, parameters):
         """
         The log-likelihood of the data, for a dictionary with the value of every parameter. Its errors are Gaussian, with ``sigma_w``
-        added in quadrature.
+        added in quadrature, and correlated if there is a Gaussian process.
         """
+        from .fit import GP_SOLVER_ERRORS
         planets, offsets = _find_parameters(tuple(parameters), self.inames)
         planet_orbits = self._orbits(parameters, planets)
         if planet_orbits is None:
@@ -318,9 +398,30 @@ class astrometry_likelihood(object):
         for instrument in self.inames:
             residuals = self.abscissa[instrument] - sum(
                 self._parts(parameters, instrument, offsets[instrument], planet_orbits).values())
+            gp = self._gp(parameters, instrument)
+            if gp is not None:
+                process, order = gp
+                try:
+                    process.set_parameter_vector(parameters)
+                    log_likelihood += process.GP.log_likelihood(residuals[order])
+                except GP_SOLVER_ERRORS:
+                    self.gp_failures += 1
+                    return -np.inf
+                continue
             variances = self.err[instrument]**2 + parameters[offsets[instrument]['sigma_w']]**2
             log_likelihood -= 0.5 * np.sum(residuals**2 / variances + np.log(2. * np.pi * variances))
         return log_likelihood
+
+    def _add_gp(self, parts, parameters, instrument):
+        """Adds, to the parts of the model, the prediction of the Gaussian process given the residuals (if there is one)."""
+        gp = self._gp(parameters, instrument)
+        if gp is not None:
+            process, order = gp
+            process.set_parameter_vector(parameters)
+            prediction = np.empty(len(order))
+            prediction[order] = process.predict((self.abscissa[instrument] - sum(parts.values()))[order], process.X)
+            parts['GP'] = prediction
+        return parts
 
     def _each_sample(self, parameter_values, all_samples, nsamples):
         """
@@ -335,7 +436,9 @@ class astrometry_likelihood(object):
         values = {name: prior['hyperparameters'] for name, prior in self.priors.items() if prior['distribution'].lower() == 'fixed'}
         values.update(parameter_values)
         planets, offsets = _find_parameters(tuple(values), self.inames)
-        names = ['plx', 'pmra', 'pmdec'] + [name for group in (*planets.values(), *offsets.values()) for name in group.values()]
+        names = ['plx', 'pmra', 'pmdec'] + [name for name in ACCELERATION if name in values]
+        names += [name for group in (*planets.values(), *offsets.values()) for name in group.values()]
+        names += sorted({name for instrument in self.inames for name in _gp_parameters(values, instrument)})
 
         # An array for each parameter. (The ones given as a number have the same value in all samples.)
         columns = np.broadcast_arrays(*[np.atleast_1d(values[name]) for name in names])
@@ -353,7 +456,7 @@ class astrometry_likelihood(object):
     def evaluate(self, instrument=None, parameter_values=None, all_samples=False, nsamples=1000, return_samples=False,
                  return_err=False, alpha=0.68, return_components=False):
         """
-        The model at the times and scans of the data. The arguments are those of :meth:`juliet.model.evaluate_model` with the same
+        The model at the times and scans of the data (including the Gaussian process, if there is one). The arguments are those of :meth:`juliet.model.evaluate_model` with the same
         name.
 
         :param instrument: (optional, string)
@@ -380,7 +483,7 @@ class astrometry_likelihood(object):
 
         :param return_components: (optional, boolean)
             If ``True``, return also a dictionary with the median of each part of the model: ``position`` (the offsets and the proper
-            motion), ``parallax`` and the orbit of each planet, ``p1``, ``p2``, etc.
+            motion), ``parallax``, ``acceleration`` and ``GP`` (if they are in the fit) and the orbit of each planet, ``p1``, ``p2``, etc.
 
         :return: The median of the models, in mas. If more is asked for, in this order: the models of the samples (an array of shape
             [number of samples, number of measurements]), their median, the upper limit, the lower limit, and the components.
@@ -390,7 +493,7 @@ class astrometry_likelihood(object):
         if instrument not in self.inames:
             raise ValueError('INPUT ERROR: there is no astrometry of {}. Give one of these as the instrument: {}.'.format(
                 instrument, ', '.join(self.inames)))
-        parts = [self._parts(sample, instrument, offsets[instrument], planet_orbits)
+        parts = [self._add_gp(self._parts(sample, instrument, offsets[instrument], planet_orbits), sample, instrument)
                  for sample, planet_orbits, offsets in self._each_sample(parameter_values, all_samples, nsamples)]
         models = np.array([sum(part.values()) for part in parts])
         out = [np.median(models, axis=0)]

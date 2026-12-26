@@ -49,6 +49,10 @@ def astrometry():
     return PARAMETERS, {'extra_loglikelihood': juliet.astrometry_likelihood(**simulate())}
 
 
+def astrometry_with_a_gp():
+    return dict(PARAMETERS, GP_sigma_Gaia=0.05, GP_rho_Gaia=30.), astrometry()[1]
+
+
 def velocities_and_astrometry():
     params, data = velocities()
     return dict(params, **dict(PARAMETERS, K_p1=300.)), dict(data, **astrometry()[1])
@@ -65,6 +69,7 @@ CASES = {
     'rv_george_global_gp': lambda: velocities('SEKernel'),
     'joint_with_gps': joint,
     'astrometry': astrometry,
+    'astrometry_gp': astrometry_with_a_gp,
     'rv_and_astrometry': velocities_and_astrometry,
 }
 
@@ -104,7 +109,7 @@ def test_logprob_and_prior_transform_survive_pickling(case, out_folder):
 
 
 # (Global GPs are left out: evaluate() without t fails for them today. See GLOBAL_STATE in test_evaluate_matrix.py.)
-@pytest.mark.parametrize('case', ['lc', 'lc_celerite_gp', 'lc_george_gp', 'rv', 'astrometry', 'rv_and_astrometry'])
+@pytest.mark.parametrize('case', ['lc', 'lc_celerite_gp', 'lc_george_gp', 'rv', 'astrometry', 'astrometry_gp', 'rv_and_astrometry'])
 def test_results_object_survives_pickling(case, out_folder):
     """Users save fit results with pickle to plot them later."""
     params, data = CASES[case]()

@@ -2321,7 +2321,8 @@ class fit(object):
         # If it is one of astrometry, use a copy of it with the options of this fit (as self.lc and self.rv below):
         self.astrometry = None
         if self.extra_loglikelihood_boolean and isinstance(self.extra_loglikelihood['loglikelihood'], astrometry_likelihood):
-            self.astrometry = self.extra_loglikelihood['loglikelihood']._for_fit(data.priors, self.ecclim, self.pl, self.pu)
+            self.astrometry = self.extra_loglikelihood['loglikelihood']._for_fit(data.priors, self.ecclim, self.pl, self.pu,
+                                                                                 data.matern_eps)
             self.extra_loglikelihood = {'loglikelihood': self.astrometry}
 
         # Define prefixes in case saving is turned on (i.e., user passed an out_folder). PyMultiNest and dynesty ones are set by hand. For the rest, use the new
@@ -2995,7 +2996,7 @@ class fit(object):
 
         # Likelihood evaluations whose GP covariance the solver couldn't factorize got -inf. Count them (only those of
         # this process: with nthreads, the other processes' evaluations aren't counted):
-        gp_failures = sum(model.gp_failures for model in (getattr(self, 'lc', None), getattr(self, 'rv', None))
+        gp_failures = sum(model.gp_failures for model in (getattr(self, 'lc', None), getattr(self, 'rv', None), self.astrometry)
                           if model is not None)
         if gp_failures > 0:
             warnings.warn('The GP solver could not compute the likelihood of {} of the parameter sets tried (the GP '
@@ -5962,6 +5963,7 @@ class gaussian_process(object):
 
     :param model_type: (string)
         A string defining the type of data the GP will be modelling. Can be either ``lc`` (for photometry) or ``rv`` (for radial-velocities).
+        (:class:`juliet.astrometry_likelihood` uses ``astrometry``, with an object of its own as ``data``.)
 
     :param instrument: (string)
         A string indicating the name of the instrument the GP is being applied to. This string simplifies cross-talk with juliet's ``posteriors``
@@ -6274,6 +6276,8 @@ class gaussian_process(object):
             if instrument is None:
                 instrument = 'rv'
             self.sigma_factor = 1.
+        elif self.model_type == 'astrometry':
+            self.sigma_factor = 1.
         else:
             raise Exception(
                 'Model type ' + model_type +
@@ -6325,6 +6329,8 @@ class gaussian_process(object):
                     self.yerr = data.yerr_rv
             else:
                 self.yerr = None
+        elif self.model_type == 'astrometry':
+            self.X, self.yerr = data.GP_astrometry_arguments[instrument], data.yerr_astrometry[instrument]
 
         # Fix sizes of regressors if wrong:
         if len(self.X.shape) == 2:

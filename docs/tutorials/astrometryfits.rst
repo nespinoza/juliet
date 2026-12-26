@@ -28,7 +28,7 @@ previous tutorials, i.e.,
 
 :math:`\mathcal{M}_{i}(t) + \epsilon_i(t)`,
 
-where :math:`\epsilon_i(t)` is a noise model for instrument :math:`i`, which here we assume is white-gaussian noise (i.e., :math:`\epsilon_i(t)\sim \mathcal{N}(0,\sqrt{\sigma_i(t)^2 + \sigma_{w,i}^2})`,
+where :math:`\epsilon_i(t)` is a noise model for instrument :math:`i`, which here we assume is white-gaussian noise --- we will play with Gaussian Processes below --- (i.e., :math:`\epsilon_i(t)\sim \mathcal{N}(0,\sqrt{\sigma_i(t)^2 + \sigma_{w,i}^2})`,
 where :math:`\sigma_{w,i}` is a jitter term), and where the deterministic part of the model is given by
 
 :math:`\mathcal{M}_{i}(t) = \left[\Delta\alpha_{*,i} + \mu_{\alpha*}(t-t_\mathrm{ref}) + E(t)\right]\sin\theta + \left[\Delta\delta_i + \mu_{\delta}(t-t_\mathrm{ref}) + N(t)\right]\cos\theta + \varpi f_\varpi`.
@@ -244,6 +244,45 @@ and simply repeat the calculation until the result doesn't change. The only thin
     print('Mass: {0:.1f} +/- {1:.1f} Jupiter masses'.format(np.median(Mp), np.std(Mp)))
 
 This gives :math:`10.8 \pm 0.5` Jupiter masses --- and that's from the *Gaia* data alone.
+
+What about systematics?
++++++++++++++++++++++++
+
+So far we have assumed that the errors of the measurements are independent of each other. But what if there is something else in the data that we don't know about? Just as with lightcurves and radial-velocities, we can use a Gaussian Process
+(GP) to find out. All the kernels described in the :ref:`gps` tutorial can be used here as well: to add one, simply define priors for its parameters, using the name of the instrument (``GP_sigma_Gaia``, ``GP_rho_Gaia``, etc.).
+By default, the GP depends on time. Let us then add a Matern kernel to our 1-planet fit, for which ``GP_sigma_Gaia`` is the standard deviation of the GP (in mas) and ``GP_rho_Gaia`` its time-scale (in days):
+
+.. code-block:: python
+
+    # Add a GP to the priors of the 1-planet fit:
+    params_gp = params + ['GP_sigma_Gaia', 'GP_rho_Gaia']
+    dists_gp = dists + ['loguniform', 'loguniform']
+    hyperps_gp = hyperps + [[1e-3,1.], [0.1,100.]]
+
+    priors = {}
+
+    for param, dist, hyperp in zip(params_gp, dists_gp, hyperps_gp):
+        priors[param] = {}
+        priors[param]['distribution'], priors[param]['hyperparameters'] = dist, hyperp
+
+    # Load and fit:
+    dataset = juliet.load(priors = priors, extra_loglikelihood = astrometry,\
+                          out_folder = 'gaia4_1planet_gp')
+    results_gp = dataset.fit()
+
+    print('Log-evidence without a GP: {0:.1f}'.format(results1.posteriors['lnZ']))
+    print('Log-evidence with a GP: {0:.1f}'.format(results_gp.posteriors['lnZ']))
+
+This gives a log-evidence of 127.3 with the GP, versus 129.7 without it. In other words, the GP doesn't help, and the data are happy with just a jitter: ``GP_sigma_Gaia`` goes down to about 0.003 mas (ten times smaller than the typical errorbar), and
+the parameters of the planet are the same as before --- the period is now :math:`578.5 \pm 3.6` days. It is nice to know that our planet was not a victim (or a product!) of this kind of systematics.
+
+Systematics don't have to depend on time, though. If you suspect that they depend on, e.g., the direction of the scans, pass that to the ``GP_regressors`` flag when creating the object, i.e.,
+``juliet.astrometry_likelihood(t, w, werr, angle, factor, GP_regressors = angle)``. The length-scale of the GP is then in degrees. We tried this one as well, with the same outcome.
+
+.. warning::
+   GPs are flexible --- so flexible that they can also explain your planet! We tried a fit with the GP and *without* the planet, and its log-evidence is almost 50 larger than the one of our first fit, which had neither of the two. In this case there is no doubt, because
+   the model with the planet is still better than that one, by almost another 50. But for a smaller signal, or for one with a period similar to the time-span of the data, it might not be so clear. So always compare the evidence of the
+   models with and without the GP and the planet, and be careful with GPs whose time-scales can be similar to the period of the planet.
 
 Joint astrometry and radial-velocity fits
 ------------------------------------------
@@ -517,8 +556,8 @@ Before you go and fit your favorite star, here are some details that can be hand
   the astrometric model. So a fit with an inner planet that transits and an outer one that is only seen by *Gaia* is possible too.
 - **Companions that are not planets.** If the companion is another star, its light also matters: *Gaia* sees the center of light of the pair, which usually moves less than the brightest star does. In this case, define priors for both ``K_p1`` and ``alphastar_p1``, and ``juliet`` will fit
   them as independent parameters.
-- **What is not in the model (yet!).** The model doesn't include accelerations, which might be important for stars with companions in very long-period orbits and for a few nearby, fast-moving stars. The errors of the different measurements are also assumed to be independent of each other.
-  And, if there are transit-timing variations, these have to be parametrized as perturbations (``dt_p1_instrument_n``; see the :ref:`ttvs` tutorial).
+- **Companions with very long periods.** If the period of a companion is much longer than the data, we only see a small piece of its orbit: the proper motion of the star seems to change with time. In this case, you can add an *acceleration* to the model with the parameters ``accelra`` and ``acceldec`` (in mas/year\ :sup:`2`), either alone or along with the orbits of other planets --- just as we did with the slopes in the :ref:`rvfits` tutorial. The very same parameters are useful for a few nearby, fast-moving stars, whose proper motion changes simply because their distance and our perspective do.
+- **Transit-timing variations.** If a planet has both transits and an orbit on the sky, these have to be parametrized as perturbations (``dt_p1_instrument_n``; see the :ref:`ttvs` tutorial).
 - **The individual detectors.** Up to nine CCDs measure the position of the star in each crossing. By default, ``juliet.get_all_Gaia_data`` returns their weighted mean, but you can get the individual measurements with ``get_ccds = True``. For Gaia-4 we tried both and the results are the same, but
   with the latter there are nine times more datapoints to fit. The mean has another advantage: if all the CCDs have an error in common in a given crossing, the jitter term takes care of it.
 - **Which star did I download?** The function prints the *Gaia* DR4 source it found for the name you gave it. If it is not your star, you can pass its DR4 ``source_id`` instead of its name (or its DR3 one, as ``'Gaia DR3 1457486023639239296'``). With ``get_all = True`` it also returns the information
