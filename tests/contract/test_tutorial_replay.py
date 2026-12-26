@@ -23,7 +23,7 @@ SNIPPETS = {
     'user/quicktest': {15: 'priors, times and flux stand for the reader\'s own data'},
     'tutorials/multithreading': {42: 'assumes a dataset from another tutorial'},
     'tutorials/transitfits': {484: 'assumes the LCOGT and SWOPE data and priors are loaded'},
-    'tutorials/astrometryfits': {368: 'downloads its data from the archive of Gaia'},
+    'tutorials/astrometryfits': {52: 'downloads its data from the archive of Gaia'},
 }
 
 # Blocks that raise today. {page: {line: why}}; none since juliet 2.2.11 (step 1.7c).

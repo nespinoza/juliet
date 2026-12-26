@@ -21,11 +21,20 @@ pytestmark = pytest.mark.contract
 # The planet of the astrometry as the second one, with its semi-amplitude and without alphastar:
 OUTER = {name.replace('p1', 'p2'): value for name, value in PARAMETERS.items() if name != 'alphastar_p1'}
 OUTER['K_p2'] = 300.
+# The parameters of the star, and those that give an orbit on the sky to a planet with transits:
+STAR = {name: PARAMETERS[name] for name in ('dra_Gaia', 'ddec_Gaia', 'pmra', 'pmdec', 'plx', 'sigma_w_Gaia')}
+SAME = dict(STAR, Omega_p1=170.)
 CASES = {
     'alone': (PARAMETERS, {}),
     'rv': (dict(rv_parameters(('R',)), **OUTER), rv_data(('R',))),
     'transits': (dict(transit_parameters(), **OUTER), lc_data()),
     'all': (dict(rv_parameters(('R',)), **dict(transit_parameters(), **OUTER)), dict(lc_data(), **rv_data(('R',)))),
+    # The transits, the radial-velocities and the astrometry of the same planet:
+    'same planet': (dict(transit_parameters(), alphastar_p1=0.26, **SAME), lc_data()),
+    'same planet, all': (dict(rv_parameters(('R',)), **dict(transit_parameters(), **SAME)), dict(lc_data(), **rv_data(('R',)))),
+    # With transit-timing variations (and with its transit times instead there is an error: see tests/unit/test_astrometry.py):
+    'same planet, TTVs': (dict(transit_parameters(), alphastar_p1=0.26, dt_p1_A_0=0.002, dt_p1_A_1=-0.003, dt_p1_A_2=0.001, **SAME),
+                          lc_data()),
 }
 
 
@@ -68,6 +77,38 @@ def test_results(likelihood, out_folder):
         assert sorted(line.split()[0] for line in f.readlines()[1:]) == sorted(set(PARAMETERS) - set(fixed))
 
 
+@pytest.mark.parametrize('pl,pu', [(0., 1.), (0.05, 0.5)])
+def test_a_planet_with_transits_and_an_orbit_on_the_sky(pl, pu, likelihood, out_folder):
+    """The inclination of the astrometry is the one of the transit model, also with r1 and r2 and with other limits for p."""
+    params = dict(transit_parameters(), alphastar_p1=0.26, **SAME)
+    params['a_p1'] = 1.5
+    del params['b_p1'], params['p_p1']
+    params.update(r1_p1=0.7, r2_p1=0.2)
+    limits = dict(pl=pl, pu=pu)
+    results = fit_without_sampling(params, out_folder + 'with/', extra_loglikelihood=likelihood, fit_kwargs=limits, **lc_data())
+    without = fit_without_sampling(params, out_folder + 'without/', fit_kwargs=limits, **lc_data())
+    b = juliet.orbits.bp_from_r1r2(0.7, 0.2, pl, pu)[0]
+    sky = {name: value for name, value in params.items() if name not in ('r1_p1', 'r2_p1', 'a_p1')}
+    expected = without.loglike(free_vector(without, params)) + likelihood(dict(sky, cosi_p1=b / 1.5))
+    assert results.loglike(free_vector(results, params)) == pytest.approx(expected, rel=1e-12)
+    # The orbit is far from edge-on, so the inclination matters:
+    assert abs(likelihood(dict(sky, cosi_p1=b / 1.5)) - likelihood(dict(sky, cosi_p1=0.))) > 10.
+
+
+def test_a_negative_impact_parameter_is_the_same_transit(likelihood, out_folder):
+    """It is an inclination above 90 degrees: the same light curve, and another orbit on the sky."""
+    params = dict(transit_parameters(), alphastar_p1=0.26, **SAME)
+    params['a_p1'] = 1.5
+    opposite = dict(params, b_p1=-params['b_p1'])
+    without = fit_without_sampling(params, out_folder + 'without/', **lc_data())
+    lightcurve = without.loglike(free_vector(without, params))
+    assert without.loglike(free_vector(without, opposite)) == lightcurve
+    results = fit_without_sampling(params, out_folder + 'with/', extra_loglikelihood=likelihood, **lc_data())
+    for values in (params, opposite):
+        assert results.loglike(free_vector(results, values)) == pytest.approx(lightcurve + likelihood(values), rel=1e-12)
+    assert abs(likelihood(params) - likelihood(opposite)) > 1.
+
+
 def test_ecclim(likelihood, out_folder):
     for ecclim, finite in ((0.36, True), (0.34, False)):  # the eccentricity is 0.35
         results = fit_without_sampling(PARAMETERS, out_folder, extra_loglikelihood=likelihood, fit_kwargs=dict(ecclim=ecclim))
@@ -85,7 +126,8 @@ def with_changes(params, changes):
 @pytest.mark.parametrize('case,changes,message', [
     ('alone', dict(plx=None), r'INPUT ERROR: there are no priors \(or values\) for these parameters of the astrometry: plx.'),
     ('all', dict(t0_p2=None), 'parameters of the astrometry: t0_p2.'),
-    ('transits', dict(node_p1=0., cosi_p1=0., alphastar_p1=0.1), 'p1 has an impact parameter and an orbit on the sky'),
+    ('transits', dict(Omega_p1=0., cosi_p1=0., alphastar_p1=0.1), 'p1 has cosi_p1 and b_p1, and both define the inclination'),
+    ('transits', dict(Omega_p1=0., a_p1=None), 'parameters of the astrometry: a_p1 or rho; alphastar_p1 or K_p1.'),
 ])
 def test_errors_in_the_priors(case, changes, message, likelihood, out_folder):
     params, data = CASES[case]
@@ -109,6 +151,19 @@ def test_errors_in_the_data(likelihood):
     with pytest.raises(ValueError, match='Gaia is the name of an instrument with radial-velocities and of one with astrometry'):
         juliet.load(priors=make_priors(dict(params, mu_Gaia=0.)), extra_loglikelihood=likelihood,
                     **{name: {'Gaia': values['R']} for name, values in data.items()})
+
+
+def test_a_node_without_astrometry_gives_a_warning():
+    """Omega_p1 and omega_p1 only differ in the case of a letter."""
+    params, data = CASES['rv']
+    params = {name: value for name, value in params.items() if name in rv_parameters(('R',))}
+    with pytest.warns(UserWarning, match='Omega_p1 is in the priors, but there is no astrometry.* is omega_p1, in lowercase'):
+        juliet.load(priors=make_priors(dict(params, Omega_p1=90.)), **data)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        juliet.load(priors=make_priors(params), **data)
+        # A function of the user can have a parameter with that name:
+        juliet.load(priors=make_priors(dict(params, Omega_p1=90.)), extra_loglikelihood=lambda parameters: 0., **data)
 
 
 def test_a_planet_that_is_not_in_the_radial_velocities_gives_a_warning(likelihood):

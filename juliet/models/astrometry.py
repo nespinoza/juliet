@@ -3,7 +3,7 @@ The motion of a star on the sky, as astrometry sees it: its position and proper 
 barycenter of the system, one for each planet.
 
 **Units.** Positions, parallaxes and the sizes of the orbits are in milliarcseconds (mas), and times and periods in days. All angles
-here are in **radians**, as in ``juliet/orbits.py``. ``omega_p1``, ``node_p1`` and ``inc_p1``, in contrast, are in degrees.
+here are in **radians**, as in ``juliet/orbits.py``. ``omega_p1``, ``Omega_p1`` and ``inc_p1``, in contrast, are in degrees.
 
 **Directions.** Positions are offsets towards the east (in right ascension, times the cosine of the declination) and towards the
 north (in declination). Angles on the sky go from north through east: along a scan of angle 0, the coordinate of the star grows

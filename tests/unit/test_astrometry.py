@@ -156,6 +156,35 @@ def test_parametrizations_of_the_same_orbit(likelihood):
     assert likelihood(dict(PARAMETERS, K_p1=2. * K)) == expected
 
 
+def test_the_inclination_of_a_planet_that_transits(likelihood):
+    """It is the one of its transit model, which comes from the impact parameter. A negative one is an inclination above 90 degrees."""
+    q, a = without(PARAMETERS, 'inc_p1'), 3.
+    ecc, omega = q['ecc_p1'], np.radians(q['omega_p1'])
+    # The impact parameter of an orbit with the inclination of PARAMETERS, 120 degrees, from its definition: the distance on the
+    # sky between the centers of the star and the planet at the transit, where the true anomaly is pi/2 - omega.
+    b = a * (1. - ecc**2) / (1. + ecc * np.cos(np.pi / 2. - omega)) * np.cos(np.radians(PARAMETERS['inc_p1']))
+    assert b < 0.
+    expected = likelihood(PARAMETERS)
+    assert likelihood(dict(q, b_p1=b, a_p1=a, p_p1=0.1)) == pytest.approx(expected, rel=1e-12)
+    # The same, with the stellar density (Kepler's third law):
+    rho = 3. * np.pi * a**3 / (orbits.G * (q['P_p1'] * 86400.)**2)
+    assert likelihood(dict(q, b_p1=b, rho=rho)) == pytest.approx(expected, rel=1e-9)
+    # The transit model uses rho if there is an a_p1 too, and so does this one:
+    assert likelihood(dict(q, b_p1=b, rho=rho, a_p1=a / 2.)) == pytest.approx(expected, rel=1e-9)
+    # With the other sign, the star turns the other way:
+    other = likelihood(dict(q, b_p1=-b, a_p1=a))
+    assert other == pytest.approx(likelihood(dict(q, cosi_p1=0.5)), rel=1e-12) and other < expected - 100.
+
+    # With r1 and r2, the impact parameter depends on the limits of the planet-to-star radius ratio, which are options of the fit:
+    for pl, pu in ((0., 1.), (0.05, 0.5)):
+        for r1, r2 in ((0.8, 0.3), (0.1, 0.6)):
+            b = orbits.bp_from_r1r2(r1, r2, pl, pu)[0]
+            cosi = orbits.cos_inclination(a, b, ecc, omega)
+            assert 0.2 < cosi < 1.
+            in_a_fit = likelihood._for_fit({}, 1., pl, pu)
+            assert in_a_fit(dict(q, r1_p1=r1, r2_p1=r2, a_p1=a)) == pytest.approx(likelihood(dict(q, cosi_p1=cosi)), rel=1e-12)
+
+
 def test_the_same_motion_with_omega_and_the_node_at_the_other_side(likelihood):
     """
     Astrometry alone can't tell apart (omega, node) from both plus 180 degrees: only the radial-velocities know if the star
@@ -164,10 +193,10 @@ def test_the_same_motion_with_omega_and_the_node_at_the_other_side(likelihood):
     q = PARAMETERS
     tp = orbits.time_of_periastron(q['t0_p1'], q['P_p1'], q['ecc_p1'], np.radians(q['omega_p1']))
     other_t0 = orbits.time_of_transit(tp, q['P_p1'], q['ecc_p1'], np.radians(q['omega_p1'] + 180.))
-    opposite = dict(q, omega_p1=q['omega_p1'] + 180., node_p1=q['node_p1'] + 180., t0_p1=other_t0)
+    opposite = dict(q, omega_p1=q['omega_p1'] + 180., Omega_p1=q['Omega_p1'] + 180., t0_p1=other_t0)
     assert abs(other_t0 - q['t0_p1']) > 50.
     assert likelihood(opposite) == pytest.approx(likelihood(q), rel=1e-9)
-    assert likelihood(dict(opposite, node_p1=q['node_p1'])) < likelihood(q) - 1000.
+    assert likelihood(dict(opposite, Omega_p1=q['Omega_p1'])) < likelihood(q) - 1000.
 
 
 def test_a_planet_without_mass_does_not_move_the_star(likelihood):
@@ -178,6 +207,7 @@ def test_a_planet_without_mass_does_not_move_the_star(likelihood):
     {'ecc_p1': 1.}, {'ecc_p1': -0.1}, {'P_p1': 0.}, {'P_p1': np.nan}, {'P_p2': 500.},
     {'inc_p1': None, 'cosi_p1': 1.01}, {'ecc_p1': None, 'omega_p1': None, 'secosomega_p1': 0.8, 'sesinomega_p1': 0.8},
     {'inc_p1': None, 'cosi_p1': 1., 'alphastar_p1': None, 'K_p1': 10.},
+    {'inc_p1': None, 'b_p1': 4., 'a_p1': 3.}, {'inc_p1': None, 'b_p1': -4., 'a_p1': 3.}, {'inc_p1': None, 'b_p1': 0.5, 'a_p1': 0.},
 ], ids=str)
 def test_parameters_without_an_orbit(likelihood, change):
     parameters = {name: value for name, value in dict(PARAMETERS, **SECOND).items() if name not in change}
@@ -191,9 +221,15 @@ def test_parameters_without_an_orbit(likelihood, change):
 
 @pytest.mark.parametrize('removed,added,message', [
     (['plx', 'dra_Gaia'], {}, 'for these parameters of the astrometry: plx; dra_Gaia.'),
-    (['P_p1', 'inc_p1', 'alphastar_p1'], {}, 'astrometry: P_p1; inc_p1 or cosi_p1; alphastar_p1 or K_p1.'),
+    (['P_p1', 'inc_p1', 'alphastar_p1'], {},
+     r'astrometry: P_p1; inc_p1 or cosi_p1 \(or, if it transits, b_p1\); alphastar_p1 or K_p1.'),
+    ([], {'b_p1': 0.2, 'a_p1': 10.}, 'p1 has inc_p1 and b_p1, and both define the inclination of its orbit. Remove inc_p1'),
+    (['inc_p1'], {'cosi_p1': 0., 'r1_p1': 0.5, 'r2_p1': 0.1, 'rho': 1000.}, 'p1 has cosi_p1 and r1_p1 and r2_p1, and both define'),
+    (['inc_p1'], {'b_p1': 0.2}, 'astrometry: a_p1 or rho.'),
+    (['inc_p1'], {'r1_p1': 0.5, 'a_p1': 10.}, 'astrometry: r2_p1.'),
+    (['P_p1', 't0_p1'], {'T_p1_TESS_0': 2458100.}, r'needs P_p1 and t0_p1, .* as perturbations \(dt_p1_instrument_n\)'),
     (['ecc_p1'], {}, r'astrometry: ecc_p1 and omega_p1 \(for a circular orbit, fixed to 0 and 90\).'),
-    (['node_p1'], {}, r'astrometry: node_p1 \(needed with alphastar_p1\); node_p1 \(needed with inc_p1\).'),
+    (['Omega_p1'], {}, r'astrometry: Omega_p1 \(needed with alphastar_p1\); Omega_p1 \(needed with inc_p1\).'),
     ([], {'cosi_p1': 0.}, 'inc_p1 and cosi_p1 are both given'),
     ([], {'ecosomega_p1': 0., 'esinomega_p1': 0.}, 'more than one way: ecc_p1, omega_p1, ecosomega_p1, esinomega_p1.'),
     ([], {'sigma_w_Gaia_Other': 0.}, 'sigma_w_Gaia and sigma_w_Gaia_Other are the same parameter of the astrometry of Gaia'),
@@ -269,7 +305,7 @@ def test_orbit_samples(likelihood):
     east, north = likelihood.orbit(likelihood.t['Gaia'], 2, samples)
     _, components = likelihood.evaluate(parameter_values=samples, return_components=True)
     np.testing.assert_allclose(components['p2'], east * np.sin(angle) + north * np.cos(angle), atol=1e-15)
-    with pytest.raises(ValueError, match='p3 has no orbit on the sky, as there is no node_p3'):
+    with pytest.raises(ValueError, match='p3 has no orbit on the sky, as there is no Omega_p3'):
         likelihood.orbit(t, 3, samples)
 
 

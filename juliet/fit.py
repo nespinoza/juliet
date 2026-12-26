@@ -1786,6 +1786,13 @@ class load(object):
         # Check that astrometry can be fit with these priors and data (before writing anything):
         if self.extra_loglikelihood_boolean and isinstance(self.extra_loglikelihood['loglikelihood'], astrometry_likelihood):
             self.extra_loglikelihood['loglikelihood']._check_inputs(self)
+        elif not self.extra_loglikelihood_boolean and self.priors is not None:
+            nodes = [name for name in self.priors if name.startswith('Omega_p') and name[7:].isdigit()]
+            if nodes:
+                # (The names of the parameters are case sensitive.)
+                warnings.warn('{0} is in the priors, but there is no astrometry: {0} is the position angle of the ascending node of the '
+                              'orbit, which only astrometry measures, so here it changes nothing. The argument of periastron is '
+                              'omega{1}, in lowercase.'.format(nodes[0], nodes[0][5:]))
 
         # If out_folder does not exist, create it, and save data to it:
         if out_folder is not None:
@@ -2314,7 +2321,7 @@ class fit(object):
         # If it is one of astrometry, use a copy of it with the options of this fit (as self.lc and self.rv below):
         self.astrometry = None
         if self.extra_loglikelihood_boolean and isinstance(self.extra_loglikelihood['loglikelihood'], astrometry_likelihood):
-            self.astrometry = self.extra_loglikelihood['loglikelihood']._for_fit(data.priors, self.ecclim)
+            self.astrometry = self.extra_loglikelihood['loglikelihood']._for_fit(data.priors, self.ecclim, self.pl, self.pu)
             self.extra_loglikelihood = {'loglikelihood': self.astrometry}
 
         # Define prefixes in case saving is turned on (i.e., user passed an out_folder). PyMultiNest and dynesty ones are set by hand. For the rest, use the new
@@ -2981,6 +2988,8 @@ class fit(object):
                     self.pu = out['pu']
                     self.pl = out['pl']
                     self.Ar = (self.pu - self.pl) / (2. + self.pl + self.pu)
+                    if self.astrometry is not None:
+                        self.astrometry.pl, self.astrometry.pu = self.pl, self.pu
                 if 'ta' in out.keys():
                     self.ta = out['ta']
 

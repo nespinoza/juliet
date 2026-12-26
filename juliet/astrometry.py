@@ -47,13 +47,16 @@ def _find_parameters(names, instruments):
 
     # A planet has an orbit on the sky if the position angle of its node is given:
     planets = {}
-    for number in sorted(int(name[6:]) for name in names if re.fullmatch('node_p[0-9]+', name)):
+    for number in sorted(int(name[7:]) for name in names if re.fullmatch('Omega_p[0-9]+', name)):
 
         def given(*parameters):
             return {parameter: '{}_p{}'.format(parameter, number) for parameter in parameters
                     if '{}_p{}'.format(parameter, number) in names}
 
-        planet = given('P', 't0', 'node')
+        planet = given('P', 't0', 'Omega')
+        if len(given('P', 't0')) < 2 and any(name.startswith('T_p{}_'.format(number)) for name in names):
+            raise ValueError('INPUT ERROR: the orbit of p{0} on the sky needs P_p{0} and t0_p{0}, so its transit-timing variations have to '
+                             'be given as perturbations (dt_p{0}_instrument_n) and not as transit times (T_p{0}_instrument_n).'.format(number))
         missing += ['{}_p{}'.format(parameter, number) for parameter in ('P', 't0') if parameter not in planet]
 
         # The eccentricity, in any of the three forms that juliet accepts:
@@ -67,11 +70,28 @@ def _find_parameters(names, instruments):
         else:
             missing.append('ecc_p{0} and omega_p{0} (for a circular orbit, fixed to 0 and 90)'.format(number))
 
-        inclination = given('inc', 'cosi')
+        # The inclination. The one of a planet that transits is that of its transit model: it comes from the impact parameter
+        # (in either of its two parametrizations) and the stellar density (or the semi-major axis in stellar radii). If both are
+        # given, the transit model uses the density.
+        inclination, transit = given('inc', 'cosi'), given('r1', 'r2') if given('r1') else given('b')
         if len(inclination) > 1:
             raise ValueError('INPUT ERROR: inc_p{0} and cosi_p{0} are both given. Give only one.'.format(number))
-        if not inclination:
-            missing.append('inc_p{0} or cosi_p{0}'.format(number))
+        if transit:
+            if inclination:
+                raise ValueError('INPUT ERROR: p{0} has {1} and {2}, and both define the inclination of its orbit. Remove {1}: the '
+                                 'inclination of a planet with transits is computed from its impact parameter.'.format(
+                                     number, *inclination.values(), ' and '.join(transit.values())))
+            if 'r1' in transit and 'r2' not in transit:
+                missing.append('r2_p{}'.format(number))
+            if 'rho' in names:
+                transit['rho'] = 'rho'
+            elif given('a'):
+                transit.update(given('a'))
+            else:
+                missing.append('a_p{} or rho'.format(number))
+            planet.update(transit)
+        elif not inclination:
+            missing.append('inc_p{0} or cosi_p{0} (or, if it transits, b_p{0})'.format(number))
         planet.update(inclination)
 
         # The size of the orbit. With alphastar, K is free to differ (the photocenter of a binary is not at its brightest star):
@@ -84,7 +104,7 @@ def _find_parameters(names, instruments):
     for name in names:
         match = re.fullmatch('(alphastar|inc|cosi)_p([0-9]+)', name)
         if match and int(match.group(2)) not in planets:
-            missing.append('node_p{} (needed with {})'.format(match.group(2), name))
+            missing.append('Omega_p{} (needed with {})'.format(match.group(2), name))
 
     if missing:
         raise ValueError('INPUT ERROR: there are no priors (or values) for these parameters of the astrometry: {}.'.format(
@@ -97,13 +117,15 @@ class astrometry_likelihood(object):
     The likelihood of along-scan astrometry, such as the epoch astrometry of Gaia. Give it to :class:`juliet.load` as
     ``extra_loglikelihood`` to fit it, either alone or with transits and radial-velocities. Example usage:
 
+               >>> t, abscissa, err, scan_angle, parallax_factor = juliet.get_all_Gaia_data('Gaia-4')
                >>> gaia = juliet.astrometry_likelihood(t, abscissa, err, scan_angle, parallax_factor)
                >>> dataset = juliet.load(priors=priors, extra_loglikelihood=gaia, out_folder='my_fit')
                >>> results = dataset.fit()
                >>> model = results.astrometry.evaluate('Gaia')
 
     The model is the position, proper motion and parallax of the star, and its orbit around the barycenter for each planet that has
-    a ``node_p1``, ``node_p2``, etc., in the priors. The parameters are described in :ref:`priorsnparameters`.
+    an ``Omega_p1``, ``Omega_p2``, etc., in the priors. If the planet also transits, its inclination is the one of the transit model.
+    The parameters are described in :ref:`priorsnparameters`.
 
     After the fit, ``results.astrometry`` is a copy of this object that has the priors and the posterior samples, as ``results.lc``
     and ``results.rv`` do. The data are in its attributes ``t``, ``abscissa``, ``err``, ``scan_angle`` and ``parallax_factor``:
@@ -149,7 +171,7 @@ class astrometry_likelihood(object):
         # juliet.fit gives these to its copy (see _for_fit):
         self.priors = {}
         self.posteriors = None
-        self.ecclim = 1.
+        self.ecclim, self.pl, self.pu = 1., 0., 1.
         for name, values in data.items():
             # (Masked values become NaN, which the checks below don't accept.)
             setattr(self, name, {instrument: np.ma.filled(np.ma.array(values[instrument], dtype=float, copy=True), np.nan)
@@ -205,9 +227,6 @@ class astrometry_likelihood(object):
                     raise ValueError('INPUT ERROR: the times of the {} (around {}) and those of the astrometry (around {}) are more than a '
                                      'century apart. All have to be in BJD.'.format(kind, np.median(t), np.median(self.t[instrument])))
         for number, planet in planets.items():
-            if 'b_p{}'.format(number) in dataset.priors or 'r1_p{}'.format(number) in dataset.priors:
-                raise ValueError('INPUT ERROR: p{0} has an impact parameter and an orbit on the sky (node_p{0}). juliet can\'t yet fit '
-                                 'both: their inclinations would not be the same.'.format(number))
             if dataset.t_rv is None:
                 continue
             if 'K_p{}'.format(number) not in dataset.priors:
@@ -226,10 +245,13 @@ class astrometry_likelihood(object):
                 't', 'abscissa', 'err', 'scan_angle', 'parallax_factor')])
         return inputs
 
-    def _for_fit(self, priors, ecclim):
-        """A copy of this object for a fit: with its priors, and the largest eccentricity it allows."""
+    def _for_fit(self, priors, ecclim, pl, pu):
+        """
+        A copy of this object for a fit: with its priors, the largest eccentricity it allows, and the limits of the planet-to-star
+        radius ratio (which define the impact parameter of a planet with ``r1_p1`` and ``r2_p1``).
+        """
         new = copy.copy(self)
-        new.priors, new.ecclim = priors, ecclim
+        new.priors, new.ecclim, new.pl, new.pu = priors, ecclim, pl, pu
         return new
 
     def _orbits(self, parameters, planets):
@@ -244,12 +266,24 @@ class astrometry_likelihood(object):
                 ecc, omega = orbits.ecc_omega_from_ecosomega(values['ecosomega'], values['esinomega'])
             else:
                 ecc, omega = values['ecc'], np.radians(values['omega'])
-            cosi = values['cosi'] if 'cosi' in values else np.cos(np.radians(values['inc']))
             P = values['P']
             # (The periods have to be in order so that two planets can't exchange their numbers, as in the other models.)
-            if not (P > previous_P and 0. <= ecc < 1. and ecc <= self.ecclim and abs(cosi) <= 1.):
+            if not (P > previous_P and 0. <= ecc < 1. and ecc <= self.ecclim):
                 return None
             previous_P = P
+            if 'cosi' in values:
+                cosi = values['cosi']
+            elif 'inc' in values:
+                cosi = np.cos(np.radians(values['inc']))
+            else:
+                # The planet transits. This is the inclination of its transit model (a negative b is an inclination above 90 degrees):
+                b = values['b'] if 'b' in values else orbits.bp_from_r1r2(values['r1'], values['r2'], self.pl, self.pu)[0]
+                a = values['a'] if 'a' in values else orbits.a_from_rho(values['rho'], P)
+                if not a > 0.:
+                    return None
+                cosi = orbits.cos_inclination(a, b, ecc, omega)
+            if not abs(cosi) <= 1.:
+                return None
             if 'alphastar' in values:
                 alphastar = values['alphastar']
             elif abs(cosi) < 1.:
@@ -257,7 +291,7 @@ class astrometry_likelihood(object):
             else:
                 # An orbit seen face-on has no radial-velocities.
                 return None
-            out[number] = (P, values['t0'], ecc, omega, cosi, np.radians(values['node']), alphastar)
+            out[number] = (P, values['t0'], ecc, omega, cosi, np.radians(values['Omega']), alphastar)
         return out
 
     def _parts(self, parameters, instrument, offsets, planet_orbits):
@@ -398,7 +432,7 @@ class astrometry_likelihood(object):
         orbits_of_samples = []
         for _, planet_orbits, _ in self._each_sample(parameter_values, all_samples, nsamples):
             if planet not in planet_orbits:
-                raise ValueError('INPUT ERROR: p{0} has no orbit on the sky, as there is no node_p{0}.'.format(planet))
+                raise ValueError('INPUT ERROR: p{0} has no orbit on the sky, as there is no Omega_p{0}.'.format(planet))
             orbits_of_samples.append(sky.orbit(t, *planet_orbits[planet]))
         median = np.median(orbits_of_samples, axis=0)
         return (np.array(orbits_of_samples), median) if return_samples else median

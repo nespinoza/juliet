@@ -30,6 +30,7 @@
  "juliet.utils.full_disk_rp": "(params)",
  "juliet.utils.generate_priors": "(params, dists, hyperps)",
  "juliet.utils.get_TESS_data": "(filename, fluxtype='PDCSAP_FLUX')",
+ "juliet.utils.get_all_Gaia_data": "(object_name, radius='.02 deg', get_all=False, get_ccds=False, save_data=False)",
  "juliet.utils.get_all_TESS_data": "(object_name, radius='.02 deg', get_PDC=True, get_all=False, get_lightcurves_only=True, save_data=False)",
  "juliet.utils.get_phases": "(t, P, t0, phmin=0.5)",
  "juliet.utils.get_quantiles": "(dist, alpha=0.68, method='median')",

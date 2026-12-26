@@ -7,7 +7,7 @@ from scipy.optimize import brentq
 J2017_5 = 2457936.875
 # A star like Gaia-4, with a planet of 11 Jupiter masses (mas, mas per year, days, degrees, m/s):
 PARAMETERS = {'dra_Gaia': 0.3, 'ddec_Gaia': -0.2, 'pmra': -75.5, 'pmdec': 18., 'plx': 13.6, 'sigma_w_Gaia': 0.02,
-              'P_p1': 575., 't0_p1': 2458100., 'ecc_p1': 0.35, 'omega_p1': 200., 'alphastar_p1': 0.26, 'inc_p1': 120., 'node_p1': 170.}
+              'P_p1': 575., 't0_p1': 2458100., 'ecc_p1': 0.35, 'omega_p1': 200., 'alphastar_p1': 0.26, 'inc_p1': 120., 'Omega_p1': 170.}
 
 
 def orbit_of_the_star(t, tp, P, ecc, omega, inc, node):
@@ -56,7 +56,7 @@ def simulate(parameters=PARAMETERS, instrument='Gaia', n=90, error=0.03, seed=31
     east = q['dra_' + instrument] + q['pmra'] * years
     north = q['ddec_' + instrument] + q['pmdec'] * years
     if 'alphastar_p1' in q:
-        omega, inc, node = np.radians([q['omega_p1'], q['inc_p1'], q['node_p1']])
+        omega, inc, node = np.radians([q['omega_p1'], q['inc_p1'], q['Omega_p1']])
         tp = time_of_periastron(q['t0_p1'], q['P_p1'], q['ecc_p1'], omega)
         x, y, _ = orbit_of_the_star(t, tp, q['P_p1'], q['ecc_p1'], omega, inc, node)
         north, east = north + q['alphastar_p1'] * x, east + q['alphastar_p1'] * y

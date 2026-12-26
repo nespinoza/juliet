@@ -282,11 +282,12 @@ On top of those, each planet that moves the star needs ``P_p1``, ``t0_p1``, the 
    +------------------------+--------------------------------------------------------------------------------------------+
    | Parameter name         |           Description                                                                      |
    +========================+============================================================================================+
-   | ``node_p1``            | Position angle of the ascending node, i.e., the point where the star crosses the plane of  |
+   | ``Omega_p1``           | Position angle of the ascending node, i.e., the point where the star crosses the plane of  |
    |                        | the sky moving away from us (in degrees, from north through east).                         |
    +------------------------+--------------------------------------------------------------------------------------------+
    | ``inc_p1``             | Inclination of the orbit (in degrees, between 0 and 180). You can fit for its cosine       |
-   |                        | instead, with ``cosi_p1`` (between -1 and 1).                                              |
+   |                        | instead, with ``cosi_p1`` (between -1 and 1). For a planet that transits, don't give any   |
+   |                        | of the two: see below.                                                                     |
    +------------------------+--------------------------------------------------------------------------------------------+
    | ``alphastar_p1``       | Semi-major axis of the orbit of the star (in mas), also called the astrometric signature.  |
    +------------------------+--------------------------------------------------------------------------------------------+
@@ -295,8 +296,12 @@ If ``alphastar_p1`` is not given, ``juliet`` computes it from ``K_p1`` (which ha
 same orbit. If you give both ``K_p1`` and ``alphastar_p1``, they are independent parameters. This is useful if the companion is another star: *Gaia* sees the center of light of the
 two, which usually moves less than the brightest one.
 
-Two details about the priors. With astrometry alone, an orbit with 180 degrees more in both ``omega_p1`` and ``node_p1`` looks exactly the same on the sky, so define ``node_p1`` in a range of 180 degrees; if
-you have radial-velocities too, you can use the full 360 degrees. And a planet can't have ``b_p1`` and ``node_p1`` at the same time yet, but a planet with the first and another one with the second are fine.
+If the planet also transits, its inclination is already in the transit model, so don't give ``inc_p1`` nor ``cosi_p1``: just give the same parameters as for any other transit (e.g., ``p_p1``, ``b_p1`` and
+``rho`` or ``a_p1``), and ``juliet`` computes the inclination from them, so that both the transits and the astrometry see the same orbit. A transit looks the same with an inclination :math:`i` or :math:`180-i`; if you want to
+let the astrometry decide between the two, define ``b_p1`` between -1 and 1 (a negative ``b_p1`` is an inclination above 90 degrees). For most transiting planets, however, both are so close to 90 degrees that the astrometry can't tell.
+
+Two details about the names and the priors. First, names in ``juliet`` are case-sensitive: ``Omega_p1`` is the angle of the node, and ``omega_p1`` is the argument of periastron. Second, with astrometry alone, an orbit with 180 degrees more in both ``omega_p1`` and ``Omega_p1`` looks exactly the same on the sky, so define ``Omega_p1`` in a range of 180 degrees; if
+you have radial-velocities too, you can use the full 360 degrees.
 
 Exoplanets with juliet, pt. II: instrumental parameters
 --------------------------------
