@@ -7,12 +7,12 @@ juliet
 
 ``juliet`` is a versatile modelling tool for transiting and non-transiting exoplanetary 
 systems that allows to perform quick-and-easy fits to data coming from transit photometry, 
-radial velocity or both using bayesian inference and, in particular, using Nested Sampling in 
+radial velocity, astrometry or a combination of them using bayesian inference and, in particular, using Nested Sampling in 
 order to allow both efficient fitting and proper model comparison.
 
 In this documentation you'll be able to check out the features ``juliet`` can offer for your 
-research, which range from fitting different datasets simultaneously for both transits and 
-radial-velocities to accounting for systematic trends both using linear models or 
+research, which range from fitting different datasets simultaneously for transits, 
+radial-velocities and astrometry to accounting for systematic trends both using linear models or 
 Gaussian Processes (GP), to even extract information from photometry alone (e.g., stellar rotation 
 periods) with just a few lines of code.
 
@@ -48,6 +48,7 @@ sending us an email or `opening an issue <https://github.com/nespinoza/juliet/is
    tutorials/transitfits
    tutorials/rvfits
    tutorials/jointfits
+   tutorials/astrometryfits
    tutorials/linearmodels
    tutorials/gps
    tutorials/ttvs
@@ -190,6 +191,8 @@ If using the uninformative sample for radius and impact parameters outlined in `
        adsurl = {http://adsabs.harvard.edu/abs/2018PASP..130d4504F},
       adsnote = {Provided by the SAO/NASA Astrophysics Data System}
     }
+
+* **If fits to the astrometry of Gaia were performed**, follow the `credit and citation instructions of Gaia DR4 <https://gea.esac.esa.int/archive/documentation/GDR4/Miscellaneous/sec_credit_and_citation_instructions/>`_.
 
 * **If Gaussian Processes were used**, cite either ``george`` and/or ``celerite`` depending on the used kernel(s):
 

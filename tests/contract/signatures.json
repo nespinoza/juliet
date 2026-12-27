@@ -1,4 +1,7 @@
 {
+ "juliet.astrometry_likelihood": "(self, t, abscissa, err, scan_angle, parallax_factor, instrument='Gaia', reference_epoch=2457936.875, GP_regressors=None)",
+ "juliet.astrometry_likelihood.evaluate": "(self, instrument=None, parameter_values=None, all_samples=False, nsamples=1000, return_samples=False, return_err=False, alpha=0.68, return_components=False)",
+ "juliet.astrometry_likelihood.orbit": "(self, t, planet=1, parameter_values=None, all_samples=False, nsamples=1000, return_samples=False)",
  "juliet.fit": "(self, data, sampler='multinest', n_live_points=500, nwalkers=100, nsteps=300, nburnin=500, emcee_factor=0.0001, ecclim=1.0, pl=0.0, pu=1.0, ta=2458460.0, nthreads=None, light_travel_delay=False, stellar_radius=None, kelp_refl_interpolation_knots=None, kelp_thm_interpolation_knots=None, kelp_filt_wav=None, kelp_filt_trans=None, stellar_teff=None, kelp_ntheta=5, kelp_nphi=75, use_ultranest=False, use_dynesty=False, dynamic=False, dynesty_bound='multi', dynesty_sample='rwalk', dynesty_nthreads=None, dynesty_n_effective=inf, dynesty_use_stop=True, dynesty_use_pool=None, dynesty_save_states=False, dynesty_resume=False, **kwargs)",
  "juliet.gaussian_process": "(self, data, model_type, instrument, george_hodlr=True, matern_eps=0.01)",
  "juliet.gaussian_process.compute_GP": "(self, X=None)",
@@ -27,6 +30,7 @@
  "juliet.utils.full_disk_rp": "(params)",
  "juliet.utils.generate_priors": "(params, dists, hyperps)",
  "juliet.utils.get_TESS_data": "(filename, fluxtype='PDCSAP_FLUX')",
+ "juliet.utils.get_all_Gaia_data": "(object_name, radius='.02 deg', get_all=False, get_ccds=False, save_data=False)",
  "juliet.utils.get_all_TESS_data": "(object_name, radius='.02 deg', get_PDC=True, get_all=False, get_lightcurves_only=True, save_data=False)",
  "juliet.utils.get_phases": "(t, P, t0, phmin=0.5)",
  "juliet.utils.get_quantiles": "(dist, alpha=0.68, method='median')",

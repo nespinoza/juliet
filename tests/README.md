@@ -12,8 +12,12 @@ The old scripts that did real fits at import time are now in `examples/validatio
 | Folder | What it checks | Runs |
 |---|---|---|
 | `unit/` | Single functions against scipy and closed forms. `test_gp_dense.py` checks every GP kernel against a dense calculation. | Always |
+| `unit/test_orbits.py` | `juliet/orbits.py` against batman, radvel and an independent orbit; whose argument of periastron `omega` is. | Always |
+| `unit/test_astrometry.py` | The model of the astrometry against an independent simulator (`support/astrometry.py`) and closed forms; what each parameter means; errors in the inputs. | Always |
 | `golden/` | Models, likelihoods and `evaluate` output at fixed parameters, against stored baselines. | Always |
 | `contract/` | The evaluation matrix, state handling, public signatures and attributes, the functions `fit` hands to samplers, pickling, reading and writing files. Known bugs live here. | Always |
+| `contract/test_astrometry_fits.py` | Fits with astrometry, alone and with other data, from the priors to the results. No sampler runs: `fit` reads a posterior that the test wrote. | Always |
+| `contract/test_benchmark.py` | The likelihood benchmark (`benchmarks/README.md`) runs. How long the likelihood takes isn't tested. | Always |
 | `contract/test_tutorial_replay.py` | Every Python block of the documentation, run in order with 50 live points. | `--run-tutorials` |
 | `sampler/` | Each installed sampler recovers injected values, and finds the exact posterior and evidence of A1 (`test_analytic.py`; CI runs it with the pinned sampler versions and with the latest). | `--run-sampler` |
 | `scientific/test_datasets.py` | The validation datasets load offline, match their sources, and (synthetic ones) juliet's model at the true values equals the generator's. | Every run |

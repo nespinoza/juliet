@@ -33,6 +33,7 @@ except:
     )
 
 from .KeplerOrbit import KeplerOrbit
+from . import orbits
 
 
 def init_batman(t, ld_law, nresampling=None, etresampling=None):
@@ -592,6 +593,150 @@ def get_all_TESS_data(object_name, radius = ".02 deg", get_PDC = True, get_all =
         return times, fluxes, fluxes_errors
 
 
+# J2010.0 (TCB), the origin of the times of the Gaia epoch astrometry, as a Julian date:
+_GAIA_TIME_ORIGIN = 2455197.5
+
+
+def _query_Gaia(query):
+    """The result of an ADQL query to the Gaia archive (an astropy table)."""
+    from astroquery.gaia import Gaia
+    try:
+        return Gaia.launch_job(query).get_results()
+    except Exception:
+        # The archive rejects the quick (synchronous) queries when it is busy. The asynchronous ones wait for their turn:
+        return Gaia.launch_job_async(query).get_results()
+
+
+def _find_Gaia_source(object_name, radius):
+    """The Gaia DR4 source_id of a star, from its name, its DR3 source_id (``'Gaia DR3 123'``) or its DR4 one (a number)."""
+    name = str(object_name).strip()
+    if name.isdigit():
+        return int(name)
+    release, _, number = name.rpartition(' ')
+    if ''.join(release.split()).lower() == 'gaiadr4' and number.isdigit():
+        return int(number)
+    if ''.join(release.split()).lower() in ('gaiadr3', 'gaiaedr3') and number.isdigit():
+        matches = _query_Gaia('SELECT source_id, angular_distance, probable_match FROM gaiadr4.dr3_neighbourhood '
+                              'WHERE dr3_source_id = {} ORDER BY angular_distance'.format(number))
+        probable = [int(row['source_id']) for row in matches if row['probable_match']]
+        if len(probable) != 1:
+            raise ValueError('INPUT ERROR: {} has {} probable matches in Gaia DR4 ({} sources in its neighbourhood). Give the DR4 '
+                             'source_id of the star.'.format(name, len(probable), len(matches)))
+        return probable[0]
+
+    # A name: find where it is, as get_all_TESS_data does, and look for the stars of Gaia DR4 around that position.
+    import warnings
+    from astropy.coordinates import Angle
+    from astroquery.mast import Mast
+    target = Mast.resolve_object(name)
+    # Names are resolved to positions in J2000, and those of Gaia DR4 are in J2017.5. Barnard's star moved 0.05 degrees in between, so
+    # look also for stars with large proper motions up to 0.06 degrees further away:
+    degrees = Angle(radius).deg
+    position = 'POINT(\'ICRS\', ra, dec), POINT(\'ICRS\', {}, {})'.format(target.ra.deg, target.dec.deg)
+    stars = _query_Gaia('SELECT source_id, ra, dec, pmra, pmdec, ref_epoch, phot_g_mean_mag FROM gaiadr4.gaia_source WHERE 1 = '
+                        'CONTAINS(POINT(\'ICRS\', ra, dec), CIRCLE(\'ICRS\', {}, {}, {})) AND (DISTANCE({}) < {} OR pm > 500)'.format(
+                            target.ra.deg, target.dec.deg, degrees + 0.06, position, degrees))
+    # Move the stars back to J2000 with their proper motions:
+    ra, dec, pmra, pmdec = [np.ma.filled(np.ma.array(stars[column], dtype=float), 0.) for column in ('ra', 'dec', 'pmra', 'pmdec')]
+    years = 2000. - np.array(stars['ref_epoch'], dtype=float)
+    # (The first operation takes care of the right ascensions that go from 360 to 0.)
+    east = ((ra - target.ra.deg + 180.) % 360. - 180.) * np.cos(np.radians(target.dec.deg)) * 3600. + pmra * years / 1000.
+    north = (dec - target.dec.deg) * 3600. + pmdec * years / 1000.
+    separation = np.hypot(east, north)
+    if not np.any(separation < degrees * 3600.):
+        raise ValueError('INPUT ERROR: Gaia DR4 has no stars within {} of {}. Try with a larger radius, or with the DR4 source_id of '
+                         'the star.'.format(radius, name))
+    closest = np.argmin(separation)
+    print('{} is source {} of Gaia DR4 (G = {:.1f}), found {:.2f} arcseconds from the position of that name.'.format(
+        name, stars['source_id'][closest], float(stars['phot_g_mean_mag'][closest]), separation[closest]))
+    if separation[closest] > 2. or np.sum(separation < separation[closest] + 2.) > 1:
+        warnings.warn('The star of Gaia DR4 closest to {} may not be the one you want: it is at {:.2f} arcseconds, and there are {} '
+                      'stars within 2 arcseconds more. Check that it is source {}, or give the DR4 source_id of the star.'.format(
+                          name, separation[closest], np.sum(separation < separation[closest] + 2.) - 1, stars['source_id'][closest]))
+    return int(stars['source_id'][closest])
+
+
+def _reduce_Gaia_epoch_astrometry(crossings, get_ccds=False):
+    """
+    Times, abscissas, errors, scan angles and parallax factors from the epoch astrometry of Gaia DR4, which has a row for each
+    crossing of the star through the focal plane, with the measurements of each of its (up to nine) CCDs.
+    """
+    from astropy.time import Time
+    rows = []
+    for crossing in crossings:
+        # Position along the scan measured by each CCD (only the ones that Gaia used in its own solution). Some columns are 32-bit
+        # numbers, which don't have enough digits for a BJD, so everything is converted to 64 bits first.
+        w, werr, angle, nanoseconds = [np.ma.filled(np.ma.array(crossing[column], dtype=float), np.nan) for column in (
+            'centroid_pos_al', 'centroid_pos_error_al', 'scan_pos_angle', 'obs_time_tcb')]
+        good = np.ma.filled(np.ma.array(crossing['used_by_agis_al']), False).astype(bool) & np.isfinite(w) & (werr > 0.)
+        if not np.any(good):
+            continue
+        # Times are in nanoseconds since J2010, at the spacecraft; the correction takes them to the barycenter of the solar system:
+        t = _GAIA_TIME_ORIGIN + (nanoseconds[good] + float(crossing['obs_time_bary_corr'])) / 1e9 / 86400.
+        # Take care of angles that go from 180 to -180:
+        angle = np.unwrap(angle[good], period=360.)
+        factor = np.full(np.sum(good), float(crossing['parallax_factor_al']))
+        if get_ccds:
+            rows += list(zip(t, w[good], werr[good], angle, factor))
+        else:
+            # Weighted means of the time, the position (with its error) and the angle:
+            weights = 1. / werr[good]**2
+            rows.append([np.average(t, weights=weights), np.average(w[good], weights=weights), 1. / np.sqrt(np.sum(weights)),
+                         np.average(angle, weights=weights), factor[0]])
+    if len(rows) == 0:
+        raise ValueError('The epoch astrometry has no measurements used by Gaia.')
+    t, abscissa, err, scan_angle, parallax_factor = np.array(rows)[np.argsort([row[0] for row in rows])].T
+    # The times of Gaia are in TCB, which runs faster than the TDB of, e.g., the times of TESS (the difference was 20 seconds in 2017):
+    return Time(t, format='jd', scale='tcb').tdb.jd, abscissa, err, scan_angle, parallax_factor
+
+
+def get_all_Gaia_data(object_name, radius=".02 deg", get_all=False, get_ccds=False, save_data=False):
+    """
+    Given the name of a star, this function returns its *Gaia* DR4 epoch astrometry in a juliet-friendly format: arrays with the times
+    (in BJD TDB), the positions of the star along the scans (in mas), their errors (in mas), the position angles of the scans (in
+    degrees) and the parallax factors --- i.e., what :class:`juliet.astrometry_likelihood` needs. Example usage:
+
+               >>> t, abscissa, err, scan_angle, parallax_factor = juliet.get_all_Gaia_data('Gaia-4')
+               >>> astrometry = juliet.astrometry_likelihood(t, abscissa, err, scan_angle, parallax_factor)
+
+    The function needs ``astroquery``. It finds the position of the star as ``get_all_TESS_data`` does (with an astroquery to MAST) and
+    takes the *Gaia* DR4 source closest to it within ``radius`` (by default, .02 deg), once the proper motions are taken into account; it
+    prints which one it is. If that is not your star, give its DR4 ``source_id`` (a number) as the ``object_name``. A DR3 one works too, as
+    ``'Gaia DR3 1457486023639239296'``.
+
+    Each time a star crosses the focal plane of *Gaia*, up to nine CCDs measure its position. By default, this function returns one
+    measurement per crossing: the weighted mean of those of the CCDs that *Gaia* used. If ``get_ccds`` is True, it returns the measurements
+    of the individual CCDs instead. If ``get_all`` is True, this function returns a dictionary that, in addition to the arrays above,
+    has the DR4 ``source_id`` of the star (``'source_id'``), its row in the *Gaia* catalogue (``'catalogue'``: position, parallax, proper
+    motion, etc., handy to define priors) and the table with the epoch astrometry as downloaded (``'epoch_astrometry'``). If
+    ``save_data`` is True, it will keep the downloaded file (in the current directory).
+
+    If you use these data, follow the credit and citation instructions of *Gaia* DR4.
+
+    .. versionadded:: 2.3.0
+    """
+    try:
+        from astroquery.gaia import Gaia
+    except ImportError:
+        raise ImportError('Error on using juliet function `get_all_Gaia_data`: astroquery not found. Install it with '
+                          '`pip install astroquery`.') from None
+    source_id = _find_Gaia_source(object_name, radius)
+    # (The data structure is the one in which each crossing is a row, with the measurements of its CCDs.)
+    data = Gaia.load_data(ids=[source_id], data_release='Gaia DR4', retrieval_type='EPOCH_ASTROMETRY',
+                          data_structure='DATAMODEL_STANDARD', dump_to_file=save_data)
+    tables = [table for tables in data.values() for table in tables]
+    if len(tables) == 0:
+        raise ValueError('Gaia DR4 has no epoch astrometry for source {}.'.format(source_id))
+    crossings = tables[0].to_table() if hasattr(tables[0], 'to_table') else tables[0]
+    out = _reduce_Gaia_epoch_astrometry(crossings, get_ccds)
+    if get_all:
+        catalogue = _query_Gaia('SELECT * FROM gaiadr4.gaia_source WHERE source_id = {}'.format(source_id))
+        out_dict = {'source_id': source_id, 'catalogue': {name: catalogue[name][0] for name in catalogue.colnames},
+                    'epoch_astrometry': crossings}
+        return (out_dict,) + out
+    return out
+
+
 # Laws that can be sampled with q1 and q2 (Kipping 2013), or with q1 alone for the linear one:
 kipping2013_ld_laws = ['linear', 'quadratic', 'squareroot', 'logarithmic']
 
@@ -650,18 +795,7 @@ def convert_ld_coeffs(ld_law, coeff1, coeff2):
 
 
 def reverse_bp(r1, r2, pl, pu):
-    Ar = (pu - pl) / (2. + pl + pu)
-    nsamples = len(r1)
-    p = np.zeros(nsamples)
-    b = np.zeros(nsamples)
-    for i in range(nsamples):
-        if r1[i] > Ar:
-            b[i],p[i] = (1+pl)*(1. + (r1[i]-1.)/(1.-Ar)),\
-                        (1-r2[i])*pl + r2[i]*pu
-        else:
-            b[i],p[i] = (1. + pl) + np.sqrt(r1[i]/Ar)*r2[i]*(pu-pl),\
-                        pu + (pl-pu)*np.sqrt(r1[i]/Ar)*(1.-r2[i])
-    return b, p
+    return orbits.bp_from_r1r2(np.asarray(r1), np.asarray(r2), pl, pu)
 
 
 from scipy.stats import gamma, norm, beta, truncnorm, lognorm
@@ -1149,7 +1283,6 @@ def writepp(fout, posteriors, priors):
     if 'pu' in posteriors:
         pu = posteriors['pu']
         pl = posteriors['pl']
-        Ar = (pu - pl) / (2. + pl + pu)
 
     fout.write('# {0:18} \t \t {1:12} \t \t {2:12} \t \t {3:12}\n'.format(
         'Parameter Name', 'Median', 'Upper 68 CI', 'Lower 68 CI'))
@@ -1166,14 +1299,7 @@ def writepp(fout, posteriors, priors):
                 par, planet = pname.split('_')
                 r1 = posteriors['posterior_samples']['r1_' + planet]
                 r2 = posteriors['posterior_samples']['r2_' + planet]
-                b, p = np.zeros(len(r1)), np.zeros(len(r1))
-                for i in range(len(r1)):
-                    if r1[i] > Ar:
-                        b[i],p[i] = (1+pl)*(1. + (r1[i]-1.)/(1.-Ar)),\
-                                    (1-r2[i])*pl + r2[i]*pu
-                    else:
-                        b[i],p[i] = (1. + pl) + np.sqrt(r1[i]/Ar)*r2[i]*(pu-pl),\
-                                    pu + (pl-pu)*np.sqrt(r1[i]/Ar)*(1.-r2[i])
+                b, p = orbits.bp_from_r1r2(r1, r2, pl, pu)
                 val, valup, valdown = get_quantiles(p)
                 usigma = valup - val
                 dsigma = val - valdown
@@ -1188,27 +1314,20 @@ def writepp(fout, posteriors, priors):
                     format('b_' + planet, val, usigma, dsigma))
                 # Calculate inclination (omega in radians here). Any of these parameters can be fixed:
                 if value('ecosomega_' + planet) is not None:
-                    ecosomega, esinomega = value('ecosomega_' + planet), value('esinomega_' + planet)
-                    ecc = np.sqrt(ecosomega**2 + esinomega**2)
-                    omega = np.arctan2(esinomega, ecosomega)
+                    ecc, omega = orbits.ecc_omega_from_ecosomega(value('ecosomega_' + planet), value('esinomega_' + planet))
                 elif value('secosomega_' + planet) is not None:
-                    secosomega, sesinomega = value('secosomega_' + planet), value('sesinomega_' + planet)
-                    ecc = secosomega**2 + sesinomega**2
-                    omega = np.arctan2(sesinomega, secosomega)
+                    ecc, omega = orbits.ecc_omega_from_secosomega(value('secosomega_' + planet), value('sesinomega_' + planet))
                 elif value('ecc_' + planet) is not None and value('omega_' + planet) is not None:
                     ecc = value('ecc_' + planet)
                     omega = value('omega_' + planet) * np.pi / 180.
                 else:
                     ecc = 0.
                     omega = np.pi / 2.
-                ecc_factor = (1. + ecc * np.sin(omega)) / (1. - ecc**2)
                 if value('rho') is not None:
-                    G = 6.67408e-11
-                    a = ((value('rho') * G * ((value('P_' + planet) * 24. * 3600.)**2)) / (3. * np.pi))**(1. / 3.)
+                    a = orbits.a_from_rho(value('rho'), value('P_' + planet))
                 else:
                     a = value('a_' + planet)
-                inc_inv_factor = (b / a) * ecc_factor
-                inc = np.arccos(inc_inv_factor) * 180. / np.pi
+                inc = np.arccos(orbits.cos_inclination(a, b, ecc, omega)) * 180. / np.pi
                 val, valup, valdown = get_quantiles(inc)
                 usigma = valup - val
                 dsigma = val - valdown
@@ -1219,15 +1338,7 @@ def writepp(fout, posteriors, priors):
             if pname.split('_')[0] == 'P':
                 if 'rho' in posteriors['posterior_samples']:
                     par, planet = pname.split('_')
-                    G = 6.67408e-11
-                    if 'P_' + planet in posteriors['posterior_samples']:
-                        a = ((posteriors['posterior_samples']['rho'] * G *
-                              ((posteriors['posterior_samples']['P_' + planet] *
-                                24. * 3600.)**2)) / (3. * np.pi))**(1. / 3.)
-                    else:
-                        a = ((posteriors['posterior_samples']['rho'] * G *
-                              ((priors['P_' + planet]['hyperparameters'] * 24. *
-                                3600.)**2)) / (3. * np.pi))**(1. / 3.)
+                    a = orbits.a_from_rho(samples['rho'], samples[pname])
                     val, valup, valdown = get_quantiles(a)
                     usigma = valup - val
                     dsigma = val - valdown
@@ -1239,13 +1350,10 @@ def writepp(fout, posteriors, priors):
             if par in ('ecosomega', 'secosomega') or \
                (par in ('esinomega', 'sesinomega') and par.replace('sinomega', 'cosomega') + '_' + planet not in samples):
                 if par in ('ecosomega', 'esinomega'):
-                    ecosomega, esinomega = value('ecosomega_' + planet), value('esinomega_' + planet)
-                    ecc = np.sqrt(ecosomega**2 + esinomega**2)
-                    omega = np.arctan2(esinomega, ecosomega) * (180 / np.pi)
+                    ecc, omega = orbits.ecc_omega_from_ecosomega(value('ecosomega_' + planet), value('esinomega_' + planet))
                 else:
-                    secosomega, sesinomega = value('secosomega_' + planet), value('sesinomega_' + planet)
-                    ecc = secosomega**2 + sesinomega**2
-                    omega = np.arctan2(sesinomega, secosomega) * (180 / np.pi)
+                    ecc, omega = orbits.ecc_omega_from_secosomega(value('secosomega_' + planet), value('sesinomega_' + planet))
+                omega = omega * (180 / np.pi)
 
                 for name, derived in (('ecc_', ecc), ('omega_', omega)):
                     val, valup, valdown = get_quantiles(derived)
