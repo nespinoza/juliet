@@ -1,6 +1,6 @@
 # The orbit engine: design
 
-**Status:** draft. Section 6 is approved; the tolerances of section 4 wait for the maintainer's review. Nothing described here is written yet.
+**Status:** approved by the maintainer on 2026-12-27. Step E1 is the next one.
 
 juliet gets its orbits from five different solvers of Kepler's equation. This document proposes one engine for the transits, the eclipses, the radial velocities, the astrometry and the light-travel correction, and says how it is tested, how its speed is recorded and how it reaches users.
 
@@ -158,7 +158,7 @@ The grid has all the combinations of:
 | 4. Full fits | the same fit with today's code, on the server | the thresholds of `validation/THRESHOLDS.md` |
 
 - **Full fits.** All the reference fits run with both engines on the same computer. Very small differences can send a sampler along another path, so posteriors are compared, and not samples.
-- **Eccentric datasets are missing.** Nearly all of those in `validation/` have circular orbits, where the engine changes least. Two are added: a real one (HD 80606 b is my suggestion, with e = 0.93) and a synthetic one with a moderate eccentricity, transits, RVs and astrometry, and known true values.
+- **Eccentric datasets are missing.** Nearly all of those in `validation/` have circular orbits, where the engine changes least. Two are added: a real one (HD 80606 b, with e = 0.93) and a synthetic one with a moderate eccentricity, transits, RVs and astrometry, and known true values.
 - **Platforms.** Linux on x86 and on ARM with gcc, and macOS with clang, for each version of Python juliet supports. Levels 1 to 3 run on all of them, for the C and the NumPy versions.
 - Levels 1 to 3 stay in the test suite for good.
 
@@ -232,8 +232,8 @@ E1 to E4 can start now. E5 and E6 wait for the refactor to leave one place where
 | # | Decision | State |
 |---|---|---|
 | E-a | The name of the argument and its values. They become permanent with 3.1. | Approved: `orbit_engine = 'legacy'` or `'juliet'` |
-| E-b | The tolerances of section 4 | **Open.** Now in ppm, m/s and mas. My recommendation: as written |
-| E-c | The real eccentric dataset | **Open.** My recommendation: HD 80606 b, if its public data are enough |
+| E-b | The tolerances of section 4 | Approved, with the grid |
+| E-c | The real eccentric dataset | Approved: HD 80606 b, if its public data are enough |
 | E-d | When 3.2 can change the default | Approved: the three conditions of section 6, with no fixed date |
 | E-e | The function for feedback | Approved |
 
