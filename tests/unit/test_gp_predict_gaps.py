@@ -34,6 +34,7 @@ KERNELS = {
 class Stub:
     """What gaussian_process.predict reads: whether the GP is celerite's, and the GP."""
     use_celerite = True
+    predict = juliet.gaussian_process.predict
 
     def __init__(self, kernel):
         self.GP = celerite.GP(kernel, mean=0.0)
@@ -81,6 +82,14 @@ def test_the_prediction_at_the_data_equals_the_dense_one(name):
     predicted = juliet.gaussian_process.predict(Stub(kernel), RESIDUALS, T)
     assert np.all(np.isfinite(predicted))
     np.testing.assert_allclose(predicted, dense_prediction(kernel, T), rtol=RTOL, atol=ATOL)
+
+
+@pytest.mark.parametrize('name', KERNELS)
+def test_the_prediction_across_gaps_in_any_order_equals_the_dense_one(name):
+    kernel = KERNELS[name]()
+    X = RNG.permutation(grid())
+    predicted = Stub(kernel).predict(RESIDUALS, X)
+    np.testing.assert_allclose(predicted, dense_prediction(kernel, X), rtol=RTOL, atol=ATOL)
 
 
 def test_without_such_gaps_celerite_predicts_as_before():

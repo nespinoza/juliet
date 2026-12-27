@@ -103,6 +103,22 @@ def test_prediction(kernel, kind, mode):
     np.testing.assert_allclose(computed, expected, rtol=0., atol=TOLERANCE[kind]['prediction'])
 
 
+@pytest.mark.parametrize('kernel,kind,mode', PREDICTION_CASES, ids=['-'.join(case) for case in PREDICTION_CASES])
+def test_prediction_with_regressors_in_any_order(kernel, kind, mode):
+    """The regressors at the new times don't have to be in ascending order (as when they aren't the times)."""
+    data, params = setup(kernel, kind, mode)
+    _, model = build(params, kind, **data)
+    model.set_posterior_samples(constant_samples(params))
+    target = data['t_' + kind]['X']
+    t_new = np.random.default_rng(7).permutation(np.linspace(target[0], target[-1], 33))
+    computed = model.evaluate('X', t=t_new, GPregressors=t_new, all_samples=True)
+
+    t, r, variances = arrays(kind, data, params, INSTRUMENTS if mode == 'global' else ('X',), kernel)
+    C = covariance(kernel, kind, t, t) + np.diag(variances)
+    expected = mean_function(kind, 'X', t_new, params) + covariance(kernel, kind, t_new, t) @ np.linalg.solve(C, r)
+    np.testing.assert_allclose(computed, expected, rtol=0., atol=TOLERANCE[kind]['prediction'])
+
+
 @pytest.mark.parametrize('kernel', GEORGE)
 @pytest.mark.parametrize('kind', ['lc', 'rv'])
 def test_hodlr_solver_matches_exact_solver(kernel, kind):
