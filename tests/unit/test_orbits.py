@@ -5,9 +5,9 @@ import batman
 import numpy as np
 import pytest
 import radvel
-from scipy.optimize import brentq
 
 from juliet import orbits
+from tests.support.astrometry import orbit_of_the_star
 from tests.support.build import build
 
 pytestmark = pytest.mark.unit
@@ -49,6 +49,15 @@ def test_eccentricity_parametrizations(ecc, omega):
             assert np.exp(1j * new_omega) == pytest.approx(np.exp(1j * omega), abs=1e-14)
 
 
+@pytest.mark.parametrize('ecc', [0., 0.1, 0.5, 0.9, 0.99999])
+def test_eccentric_anomaly(ecc):
+    M = np.concatenate([np.linspace(-20., 20., 2001), np.logspace(-9, 0, 50), [-np.pi, 0., np.pi]])
+    for E in (orbits.eccentric_anomaly(M, ecc), np.array([orbits.eccentric_anomaly(m, ecc) for m in M])):
+        # Kepler's equation holds, up to complete turns:
+        assert np.abs(np.angle(np.exp(1j * (E - ecc * np.sin(E) - M)))).max() < 2e-14
+        assert np.abs(E).max() <= np.pi
+
+
 def batman_params(ecc, omega, inc=89.5):
     params = batman.TransitParams()
     params.t0, params.per, params.rp, params.a, params.inc, params.ecc, params.w = 3., 10., 0.1, 20., inc, ecc, omega
@@ -77,20 +86,6 @@ def test_time_of_periastron(ecc, omega):
     model = batman.TransitModel(params, np.linspace(2.9, 3.1, 10))
     assert tp == pytest.approx(model.get_t_periastron(params), abs=1e-12)
     assert tp == pytest.approx(radvel.orbit.timetrans_to_timeperi(params.t0, params.per, ecc, np.radians(omega)), abs=1e-12)
-
-
-def orbit_of_the_star(t, tp, P, ecc, omega, inc, node):
-    """
-    Position of the star, in units of its semi-major axis, from the textbook rotations of its orbit. X points north, Y east and
-    Z away from us; node is the position angle of the ascending node (where Z increases).
-    """
-    M = 2. * np.pi * (t - tp) / P
-    E = np.array([brentq(lambda E: E - ecc * np.sin(E) - m, m - 1., m + 1., xtol=1e-14) for m in M])
-    x, y = np.cos(E) - ecc, np.sqrt(1. - ecc**2) * np.sin(E)
-    # Rotate by omega in the plane of the orbit, by the inclination around the line of nodes, and by the node in the sky:
-    x, y = x * np.cos(omega) - y * np.sin(omega), x * np.sin(omega) + y * np.cos(omega)
-    y, z = y * np.cos(inc), y * np.sin(inc)
-    return x * np.cos(node) - y * np.sin(node), x * np.sin(node) + y * np.cos(node), z
 
 
 @pytest.mark.parametrize('ecc,omega', ORBITS[1:])

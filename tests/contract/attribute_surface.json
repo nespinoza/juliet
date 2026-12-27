@@ -74,6 +74,7 @@
  },
  "fit attributes": {
   "Ar": "number",
+  "astrometry": "NoneType",
   "current_values": "dict",
   "data": "load",
   "dynamic": "bool",

@@ -16,6 +16,7 @@ import pytest
 import juliet
 from contract.helpers import write_results
 from contract.test_file_round_trip import DATA_ARGUMENTS, ROUND_TRIP
+from support.astrometry import J2017_5, PARAMETERS, simulate
 from support.build import make_priors, make_samples, transit_parameters
 from support.datasets import lc_data
 
@@ -199,7 +200,7 @@ def other_function(x, p):
     ({}, {'light_travel_delay': True, 'stellar_radius': 1.}, 'light_travel_delay: was False, now True'),
     ({'non_linear_functions': {'A': {'function': other_function, 'regressor': np.arange(3.)}}}, {},
      'non-linear function of A: only in this fit'),
-    ({'extra_loglikelihood': lambda p: 0.}, {}, 'extra_loglikelihood: only in this fit'),
+    ({'extra_loglikelihood': {'loglikelihood': lambda p: 0.}}, {}, 'extra_loglikelihood: only in this fit'),
 ])
 def test_other_options_are_an_error(load_kwargs, fit_kwargs, message, out_folder):
     priors = make_priors(transit_parameters())
@@ -208,12 +209,62 @@ def test_other_options_are_an_error(load_kwargs, fit_kwargs, message, out_folder
         load_and_fit(priors, fit_kwargs, out_folder=out_folder, **lc_data(), **load_kwargs)
 
 
-def test_only_a_warning_if_the_code_of_a_function_changed(out_folder):
-    """Code can change without changing the function's values (a comment, for example), so this isn't an error."""
+@pytest.mark.parametrize('given', [lambda function: function, lambda function: {'loglikelihood': function}],
+                         ids=['function', 'dictionary'])
+def test_only_a_warning_if_the_code_of_a_function_changed(given, out_folder):
+    """
+    Code can change without changing the function's values (a comment, for example), so this isn't an error. (In juliet 2.2.11,
+    there was no warning if the function was given in a dictionary, the only form that its likelihood accepted.)
+    """
     priors = make_priors(transit_parameters())
-    finished_fit(out_folder, priors, dict(lc_data(), extra_loglikelihood=lambda p: 0.))
+    finished_fit(out_folder, priors, dict(lc_data(), extra_loglikelihood=given(lambda p: 0.)))
     with pytest.warns(UserWarning, match='another version of the extra_loglikelihood'):
-        load_and_fit(priors, out_folder=out_folder, **lc_data(), extra_loglikelihood=lambda p: 0. * 2)
+        load_and_fit(priors, out_folder=out_folder, **lc_data(), extra_loglikelihood=given(lambda p: 0. * 2))
+
+
+def test_results_of_2_2_11_do_not_have_the_code_of_the_likelihood(out_folder, recwarn):
+    """(If it was given in a dictionary.) They are read, without a warning."""
+    priors, likelihood = make_priors(transit_parameters()), {'loglikelihood': lambda p: 0.}
+    finished_fit(out_folder, priors, dict(lc_data(), extra_loglikelihood=likelihood))
+    with open(out_folder + PICKLE, 'rb') as f:
+        out = pickle.load(f)
+    out['fingerprint']['functions']['extra_loglikelihood'] = None
+    with open(out_folder + PICKLE, 'wb') as f:
+        pickle.dump(out, f)
+    load_and_fit(priors, out_folder=out_folder, extra_loglikelihood=likelihood, **lc_data())
+    assert not [w for w in recwarn if w.category is UserWarning]
+
+
+@pytest.mark.parametrize('name', ['t', 'abscissa', 'err', 'scan_angle', 'parallax_factor', 'reference_epoch'])
+def test_other_astrometry_is_an_error(name, out_folder):
+    priors, data = make_priors(PARAMETERS), dict(simulate(), reference_epoch=J2017_5)
+    finished_fit(out_folder, priors, {'extra_loglikelihood': juliet.astrometry_likelihood(**data)})
+    load_and_fit(priors, out_folder=out_folder, extra_loglikelihood=juliet.astrometry_likelihood(**data))
+    message = 'astrometry of Gaia: not the same values'
+    if name == 'reference_epoch':
+        message = 'reference epoch of the astrometry: was 2457936.875, now 2457936.876'
+        data[name] += 1e-3
+    else:
+        data[name][3] += 1e-3
+    with pytest.raises(ValueError, match=message.replace('.', r'\.')):
+        load_and_fit(priors, out_folder=out_folder, extra_loglikelihood=juliet.astrometry_likelihood(**data))
+
+
+def test_other_regressors_of_the_astrometry_are_an_error(out_folder):
+    priors, data = make_priors(dict(PARAMETERS, GP_sigma_Gaia=0.05, GP_rho_Gaia=30.)), simulate()
+    finished_fit(out_folder, priors, {'extra_loglikelihood': juliet.astrometry_likelihood(**data)})
+    load_and_fit(priors, out_folder=out_folder, extra_loglikelihood=juliet.astrometry_likelihood(**data))
+    with pytest.raises(ValueError, match='GP regressors of the astrometry of Gaia: not the same values'):
+        load_and_fit(priors, out_folder=out_folder,
+                     extra_loglikelihood=juliet.astrometry_likelihood(**data, GP_regressors=data['scan_angle']))
+
+
+def test_a_joint_fit_read_without_its_astrometry_is_an_error(out_folder):
+    outer = {name.replace('p1', 'p2'): value for name, value in PARAMETERS.items()}
+    priors = make_priors(dict(transit_parameters(), **outer))
+    finished_fit(out_folder, priors, dict(lc_data(), extra_loglikelihood=juliet.astrometry_likelihood(**simulate())))
+    with pytest.raises(ValueError, match='astrometry of Gaia: not in this fit'):
+        load_and_fit(priors, out_folder=out_folder, **lc_data())
 
 
 # ---------------------------------------------------------------- Another fit, without an out_folder
