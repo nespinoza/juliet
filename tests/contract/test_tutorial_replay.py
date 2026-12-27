@@ -15,14 +15,15 @@ import pytest
 from contract.tutorial_replay import REPOSITORY, MissingData, code_blocks, replay
 
 DOCS = REPOSITORY / 'docs'
-PAGES = ['user/quicktest', 'tutorials/transitfits', 'tutorials/rvfits', 'tutorials/jointfits', 'tutorials/gps',
-         'tutorials/linearmodels', 'tutorials/ttvs', 'tutorials/multithreading']
+PAGES = ['user/quicktest', 'tutorials/transitfits', 'tutorials/rvfits', 'tutorials/jointfits', 'tutorials/astrometryfits',
+         'tutorials/gps', 'tutorials/linearmodels', 'tutorials/ttvs', 'tutorials/multithreading']
 
 # Blocks that show the shape of a call and aren't meant to run by themselves. {page: {line: why}}
 SNIPPETS = {
     'user/quicktest': {15: 'priors, times and flux stand for the reader\'s own data'},
     'tutorials/multithreading': {42: 'assumes a dataset from another tutorial'},
     'tutorials/transitfits': {484: 'assumes the LCOGT and SWOPE data and priors are loaded'},
+    'tutorials/astrometryfits': {52: 'downloads its data from the archive of Gaia'},
 }
 
 # Blocks that raise today. {page: {line: why}}; none since juliet 2.2.11 (step 1.7c).

@@ -109,11 +109,13 @@ from multiprocessing import Pool
 import contextlib
 
 # Define constants on the code:
-G = 6.67408e-11  # Gravitational constant, mks
+from .orbits import G  # Gravitational constant, mks
 log2pi = np.log(2. * np.pi)  # ln(2*pi)
 
 # Import all the utils functions:
 from .utils import *
+from . import orbits
+from .astrometry import astrometry_likelihood
 
 # What the GP solvers raise when a covariance matrix can't be factorized (for example, when it isn't positive definite
 # for the parameters tried). A likelihood evaluation that raises one of them gets a log-likelihood of -inf and is
@@ -226,7 +228,7 @@ def _differences(old, new):
             lines.append(key + ': not in this fit')
         elif key not in old:
             lines.append(key + ': only in this fit')
-        elif 'regressors of' in key or key.startswith(('photometry of', 'radial velocities of')):
+        elif 'regressors of' in key or key.startswith(('photometry of', 'radial velocities of', 'astrometry of')):
             lines.append(key + ': not the same values')
         else:
             lines.append('{}: was {}, now {}'.format(key, old[key], new[key]))
@@ -282,8 +284,8 @@ class load(object):
         in the second the name of the distribution, and in the third the hyperparameters of that distribution for
         the parameter. If using MCMC, a fourth column has the starting value of the parameter (see ``starting_point``).
 
-        Note that this along with either lightcurve or RV data or a ``input_folder`` has to be given in order to properly
-        load a juliet data object.
+        Note that this along with either lightcurve or RV data (or an ``extra_loglikelihood``) or a ``input_folder`` has to be
+        given in order to properly load a juliet data object.
 
     :param starting_point: (mandatory if using MCMC, useless if using nested samplers, dict)
         Dictionary indicating the starting value of each of the parameters for the MCMC run (i.e., currently only of use for ``emcee`` and ``zeus``). Keys should be consistent with the ``prior`` namings above;
@@ -293,7 +295,8 @@ class load(object):
     :param input_folder: (optional, string)
         Python ``string`` containing the path to a folder containing all the input data --- this will thus be load into a
         juliet data object. This input folder has to contain at least a ``priors.dat`` file with the priors and either a ``lc.dat``
-        file containing lightcurve data or a ``rvs.dat`` file containing radial-velocity data. If in this folder a ``GP_lc_regressors.dat``
+        file containing lightcurve data or a ``rvs.dat`` file containing radial-velocity data (unless the only data are those of an
+        ``extra_loglikelihood``, which is not in the folder: see below). If in this folder a ``GP_lc_regressors.dat``
         file or a ``GP_rv_regressors.dat`` file is found, data will be loaded into the juliet object as well.
 
         A folder written by ``juliet`` (see ``out_folder``) has the data, the regressors and the priors, but not the other options
@@ -302,8 +305,8 @@ class load(object):
         ``george_hodlr``, ``non_linear_functions`` and ``extra_loglikelihood``. ``fit`` raises an error if they are not those
         of the results in the folder.
 
-        Note that at least this or a ``priors`` string or dictionary, along with either lightcurve or RV data has to be given
-        in order to properly load a juliet data object.
+        Note that at least this or a ``priors`` string or dictionary, along with either lightcurve or RV data (or an
+        ``extra_loglikelihood``) has to be given in order to properly load a juliet data object.
 
     :param t_lc: (optional, dictionary)
         Dictionary whose keys are instrument names; each of those keys is expected to have arrays with the times corresponding to those instruments.
@@ -448,11 +451,17 @@ class load(object):
             In juliet < 2.2.11, these functions were ignored if the light curves were read from a file (``input_folder`` or
             ``lcfilename``). From 2.2.11, they are part of the model.
 
-    :param extra_loglikelihood: (optional, dict)
-        A log-likelihood to add to juliet's, as ``extra_loglikelihood['loglikelihood']``: a function that receives a
-        dictionary with the current value of every parameter in the priors (fixed ones included) and returns a float.
-        Parameters that no light-curve or RV model uses are sampled too, and reach only this function, so it can bring in
-        data juliet doesn't model. Added in 2.2.8.
+    :param extra_loglikelihood: (optional, function)
+        A log-likelihood to add to juliet's: a function that receives a dictionary with the current value of every parameter
+        in the priors (fixed ones included) and returns a float. Parameters that no light-curve or RV model uses are sampled
+        too, and reach only this function, so it can bring in data juliet doesn't model. To fit astrometry (e.g., of Gaia),
+        give a :class:`juliet.astrometry_likelihood`. If there is more than one, give a function that returns their sum.
+        Added in 2.2.8.
+
+        .. versionchanged:: 2.3.0
+            The data can be only those of this function: photometry and radial-velocities are optional with it. It can be
+            given as it is. Before, it had to be in a dictionary, as ``extra_loglikelihood['loglikelihood']``, which still
+            works.
 
         .. versionchanged:: 2.2.11
             In juliet < 2.2.11, any fit given ``extra_loglikelihood`` raised a ``NameError``. From 2.2.11, its value is
@@ -697,6 +706,42 @@ class load(object):
                     
                 self.instrument_indexes_rv[instrument] = new_instrument_indexes.astype('int')
 
+    def _check_period_order(self):
+        """Raises an error if the priors give planets whose periods are not in the order of their numbers."""
+
+        # Check that user gave periods in chronological order. If not, raise an exception, tell the user and stop this madness.
+        # Note we only check if fixed or normal/truncated normal. In the uniform or log-uniform cases, we trust the user knows
+        # what they are doing. We don't touch the Beta case because that would be nuts to put in a prior anyways most of the time.
+        cp_pnumber = np.array([])
+        cp_period = np.array([])
+        for pri in self.priors.keys():
+            if pri[0:2] == 'P_':
+                if self.priors[pri]['distribution'].lower() in [
+                        'normal', 'truncatednormal'
+                ]:
+                    cp_pnumber = np.append(cp_pnumber,
+                                           int(pri.split('_')[-1][1:]))
+                    cp_period = np.append(
+                        cp_period, self.priors[pri]['hyperparameters'][0])
+                elif self.priors[pri]['distribution'].lower() == 'fixed':
+                    cp_pnumber = np.append(cp_pnumber,
+                                           int(pri.split('_')[-1][1:]))
+                    cp_period = np.append(cp_period,
+                                          self.priors[pri]['hyperparameters'])
+        if len(cp_period) > 1:
+            idx = np.argsort(cp_pnumber)
+            cP = cp_period[idx[0]]
+            cP_idx = cp_pnumber[idx[0]]
+            for cidx in idx[1:]:
+                P = cp_period[cidx]
+                if P > cP:
+                    cP = P
+                    cP_idx = cp_pnumber[cidx]
+                else:
+                    print('\n')
+                    raise Exception('INPUT ERROR: planetary periods in the priors are not ordered in chronological order. '+\
+                                    'Planet p{0:} has a period of {1:} days, while planet p{2:} has a period of {3:} days (P_p{0:}<P_p{2:}).'.format(int(cp_pnumber[cidx]),P,int(cP_idx),cP))
+
     def generate_datadict(self, dictype):
         """
         This generates the options dictionary for lightcurves, RVs, and everything else you want to fit. Useful for the
@@ -930,38 +975,7 @@ class load(object):
                 dictionary[instrument_supersamp[i]][
                     'exptimeresampling'] = exptime_supersamp[i]
 
-        # Check that user gave periods in chronological order. If not, raise an exception, tell the user and stop this madness.
-        # Note we only check if fixed or normal/truncated normal. In the uniform or log-uniform cases, we trust the user knows
-        # what they are doing. We don't touch the Beta case because that would be nuts to put in a prior anyways most of the time.
-        cp_pnumber = np.array([])
-        cp_period = np.array([])
-        for pri in self.priors.keys():
-            if pri[0:2] == 'P_':
-                if self.priors[pri]['distribution'].lower() in [
-                        'normal', 'truncatednormal'
-                ]:
-                    cp_pnumber = np.append(cp_pnumber,
-                                           int(pri.split('_')[-1][1:]))
-                    cp_period = np.append(
-                        cp_period, self.priors[pri]['hyperparameters'][0])
-                elif self.priors[pri]['distribution'].lower() == 'fixed':
-                    cp_pnumber = np.append(cp_pnumber,
-                                           int(pri.split('_')[-1][1:]))
-                    cp_period = np.append(cp_period,
-                                          self.priors[pri]['hyperparameters'])
-        if len(cp_period) > 1:
-            idx = np.argsort(cp_pnumber)
-            cP = cp_period[idx[0]]
-            cP_idx = cp_pnumber[idx[0]]
-            for cidx in idx[1:]:
-                P = cp_period[cidx]
-                if P > cP:
-                    cP = P
-                    cP_idx = cp_pnumber[cidx]
-                else:
-                    print('\n')
-                    raise Exception('INPUT ERROR: planetary periods in the priors are not ordered in chronological order. '+\
-                                    'Planet p{0:} has a period of {1:} days, while planet p{2:} has a period of {3:} days (P_p{0:}<P_p{2:}).'.format(int(cp_pnumber[cidx]),P,int(cP_idx),cP))
+        self._check_period_order()
 
         # Now, if generating lightcurve dict, check whether for some photometric instruments only photometry, and not a
         # transit, will be fit. This is based on whether the user gave limb-darkening coefficients for a given photometric
@@ -1460,6 +1474,14 @@ class load(object):
 
         # Non-linear function options:
         self.non_linear_functions = non_linear_functions
+
+        # The extra likelihood is a function, which can be given in a dictionary (the only way before 2.3.0):
+        if callable(extra_loglikelihood):
+            extra_loglikelihood = {'loglikelihood': extra_loglikelihood}
+        elif extra_loglikelihood is not None and not (isinstance(extra_loglikelihood, dict) and
+                                                      callable(extra_loglikelihood.get('loglikelihood'))):
+            raise ValueError('INPUT ERROR: extra_loglikelihood has to be a function that receives a dictionary with the value of each '
+                             'parameter and returns a log-likelihood.')
         self.extra_loglikelihood = extra_loglikelihood
 
         if extra_loglikelihood is None:
@@ -1522,9 +1544,10 @@ class load(object):
             if os.path.exists(self.input_folder + 'rvs.dat'):
                 rvfilename = self.input_folder + 'rvs.dat'
             if (not os.path.exists(self.input_folder + 'lc.dat')) and (
-                    not os.path.exists(self.input_folder + 'rvs.dat')):
+                    not os.path.exists(self.input_folder + 'rvs.dat')) and extra_loglikelihood is None:
                 raise Exception('INPUT ERROR: No lightcurve data file (lc.dat) or radial-velocity data file (rvs.dat) found in folder '+self.input_folder+\
-                                '. \n Create them and try again. For details, check juliet.load?')
+                                '. \n Create them and try again. For details, check juliet.load? (If it is the folder of a fit of only an '
+                                'extra_loglikelihood, e.g., of astrometry, give it again: it is not saved there.)')
             if os.path.exists(self.input_folder + 'GP_lc_regressors.dat'):
                 GPlceparamfile = self.input_folder + 'GP_lc_regressors.dat'
             if os.path.exists(self.input_folder + 'GP_rv_regressors.dat'):
@@ -1657,7 +1680,8 @@ class load(object):
                                  inames_rv, lm_rv_boolean, lm_rv_arguments, nlm_rv_boolean)
 
         if (t_lc is None and t_rv is None):
-            if (lcfilename is None) and (rvfilename is None):
+            # (An extra likelihood has its own data.)
+            if (lcfilename is None) and (rvfilename is None) and extra_loglikelihood is None:
                 raise Exception('INPUT ERROR: No complete dataset (photometric or radial-velocity) given.\n'+\
                       ' Make sure to feed times (t_lc and/or t_rv), values (y_lc and/or y_rv), \n'+\
                       ' errors (yerr_lc and/or yerr_rv).')
@@ -1759,6 +1783,17 @@ class load(object):
             self.data_rv = data_rv
             self.errors_rv = errors_rv
 
+        # Check that astrometry can be fit with these priors and data (before writing anything):
+        if self.extra_loglikelihood_boolean and isinstance(self.extra_loglikelihood['loglikelihood'], astrometry_likelihood):
+            self.extra_loglikelihood['loglikelihood']._check_inputs(self)
+        elif not self.extra_loglikelihood_boolean and self.priors is not None:
+            nodes = [name for name in self.priors if name.startswith('Omega_p') and name[7:].isdigit()]
+            if nodes:
+                # (The names of the parameters are case sensitive.)
+                warnings.warn('{0} is in the priors, but there is no astrometry: {0} is the position angle of the ascending node of the '
+                              'orbit, which only astrometry measures, so here it changes nothing. The argument of periastron is '
+                              'omega{1}, in lowercase.'.format(nodes[0], nodes[0][5:]))
+
         # If out_folder does not exist, create it, and save data to it:
         if out_folder is not None:
             self.out_folder = out_folder
@@ -1773,6 +1808,8 @@ class load(object):
             self.generate_datadict('lc')
         if t_rv is not None:
             self.generate_datadict('rv')
+        if t_lc is None and t_rv is None:
+            self._check_period_order()
 
 
 mcmc_samplers = ['emcee', 'zeus']
@@ -2016,18 +2053,24 @@ class fit(object):
         # Initialize log-likelihood:
         log_likelihood = 0.0
 
+        # Planets fitted with their transit times (T_p1_instrument_n) have no priors for P and t0. The RVs, and the instruments
+        # without transit times of the planet, need them too, so give them the ones those transit times imply:
+        values = self.current_values
+        if self.data.t_lc is not None and self.lc.Tflag:
+            values = self.lc._add_ephemerides(values)
+
         # Evaluate photometric model first:
         if self.data.t_lc is not None:
-            self.lc.generate(self.current_values)
+            self.lc.generate(values)
             if self.lc.modelOK:
-                log_likelihood += self.lc.get_log_likelihood(self.current_values)
+                log_likelihood += self.lc.get_log_likelihood(values)
             else:
                 return -1e101
         # Now RV model:
         if self.data.t_rv is not None:
-            self.rv.generate(self.current_values)
+            self.rv.generate(values)
             if self.rv.modelOK:
-                log_likelihood += self.rv.get_log_likelihood(self.current_values)
+                log_likelihood += self.rv.get_log_likelihood(values)
             else:
                 return -1e101
 
@@ -2092,7 +2135,9 @@ class fit(object):
                 inputs['ta'] = _describe(self.ta)
         if self.extra_loglikelihood_boolean:
             inputs['extra_loglikelihood'] = 'given'
-            functions['extra_loglikelihood'] = _function_source(self.extra_loglikelihood)
+            functions['extra_loglikelihood'] = _function_source(self.extra_loglikelihood['loglikelihood'])
+        if self.astrometry is not None:
+            inputs.update({name: _describe(value) for name, value in self.astrometry._describe_inputs().items()})
         for option in ['ecclim', 'light_travel_delay', 'stellar_radius', 'stellar_teff', 'kelp_refl_interpolation_knots',
                        'kelp_thm_interpolation_knots', 'kelp_filt_wav', 'kelp_filt_trans', 'kelp_ntheta', 'kelp_nphi']:
             if option == 'stellar_radius' and not self.light_travel_delay:
@@ -2106,6 +2151,20 @@ class fit(object):
             if self.data.pickle_encoding is None:
                 return pickle.load(fin)
             return pickle.load(fin, encoding=self.data.pickle_encoding)
+
+    def _add_ephemerides_to_samples(self, samples):
+        """
+        Write in the posterior samples the ``P`` and ``t0`` of the planets whose transit times are the parameters
+        (``T_p1_instrument_n``), computed as in the likelihood: from all the transit times, also those that are fixed.
+        """
+        if self.data.t_lc is None or not self.lc.Tflag:
+            return
+        ones = np.ones(len(samples['unnamed']))
+        values = {name: samples[name] if name in samples else self.data.priors[name]['hyperparameters'] * ones
+                  for name in self.model_parameters if name.startswith('T_')}
+        for i in self.lc.numbering:
+            if self.lc.Tparametrization[i]:
+                samples['t0_p' + str(i)], samples['P_p' + str(i)] = self.lc._ephemeris_from_transit_times(i, values)
 
     def compare_with_results(self, results_file):
         """
@@ -2278,6 +2337,13 @@ class fit(object):
         # Inhert extra likelihood:
         self.extra_loglikelihood = data.extra_loglikelihood
         self.extra_loglikelihood_boolean = data.extra_loglikelihood_boolean
+
+        # If it is one of astrometry, use a copy of it with the options of this fit (as self.lc and self.rv below):
+        self.astrometry = None
+        if self.extra_loglikelihood_boolean and isinstance(self.extra_loglikelihood['loglikelihood'], astrometry_likelihood):
+            self.astrometry = self.extra_loglikelihood['loglikelihood']._for_fit(data.priors, self.ecclim, self.pl, self.pu,
+                                                                                 data.matern_eps)
+            self.extra_loglikelihood = {'loglikelihood': self.astrometry}
 
         # Define prefixes in case saving is turned on (i.e., user passed an out_folder). PyMultiNest and dynesty ones are set by hand. For the rest, use the new
         # sampler string directly:
@@ -2771,7 +2837,6 @@ class fit(object):
             # observable folks doing dynamics usually want. If the T parametrization is being used, write down the period and t0 implied by
             # those T's:
             fitted_parameters = list(out['posterior_samples'].keys())
-            firstTime, Tparametrization = True, False
             for posterior_parameter in fitted_parameters:
                 pvector = posterior_parameter.split('_')
                 if pvector[0] == 'dt':
@@ -2792,43 +2857,7 @@ class fit(object):
                         'T_' + pnum + '_' + ins + '_' +
                         tnum] = t0 + np.double(tnum) * P + out[
                             'posterior_samples'][posterior_parameter]
-                if pvector[0] == 'T':
-                    if firstTime:
-                        Tparametrization = True
-                        Tdict = {}
-                        firstTime = False
-                    # Extract planet number (pnum, e.g., 'p1'), instrument (ins, e.g., 'TESS') and transit number (tnum, e.g., '-1'):
-                    pnum, ins, tnum = pvector[1:]
-                    if pnum not in list(Tdict.keys()):
-                        Tdict[pnum] = {}
-                    Tdict[pnum][int(
-                        tnum)] = out['posterior_samples'][posterior_parameter]
-            if Tparametrization:
-                for pnum in list(Tdict.keys()):
-                    all_ns = np.array(list(Tdict[pnum].keys()))
-                    Nsamples = len(Tdict[pnum][all_ns[0]])
-                    out['posterior_samples'][
-                        'P_' + pnum], out['posterior_samples'][
-                            't0_' +
-                            pnum] = np.zeros(Nsamples), np.zeros(Nsamples)
-                    N = len(all_ns)
-                    for i in range(Nsamples):
-                        all_Ts = np.zeros(N)
-                        for j in range(len(all_ns)):
-                            all_Ts[j] = Tdict[pnum][all_ns[j]][i]
-                        XY, Y, X, X2 = np.sum(all_Ts * all_ns) / N, np.sum(
-                            all_Ts) / N, np.sum(all_ns) / N, np.sum(all_ns**
-                                                                    2) / N
-                        # Get slope:
-                        out['posterior_samples']['P_' +
-                                                 pnum][i] = (XY -
-                                                             X * Y) / (X2 -
-                                                                       (X**2))
-                        # Intercept:
-                        out['posterior_samples'][
-                            't0_' +
-                            pnum][i] = Y - out['posterior_samples']['P_' +
-                                                                    pnum][i] * X
+            self._add_ephemerides_to_samples(out['posterior_samples'])
             if self.data.t_lc is not None:
                 if True in self.data.lc_options['efficient_bp'].values():
                     out['pu'] = self.pu
@@ -2943,12 +2972,17 @@ class fit(object):
                     self.pu = out['pu']
                     self.pl = out['pl']
                     self.Ar = (self.pu - self.pl) / (2. + self.pl + self.pu)
+                    if self.astrometry is not None:
+                        self.astrometry.pl, self.astrometry.pu = self.pl, self.pu
                 if 'ta' in out.keys():
                     self.ta = out['ta']
 
+                # (juliet < 2.3.0 saved another P and t0 for some of the fits with transit times.)
+                self._add_ephemerides_to_samples(out['posterior_samples'])
+
         # Likelihood evaluations whose GP covariance the solver couldn't factorize got -inf. Count them (only those of
         # this process: with nthreads, the other processes' evaluations aren't counted):
-        gp_failures = sum(model.gp_failures for model in (getattr(self, 'lc', None), getattr(self, 'rv', None))
+        gp_failures = sum(model.gp_failures for model in (getattr(self, 'lc', None), getattr(self, 'rv', None), self.astrometry)
                           if model is not None)
         if gp_failures > 0:
             warnings.warn('The GP solver could not compute the likelihood of {} of the parameter sets tried (the GP '
@@ -2965,11 +2999,13 @@ class fit(object):
         # Save all results (posteriors) to the self.results object:
         self.posteriors = out
 
-        # Save posteriors to lc and rv:
+        # Save posteriors to lc, rv and astrometry:
         if self.data.t_lc is not None:
             self.lc.set_posterior_samples(out['posterior_samples'])
         if self.data.t_rv is not None:
             self.rv.set_posterior_samples(out['posterior_samples'])
+        if self.astrometry is not None:
+            self.astrometry.posteriors = out['posterior_samples']
 
 
 class model(object):
@@ -3038,15 +3074,11 @@ class model(object):
                     'ecc_p' +
                     str(i)], parameter_values['omega_p' + str(i)] * np.pi / 180.
             elif self.dictionary['ecc_parametrization'][i] == 1:
-                ecc = np.sqrt(parameter_values['ecosomega_p' + str(i)]**2 +
-                              parameter_values['esinomega_p' + str(i)]**2)
-                omega = np.arctan2(parameter_values['esinomega_p' + str(i)],
-                                   parameter_values['ecosomega_p' + str(i)])
+                ecc, omega = orbits.ecc_omega_from_ecosomega(parameter_values['ecosomega_p' + str(i)],
+                                                             parameter_values['esinomega_p' + str(i)])
             else:
-                ecc = parameter_values['secosomega_p' + str(
-                    i)]**2 + parameter_values['sesinomega_p' + str(i)]**2
-                omega = np.arctan2(parameter_values['sesinomega_p' + str(i)],
-                                   parameter_values['secosomega_p' + str(i)])
+                ecc, omega = orbits.ecc_omega_from_secosomega(parameter_values['secosomega_p' + str(i)],
+                                                              parameter_values['sesinomega_p' + str(i)])
 
             # Generate lightcurve for the current planet if ecc is OK:
             if ecc > self.ecclim:
@@ -4156,6 +4188,42 @@ class model(object):
                 else:
                     return output_model
 
+    def _ephemeris_from_transit_times(self, i, parameter_values):
+        """
+        ``t0, P`` of planet ``i`` when its transit times are the parameters (``T_p1_instrument_n``): the intercept and slope of the
+        least-squares line through them. The transit times in ``parameter_values`` can be numbers or arrays with their samples.
+        """
+        all_Ts, all_ns = [], []
+
+        for instrument in self.inames:
+
+            for transit_number in self.dictionary[instrument]['TTVs'][int(i)]['transit_number']:
+
+                all_Ts.append(parameter_values['T_p' + str(i) + '_' + instrument + '_' + str(transit_number)])
+                all_ns.append(transit_number)
+
+        # (One row per sample, if there are samples.)
+        all_Ts, all_ns = np.array(all_Ts, dtype=float).T, np.array(all_ns, dtype=float)
+
+        XY, Y, X, X2 = np.sum(all_Ts * all_ns, axis=-1) / self.N_TTVs[i], np.sum(all_Ts, axis=-1) / self.N_TTVs[i], \
+                       np.sum(all_ns) / self.N_TTVs[i], np.sum(all_ns**2) / self.N_TTVs[i]
+
+        # Slope and intercept:
+        P = (XY - X * Y) / (X2 - (X**2))
+        return Y - P * X, P
+
+    def _add_ephemerides(self, parameter_values):
+        """
+        A copy of ``parameter_values`` with the ``t0`` and ``P`` of the planets whose transit times are the parameters. Those of a
+        planet that has both are kept.
+        """
+        values = dict(parameter_values)
+        for i in self.numbering:
+            t0, P = 't0_p' + str(i), 'P_p' + str(i)
+            if self.Tparametrization[i] and not (t0 in values and P in values):
+                values[t0], values[P] = self._ephemeris_from_transit_times(i, values)
+        return values
+
     def generate_lc_model(self,
                           parameter_values,
                           evaluate_global_errors=True,
@@ -4168,43 +4236,17 @@ class model(object):
         if self.Tflag:
 
             planet_t0, planet_P = {}, {}
-            all_Ts, all_ns = {}, {}
 
             for i in self.numbering:
 
                 if self.Tparametrization[i]:
-
-                    all_Ts[i], all_ns[i] = np.array([]), np.array([])
-
-                    for instrument in self.inames:
-
-                        for transit_number in self.dictionary[instrument][
-                                'TTVs'][int(i)]['transit_number']:
-
-                            all_Ts[i] = np.append(
-                                all_Ts[i],
-                                parameter_values['T_p' + str(i) + '_' +
-                                                 instrument + '_' +
-                                                 str(transit_number)])
-
-                            all_ns[i] = np.append(all_ns[i], transit_number)
 
                     # If evaluate_lc flag is on, this means user is evaluating lightcurve. Here we do some tricks as to only evaluate
                     # models in the user-defined instrument (to speed up evaluation), so in that case we use the posterior t0 and P
                     # actually taken from the T-samples:
                     if not evaluate_lc:
 
-                        XY, Y, X, X2 = np.sum(
-                            all_Ts[i] * all_ns[i]) / self.N_TTVs[i], np.sum(
-                                all_Ts[i]) / self.N_TTVs[i], np.sum(
-                                    all_ns[i]) / self.N_TTVs[i], np.sum(
-                                        all_ns[i]**2) / self.N_TTVs[i]
-
-                        # Get slope:
-                        planet_P[i] = (XY - X * Y) / (X2 - (X**2))
-
-                        # Intercept:
-                        planet_t0[i] = Y - planet_P[i] * X
+                        planet_t0[i], planet_P[i] = self._ephemeris_from_transit_times(i, parameter_values)
 
                     else:
 
@@ -4438,14 +4480,8 @@ class model(object):
                         else:
                             rho,r1,r2 = parameter_values['rho'], parameter_values['r1_p'+str(i)],\
                                         parameter_values['r2_p'+str(i)]
-                            a = ((rho * G * ((P * 24. * 3600.)**2)) /
-                                 (3. * np.pi))**(1. / 3.)
-                        if r1 > self.Ar:
-                            b,p = (1+self.pl)*(1. + (r1-1.)/(1.-self.Ar)),\
-                                  (1-r2)*self.pl + r2*self.pu
-                        else:
-                            b,p = (1. + self.pl) + np.sqrt(r1/self.Ar)*r2*(self.pu-self.pl),\
-                                  self.pu + (self.pl-self.pu)*np.sqrt(r1/self.Ar)*(1.-r2)
+                            a = orbits.a_from_rho(rho, P)
+                        b,p = orbits.bp_from_r1r2(r1, r2, self.pl, self.pu)
                     else:
                         if not self.dictionary['fitrho']:
                             if not self.dictionary[instrument][
@@ -4478,8 +4514,7 @@ class model(object):
 
                                 p = np.min([p1, p2])
 
-                            a = ((rho * G * ((P * 24. * 3600.)**2)) /
-                                 (3. * np.pi))**(1. / 3.)
+                            a = orbits.a_from_rho(rho, P)
 
                     # Now extract eccentricity and omega depending on the used parametrization for each planet:
                     if self.dictionary['ecc_parametrization'][i] == 0:
@@ -4487,21 +4522,13 @@ class model(object):
                             'ecc_p' + str(i)], parameter_values['omega_p' +
                                                                 str(i)]
                     elif self.dictionary['ecc_parametrization'][i] == 1:
-                        ecc = np.sqrt(
-                            parameter_values['ecosomega_p' + str(i)]**2 +
-                            parameter_values['esinomega_p' + str(i)]**2)
-                        omega = np.arctan2(
-                            parameter_values['esinomega_p' + str(i)],
-                            parameter_values['ecosomega_p' +
-                                             str(i)]) * 180. / np.pi
+                        ecc, omega = orbits.ecc_omega_from_ecosomega(parameter_values['ecosomega_p' + str(i)],
+                                                                     parameter_values['esinomega_p' + str(i)])
+                        omega = omega * 180. / np.pi
                     else:
-                        ecc = parameter_values['secosomega_p' +
-                                               str(i)]**2 + parameter_values[
-                                                   'sesinomega_p' + str(i)]**2
-                        omega = np.arctan2(
-                            parameter_values['sesinomega_p' + str(i)],
-                            parameter_values['secosomega_p' +
-                                             str(i)]) * 180. / np.pi
+                        ecc, omega = orbits.ecc_omega_from_secosomega(parameter_values['secosomega_p' + str(i)],
+                                                                      parameter_values['sesinomega_p' + str(i)])
+                        omega = omega * 180. / np.pi
 
                     # Generate lightcurve for the current planet if ecc is OK:
                     if ecc > self.ecclim:
@@ -4511,9 +4538,7 @@ class model(object):
 
                     else:
 
-                        ecc_factor = (1. + ecc * np.sin(omega * np.pi / 180.)
-                                     ) / (1. - ecc**2)
-                        inc_inv_factor = (b / a) * ecc_factor
+                        inc_inv_factor = orbits.cos_inclination(a, b, ecc, omega * np.pi / 180.)
 
                         if not (b > 1. + p or inc_inv_factor >= 1.):
 
@@ -5934,6 +5959,7 @@ class gaussian_process(object):
 
     :param model_type: (string)
         A string defining the type of data the GP will be modelling. Can be either ``lc`` (for photometry) or ``rv`` (for radial-velocities).
+        (:class:`juliet.astrometry_likelihood` uses ``astrometry``, with an object of its own as ``data``.)
 
     :param instrument: (string)
         A string indicating the name of the instrument the GP is being applied to. This string simplifies cross-talk with juliet's ``posteriors``
@@ -6254,6 +6280,8 @@ class gaussian_process(object):
             if instrument is None:
                 instrument = 'rv'
             self.sigma_factor = 1.
+        elif self.model_type == 'astrometry':
+            self.sigma_factor = 1.
         else:
             raise Exception(
                 'Model type ' + model_type +
@@ -6305,6 +6333,8 @@ class gaussian_process(object):
                     self.yerr = data.yerr_rv
             else:
                 self.yerr = None
+        elif self.model_type == 'astrometry':
+            self.X, self.yerr = data.GP_astrometry_arguments[instrument], data.yerr_astrometry[instrument]
 
         # Fix sizes of regressors if wrong:
         if len(self.X.shape) == 2:
