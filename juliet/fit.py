@@ -2053,18 +2053,24 @@ class fit(object):
         # Initialize log-likelihood:
         log_likelihood = 0.0
 
+        # Planets fitted with their transit times (T_p1_instrument_n) have no priors for P and t0. The RVs, and the instruments
+        # without transit times of the planet, need them too, so give them the ones those transit times imply:
+        values = self.current_values
+        if self.data.t_lc is not None and self.lc.Tflag:
+            values = self.lc._add_ephemerides(values)
+
         # Evaluate photometric model first:
         if self.data.t_lc is not None:
-            self.lc.generate(self.current_values)
+            self.lc.generate(values)
             if self.lc.modelOK:
-                log_likelihood += self.lc.get_log_likelihood(self.current_values)
+                log_likelihood += self.lc.get_log_likelihood(values)
             else:
                 return -1e101
         # Now RV model:
         if self.data.t_rv is not None:
-            self.rv.generate(self.current_values)
+            self.rv.generate(values)
             if self.rv.modelOK:
-                log_likelihood += self.rv.get_log_likelihood(self.current_values)
+                log_likelihood += self.rv.get_log_likelihood(values)
             else:
                 return -1e101
 
@@ -2145,6 +2151,20 @@ class fit(object):
             if self.data.pickle_encoding is None:
                 return pickle.load(fin)
             return pickle.load(fin, encoding=self.data.pickle_encoding)
+
+    def _add_ephemerides_to_samples(self, samples):
+        """
+        Write in the posterior samples the ``P`` and ``t0`` of the planets whose transit times are the parameters
+        (``T_p1_instrument_n``), computed as in the likelihood: from all the transit times, also those that are fixed.
+        """
+        if self.data.t_lc is None or not self.lc.Tflag:
+            return
+        ones = np.ones(len(samples['unnamed']))
+        values = {name: samples[name] if name in samples else self.data.priors[name]['hyperparameters'] * ones
+                  for name in self.model_parameters if name.startswith('T_')}
+        for i in self.lc.numbering:
+            if self.lc.Tparametrization[i]:
+                samples['t0_p' + str(i)], samples['P_p' + str(i)] = self.lc._ephemeris_from_transit_times(i, values)
 
     def compare_with_results(self, results_file):
         """
@@ -2817,7 +2837,6 @@ class fit(object):
             # observable folks doing dynamics usually want. If the T parametrization is being used, write down the period and t0 implied by
             # those T's:
             fitted_parameters = list(out['posterior_samples'].keys())
-            firstTime, Tparametrization = True, False
             for posterior_parameter in fitted_parameters:
                 pvector = posterior_parameter.split('_')
                 if pvector[0] == 'dt':
@@ -2838,43 +2857,7 @@ class fit(object):
                         'T_' + pnum + '_' + ins + '_' +
                         tnum] = t0 + np.double(tnum) * P + out[
                             'posterior_samples'][posterior_parameter]
-                if pvector[0] == 'T':
-                    if firstTime:
-                        Tparametrization = True
-                        Tdict = {}
-                        firstTime = False
-                    # Extract planet number (pnum, e.g., 'p1'), instrument (ins, e.g., 'TESS') and transit number (tnum, e.g., '-1'):
-                    pnum, ins, tnum = pvector[1:]
-                    if pnum not in list(Tdict.keys()):
-                        Tdict[pnum] = {}
-                    Tdict[pnum][int(
-                        tnum)] = out['posterior_samples'][posterior_parameter]
-            if Tparametrization:
-                for pnum in list(Tdict.keys()):
-                    all_ns = np.array(list(Tdict[pnum].keys()))
-                    Nsamples = len(Tdict[pnum][all_ns[0]])
-                    out['posterior_samples'][
-                        'P_' + pnum], out['posterior_samples'][
-                            't0_' +
-                            pnum] = np.zeros(Nsamples), np.zeros(Nsamples)
-                    N = len(all_ns)
-                    for i in range(Nsamples):
-                        all_Ts = np.zeros(N)
-                        for j in range(len(all_ns)):
-                            all_Ts[j] = Tdict[pnum][all_ns[j]][i]
-                        XY, Y, X, X2 = np.sum(all_Ts * all_ns) / N, np.sum(
-                            all_Ts) / N, np.sum(all_ns) / N, np.sum(all_ns**
-                                                                    2) / N
-                        # Get slope:
-                        out['posterior_samples']['P_' +
-                                                 pnum][i] = (XY -
-                                                             X * Y) / (X2 -
-                                                                       (X**2))
-                        # Intercept:
-                        out['posterior_samples'][
-                            't0_' +
-                            pnum][i] = Y - out['posterior_samples']['P_' +
-                                                                    pnum][i] * X
+            self._add_ephemerides_to_samples(out['posterior_samples'])
             if self.data.t_lc is not None:
                 if True in self.data.lc_options['efficient_bp'].values():
                     out['pu'] = self.pu
@@ -2993,6 +2976,9 @@ class fit(object):
                         self.astrometry.pl, self.astrometry.pu = self.pl, self.pu
                 if 'ta' in out.keys():
                     self.ta = out['ta']
+
+                # (juliet < 2.3.0 saved another P and t0 for some of the fits with transit times.)
+                self._add_ephemerides_to_samples(out['posterior_samples'])
 
         # Likelihood evaluations whose GP covariance the solver couldn't factorize got -inf. Count them (only those of
         # this process: with nthreads, the other processes' evaluations aren't counted):
@@ -4202,6 +4188,42 @@ class model(object):
                 else:
                     return output_model
 
+    def _ephemeris_from_transit_times(self, i, parameter_values):
+        """
+        ``t0, P`` of planet ``i`` when its transit times are the parameters (``T_p1_instrument_n``): the intercept and slope of the
+        least-squares line through them. The transit times in ``parameter_values`` can be numbers or arrays with their samples.
+        """
+        all_Ts, all_ns = [], []
+
+        for instrument in self.inames:
+
+            for transit_number in self.dictionary[instrument]['TTVs'][int(i)]['transit_number']:
+
+                all_Ts.append(parameter_values['T_p' + str(i) + '_' + instrument + '_' + str(transit_number)])
+                all_ns.append(transit_number)
+
+        # (One row per sample, if there are samples.)
+        all_Ts, all_ns = np.array(all_Ts, dtype=float).T, np.array(all_ns, dtype=float)
+
+        XY, Y, X, X2 = np.sum(all_Ts * all_ns, axis=-1) / self.N_TTVs[i], np.sum(all_Ts, axis=-1) / self.N_TTVs[i], \
+                       np.sum(all_ns) / self.N_TTVs[i], np.sum(all_ns**2) / self.N_TTVs[i]
+
+        # Slope and intercept:
+        P = (XY - X * Y) / (X2 - (X**2))
+        return Y - P * X, P
+
+    def _add_ephemerides(self, parameter_values):
+        """
+        A copy of ``parameter_values`` with the ``t0`` and ``P`` of the planets whose transit times are the parameters. Those of a
+        planet that has both are kept.
+        """
+        values = dict(parameter_values)
+        for i in self.numbering:
+            t0, P = 't0_p' + str(i), 'P_p' + str(i)
+            if self.Tparametrization[i] and not (t0 in values and P in values):
+                values[t0], values[P] = self._ephemeris_from_transit_times(i, values)
+        return values
+
     def generate_lc_model(self,
                           parameter_values,
                           evaluate_global_errors=True,
@@ -4214,43 +4236,17 @@ class model(object):
         if self.Tflag:
 
             planet_t0, planet_P = {}, {}
-            all_Ts, all_ns = {}, {}
 
             for i in self.numbering:
 
                 if self.Tparametrization[i]:
-
-                    all_Ts[i], all_ns[i] = np.array([]), np.array([])
-
-                    for instrument in self.inames:
-
-                        for transit_number in self.dictionary[instrument][
-                                'TTVs'][int(i)]['transit_number']:
-
-                            all_Ts[i] = np.append(
-                                all_Ts[i],
-                                parameter_values['T_p' + str(i) + '_' +
-                                                 instrument + '_' +
-                                                 str(transit_number)])
-
-                            all_ns[i] = np.append(all_ns[i], transit_number)
 
                     # If evaluate_lc flag is on, this means user is evaluating lightcurve. Here we do some tricks as to only evaluate
                     # models in the user-defined instrument (to speed up evaluation), so in that case we use the posterior t0 and P
                     # actually taken from the T-samples:
                     if not evaluate_lc:
 
-                        XY, Y, X, X2 = np.sum(
-                            all_Ts[i] * all_ns[i]) / self.N_TTVs[i], np.sum(
-                                all_Ts[i]) / self.N_TTVs[i], np.sum(
-                                    all_ns[i]) / self.N_TTVs[i], np.sum(
-                                        all_ns[i]**2) / self.N_TTVs[i]
-
-                        # Get slope:
-                        planet_P[i] = (XY - X * Y) / (X2 - (X**2))
-
-                        # Intercept:
-                        planet_t0[i] = Y - planet_P[i] * X
+                        planet_t0[i], planet_P[i] = self._ephemeris_from_transit_times(i, parameter_values)
 
                     else:
 
