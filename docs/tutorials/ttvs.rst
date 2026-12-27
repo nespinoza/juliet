@@ -43,6 +43,9 @@ in the system.
    for which you don't fit their transit times. Both use the :math:`P` and :math:`t_0` defined above. Before, these fits stopped with a
    ``KeyError``.
 
+   Also, the ``P_p1`` and ``t0_p1`` in the posteriors now use all the transit times. Before, if the same transit was observed by more than one
+   instrument, only one of its times was used, and the times that were fixed were left out. The transit times themselves are unchanged.
+
 Let's try finding how big the perturbations are on the HATS-46 b TESS dataset. For this, we use the same priors used in section :ref:`transitfit`, but we remove the priors 
 on :math:`t_0` and :math:`P` (i.e., ``t0_p1`` and ``P_p1``), and add the priors for each time of transit. We will assume normal, zero-mean gaussian priors with a standard deviation 
 of 0.1 days (i.e., about 2.4 hours) for the planet. We define these along the other priors previously defined for HATS-46 b as follows:
