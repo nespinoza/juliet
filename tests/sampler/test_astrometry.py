@@ -83,10 +83,13 @@ def test_five_parameters(sampler, module, gp, out_folder):
 
 TRUTH = {name: value for name, value in PARAMETERS.items() if name != 'inc_p1'}
 TRUTH['cosi_p1'] = np.cos(np.radians(PARAMETERS['inc_p1']))
+# Omega_p1 and Omega_p1 + 180 degrees are the same orbit for the astrometry (with omega_p1 also turned), so its prior has 180 degrees.
+# They are not from 0 to 180, because the node is at 170: the part of the posterior above 180 would be a second solution close to 0,
+# which was the only one found by 3 of 20 seeds.
 PRIORS = {'dra_Gaia': ('uniform', [-1., 1.]), 'ddec_Gaia': ('uniform', [-1., 1.]), 'pmra': ('uniform', [-76., -75.]),
           'pmdec': ('uniform', [17., 19.]), 'plx': ('uniform', [13., 14.]), 'sigma_w_Gaia': ('loguniform', [0.001, 1.]),
           'P_p1': ('uniform', [500., 650.]), 't0_p1': ('uniform', [2457900., 2458300.]), 'ecc_p1': ('uniform', [0., 0.9]),
-          'omega_p1': ('uniform', [0., 360.]), 'cosi_p1': ('uniform', [-1., 1.]), 'Omega_p1': ('uniform', [0., 180.]),
+          'omega_p1': ('uniform', [0., 360.]), 'cosi_p1': ('uniform', [-1., 1.]), 'Omega_p1': ('uniform', [80., 260.]),
           'alphastar_p1': ('loguniform', [0.01, 1.])}
 
 
