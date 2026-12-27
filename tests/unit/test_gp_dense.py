@@ -103,6 +103,53 @@ def test_prediction(kernel, kind, mode):
     np.testing.assert_allclose(computed, expected, rtol=0., atol=TOLERANCE[kind]['prediction'])
 
 
+@pytest.mark.parametrize('kernel,kind,mode', PREDICTION_CASES, ids=['-'.join(case) for case in PREDICTION_CASES])
+def test_prediction_with_regressors_in_any_order(kernel, kind, mode):
+    """The regressors at the new times don't have to be in ascending order (as when they aren't the times)."""
+    data, params = setup(kernel, kind, mode)
+    _, model = build(params, kind, **data)
+    model.set_posterior_samples(constant_samples(params))
+    target = data['t_' + kind]['X']
+    t_new = np.random.default_rng(7).permutation(np.linspace(target[0], target[-1], 33))
+    computed = model.evaluate('X', t=t_new, GPregressors=t_new, all_samples=True)
+
+    t, r, variances = arrays(kind, data, params, INSTRUMENTS if mode == 'global' else ('X',), kernel)
+    C = covariance(kernel, kind, t, t) + np.diag(variances)
+    expected = mean_function(kind, 'X', t_new, params) + covariance(kernel, kind, t_new, t) @ np.linalg.solve(C, r)
+    np.testing.assert_allclose(computed, expected, rtol=0., atol=TOLERANCE[kind]['prediction'])
+
+
+def airmass(t, data):
+    """A regressor like the airmass: with the times in ascending order, it goes down and then up."""
+    times = data['t_rv']['X']
+    return 1. + 30. * ((t - np.mean(times)) / np.ptp(times))**2
+
+
+@pytest.mark.parametrize('kernel', [name for name in KERNELS if name not in GEORGE])
+def test_prediction_with_a_regressor_that_is_not_the_time(kernel):
+    """Each value of the model is at its own time, and the arrays given to evaluate stay as they were."""
+    data, params = rv_data(('X',)), {**rv_parameters(('X',)), **gp_parameters(kernel, 'rv', 'X')}
+    # (load needs the data in the order of the regressor.)
+    order = np.argsort(airmass(data['t_rv']['X'], data))
+    data = {key: {'X': values['X'][order]} for key, values in data.items()}
+    x = airmass(data['t_rv']['X'], data)
+    _, model = build(params, 'rv', GP_regressors_rv={'X': x}, **data)
+    model.set_posterior_samples(constant_samples(params))
+
+    t_new = np.linspace(np.min(data['t_rv']['X']), np.max(data['t_rv']['X']), 41)
+    x_new = airmass(t_new, data)
+    assert np.any(np.diff(x_new) < 0.) and np.any(np.diff(x_new) > 0.)
+    t_given, x_given = t_new.copy(), x_new.copy()
+    computed = model.evaluate('X', t=t_given, GPregressors=x_given, all_samples=True)
+
+    _, r, variances = arrays('rv', data, params, ('X',))
+    C = covariance(kernel, 'rv', x, x) + np.diag(variances)
+    expected = mean_function('rv', 'X', t_new, params) + covariance(kernel, 'rv', x_new, x) @ np.linalg.solve(C, r)
+    np.testing.assert_allclose(computed, expected, rtol=0., atol=TOLERANCE['rv']['prediction'])
+    np.testing.assert_array_equal(t_given, t_new)
+    np.testing.assert_array_equal(x_given, x_new)
+
+
 @pytest.mark.parametrize('kernel', GEORGE)
 @pytest.mark.parametrize('kind', ['lc', 'rv'])
 def test_hodlr_solver_matches_exact_solver(kernel, kind):
