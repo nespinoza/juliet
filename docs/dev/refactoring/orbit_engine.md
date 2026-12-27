@@ -1,6 +1,6 @@
 # The orbit engine: design
 
-**Status:** draft, waiting for the maintainer's review. Nothing described here is written yet.
+**Status:** draft. Section 6 is approved; the tolerances of section 4 wait for the maintainer's review. Nothing described here is written yet.
 
 juliet gets its orbits from five different solvers of Kepler's equation. This document proposes one engine for the transits, the eclipses, the radial velocities, the astrometry and the light-travel correction, and says how it is tested, how its speed is recorded and how it reaches users.
 
@@ -9,6 +9,8 @@ juliet gets its orbits from five different solvers of Kepler's equation. This do
 - The engine doesn't go into 3.0. It is developed on `dev-orbits`.
 - It is **optional in 3.1**, with today's code as the default, and becomes **the default in 3.2**, after feedback from users.
 - The tests save their timing, so that the improvement can be measured and reported.
+- The tolerances are set on a grid of orbits, in the units of each kind of data: ppm, m/s and mas.
+- Users get it as section 6 says.
 
 ## 1. Why
 
@@ -36,7 +38,7 @@ With the last one, the likelihood was 1.4 to 23 times faster with e = 0.2, and 0
 | 0.8 to 0.93 | 6e-3 | 1.7 | 4.7 | 1.5e-6 |
 | 0.93 to 0.98 | 0.06 | 4.3 | 9.4 | 1.1e-6 |
 
-This is below the noise of most datasets. It isn't a reason to distrust published fits.
+These orbits have planets of up to 0.15 stellar radii. The wider sample of section 4 reaches 19 ppm for e up to 0.95, and 76 ppm at 0.99. This is below the noise of most datasets. It isn't a reason to distrust published fits.
 
 **Edge cases.** radvel replaces any eccentricity above 0.99 by 0.99 without saying so (up to 21 m/s of error at e = 0.992 with K = 100 m/s). batman raised an error in about a third of the random orbits tried with e = 0.999, and in none up to 0.995.
 
@@ -111,12 +113,45 @@ A test checks, with each version of batman in the CI, that its own orbit isn't c
 
 The tolerances are set here, before the engine exists. If one isn't met, the reason is found; the tolerance isn't moved.
 
+### The orbits: a grid, in ppm, m/s and mas
+
+Each orbit is compared with the same one solved with 40 digits. The limits apply to the **largest** error at any time of any orbit:
+
+| Data | Limit | For scale | Prototype, largest | Today's code, e up to 0.95 | Today's code, e = 0.99 |
+|---|---|---|---|---|---|
+| Transits | **0.001 ppm** | the best binned light curves reach a few ppm | 0.0001 | 19 | 76 |
+| Eclipses | **0.001 ppm** | the same | 0.0002 | 5 | 13 |
+| RVs, K up to 1 km/s | **0.0001 m/s** | the best spectrographs reach about 0.1 m/s | 0.000006 | 0.0003 | 0.003 |
+| RVs, K = 10 km/s | **0.001 m/s** | the same | 0.00006 | 0.003 | 0.03 |
+| Astrometry, orbits of up to 1000 mas | **0.000001 mas** | the best measurements reach about 0.01 mas | 0.00000004 | 0.00002 | 0.00003 |
+
+Today's code is batman, radvel and the astrometry of 2.3.0. The errors of the RVs and the astrometry were measured for K = 1 m/s and an orbit of 1 mas, and scaled. The limits are at least 100 times below the noise of the best data in the third column, and at least 4 times above the largest error of the prototypes, so that another processor or compiler can meet them too.
+
+The grid has all the combinations of:
+
+| Parameter | Values |
+|---|---|
+| `ecc` | 0, 0.01, 0.1, 0.3, 0.5, 0.7, 0.9, 0.95, 0.99 |
+| `omega` | every 45 degrees |
+| Period (days) and `a` (stellar radii) | 0.5 and 3; 3 and 8; 30 and 40; 365.25 and 215; 4332.6 and 1120 |
+| Impact parameter | 0, 0.5, 0.9, 1 |
+| `rp` | 0.01, 0.1, 0.2 |
+| `K` (m/s) | 1, 100, 1000, 10000 |
+| Semi-major axis on the sky (mas) | 0.1, 10, 1000 |
+| Cosine of the inclination, and node, for the astrometry | 0, 0.5 and -0.9, each with its own node |
+
+- **The times are BJDs over ten years.** Transits and eclipses are sampled from before the first contact to after the last one, in the first and the last orbit. RVs and astrometry are sampled over the whole orbit, with more times close to the periastron.
+- **Orbits with a periastron below 1.5 stellar radii are left out** of the transits and the eclipses.
+- **The same limits apply to thousands of random orbits,** so that the engine isn't tuned to the grid. The prototypes were tried with 1044 transits of the grid and 12528 random ones, and as many eclipses, and with 325 and 3780 orbits for the RVs and the astrometry.
+- **The error of the orbit is measured alone.** Both separations, ours and the one with 40 digits, go through batman's own flux with the same limb darkening. Eclipses have a depth of a tenth of `rp^2`. catwoman has the same limit, with the same step in both integrations; this hasn't been tried yet.
+- **The grid is also compared with batman, radvel and today's astrometry,** for e up to 0.95: 50 ppm, 0.01 m/s at K = 10 km/s, and 0.0001 mas. These limits are loose because of the errors of today's code. They are there to catch a wrong sign or a wrong angle, which our own reference could share.
+
+### The other levels
+
 | Level | Compared with | Tolerance |
 |---|---|---|
 | 1. `kepler` | 40-digit references stored in the repository, with M down to 1e-12 | 1e-14 for e up to 0.9; 1e-12 up to 0.999; 1e-10 up to 0.99999 |
-| 1. C and NumPy | each other | the same |
-| 2. `separations` | 40-digit references | 1e-12 stellar radii for e up to 0.95; 1e-10 up to 0.99 |
-| 2. All functions | batman, catwoman and radvel, in thousands of random orbits | what the tolerance of their solvers allows |
+| 2. Orbits | 40-digit references | the grid above, for the C and the NumPy versions |
 | 2. The times skipped | the same function without skipping | none missed |
 | 3. Likelihood | batman's formulas with its solver at 1e-14 instead of 1e-7, in every dataset | 1e-8, or 1e-10 of its value |
 | 3. Likelihood | batman as released | no limit: the difference is reported |
@@ -194,13 +229,13 @@ E1 to E4 can start now. E5 and E6 wait for the refactor to leave one place where
 
 ## 9. Decisions for the maintainer
 
-| # | Decision | My recommendation |
+| # | Decision | State |
 |---|---|---|
-| E-a | The name of the argument and its values. They become permanent with 3.1. | `orbit_engine = 'legacy'` or `'juliet'` |
-| E-b | The tolerances of section 4 | As written |
-| E-c | The real eccentric dataset | HD 80606 b, if its public data are enough |
-| E-d | When 3.2 can change the default | The three conditions of section 6, with no fixed date |
-| E-e | The function for feedback | Yes: it makes reports comparable |
+| E-a | The name of the argument and its values. They become permanent with 3.1. | Approved: `orbit_engine = 'legacy'` or `'juliet'` |
+| E-b | The tolerances of section 4 | **Open.** Now in ppm, m/s and mas. My recommendation: as written |
+| E-c | The real eccentric dataset | **Open.** My recommendation: HD 80606 b, if its public data are enough |
+| E-d | When 3.2 can change the default | Approved: the three conditions of section 6, with no fixed date |
+| E-e | The function for feedback | Approved |
 
 ## References
 
