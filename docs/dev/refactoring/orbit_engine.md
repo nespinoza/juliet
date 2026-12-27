@@ -1,0 +1,210 @@
+# The orbit engine: design
+
+**Status:** draft, waiting for the maintainer's review. Nothing described here is written yet.
+
+juliet gets its orbits from five different solvers of Kepler's equation. This document proposes one engine for the transits, the eclipses, the radial velocities, the astrometry and the light-travel correction, and says how it is tested, how its speed is recorded and how it reaches users.
+
+**Decided by the maintainer (2026-12-27):**
+
+- The engine doesn't go into 3.0. It is developed on `dev-orbits`.
+- It is **optional in 3.1**, with today's code as the default, and becomes **the default in 3.2**, after feedback from users.
+- The tests save their timing, so that the improvement can be measured and reported.
+
+## 1. Why
+
+All the times in this section were measured with prototypes on one laptop (Apple M2). They are the reason to build the engine, not its results.
+
+**Speed.** With an eccentricity of 0.2, batman's calculation of the separation between the planet and the star takes 48 to 97% of the time of juliet's likelihood in the datasets with photometry of `benchmarks/likelihood.py`. Most of it isn't the solver, but constants computed again at each time, and trigonometric functions that can be avoided:
+
+| Separations at e = 0.3 | ns per time |
+|---|---|
+| batman 2.5.3 | 148 |
+| the same solver, with the constants out of the loop | 98 |
+| and with `sin(E)` and `cos(E)` instead of the true anomaly | 70 |
+| and with a solver that the compiler can vectorize | 20 |
+| and only for the times that can be in transit | about 1 |
+
+With the last one, the likelihood was 1.4 to 23 times faster with e = 0.2, and 0.8 to 3.5 times with the eccentricities of the datasets, which are mostly zero. The 0.8 is a dataset of 300 points, 5 microseconds slower.
+
+**Accuracy.** batman and catwoman stop their solver at 1e-7 radians. In random transiting orbits (1800 to 4000 per row), this is the largest error along each light curve, in ppm:
+
+| e | median | 99th percentile | largest | prototype, largest |
+|---|---|---|---|---|
+| 0 | 3e-9 | 2e-7 | 5e-7 | 8e-7 |
+| 0.001 to 0.1 | 3e-5 | 0.26 | 1.1 | 7e-7 |
+| 0.3 to 0.6 | 6e-4 | 0.44 | 1.6 | 1.5e-6 |
+| 0.8 to 0.93 | 6e-3 | 1.7 | 4.7 | 1.5e-6 |
+| 0.93 to 0.98 | 0.06 | 4.3 | 9.4 | 1.1e-6 |
+
+This is below the noise of most datasets. It isn't a reason to distrust published fits.
+
+**Edge cases.** radvel replaces any eccentricity above 0.99 by 0.99 without saying so (up to 21 m/s of error at e = 0.992 with K = 100 m/s). batman raised an error in about a third of the random orbits tried with e = 0.999, and in none up to 0.995.
+
+**Maintenance.** The engine replaces radvel, `KeplerOrbit.py` and the solver of `juliet/orbits.py` with one piece of code, and leaves a place to add the Rossiter-McLaughlin effect and relative astrometry.
+
+## 2. What it computes
+
+### Conventions
+
+Those of `juliet/orbits.py`, which batman and radvel share: `omega` is the argument of periastron of the orbit of the **star**, and the transit is at a true anomaly of `pi/2 - omega`. Times and periods are in days, angles in radians.
+
+Positions are those of the **planet with respect to the star**, as in Winn (2010) and catwoman: `x = -r cos(f + omega)`, `y = -r sin(f + omega) cos(i)`, and `z = r sin(f + omega) sin(i)`, which is positive when the planet is in front of the star. The star moves the opposite way, scaled by the masses.
+
+### Functions
+
+| Function | Gives | Used by |
+|---|---|---|
+| `kepler(M, ecc)` | `sin(E), cos(E)` | everything below, derived parameters |
+| `in_plane(t, P, t0, ecc, omega)` | `X = cos(E) - ecc` and `Y = sqrt(1 - ecc^2) sin(E)` | astrometry (Thiele-Innes) |
+| `positions(t, P, t0, ecc, omega, inc, a)` | `x, y, z` | catwoman, phase curves, light-travel; later, Rossiter-McLaughlin and relative astrometry |
+| `separations(t, P, t0, ecc, omega, inc, a, side, dmax)` | the separation in stellar radii, or 100 where it can't be below `dmax` | batman, catwoman |
+| `radial_velocity(t, P, t0, ecc, omega, K)` | m/s | RVs |
+
+- **An eccentricity outside [0, 1), or a period that isn't positive, raises a `ValueError`.** Nothing is replaced silently. A time that is NaN gives NaN.
+- **`t - t0` is computed first,** and the phase is reduced in units of the period. Subtracting a computed time of periastron from a raw BJD loses about 40 microseconds.
+- **No threads and no state.** Calling it twice gives the same bits.
+
+### The solver
+
+The starting point of Markley (1995), followed by one Householder step of third order. It has no tables, no branches and no iterations, so its time doesn't depend on the eccentricity. The largest errors of `(sin(E), cos(E))` against 40-digit references were:
+
+| Solver | e = 0.5 | 0.7 | 0.9 | 0.99 | ns per time |
+|---|---|---|---|---|---|
+| Contour of Philcox et al. (2021), N = 3, and one Halley step | 6e-16 | 9e-13 | 3e-8 | 1e-4 | 11.7 |
+| The same, with one Householder step of third order | 6e-16 | 9e-16 | 4e-10 | 2e-5 | 11.9 |
+| orvara (Brandt et al. 2021) | 2e-16 | 5e-16 | 6e-16 | 1e-15 | 8 to 10 |
+| **Markley (1995) and one Householder step** | 5e-16 | 8e-16 | 2e-15 | 2e-14 | 15.6 |
+| batman's | 2e-7 | 3e-7 | 1e-6 | 1e-5 | 67 to 280 |
+
+The contour is faster and as accurate up to e of about 0.5 to 0.7, but it needs a second method above that. orvara's is the fastest, with a table for each eccentricity and special cases. Once only the times near transit are solved, the difference between them can't be seen in a fit. If that changes, `kepler` can be replaced without touching the rest.
+
+### The times that can be in transit
+
+In the plane of the sky `|x| = r |sin(f - f_transit)|`, and `r` is at least `a (1 - ecc)`. So the separation can be below `dmax` only if
+
+    |sin(f - f_transit)| < dmax / (a (1 - ecc))
+
+on the side of the transit. This gives two mean anomalies in closed form, and the times outside them need no solver. If the right side is 1 or more, all of them are solved. The limit is exact, not a guess: in 20000 random orbits, none of 973945 points with a separation below 1.2 was missed.
+
+## 3. The code
+
+```text
+juliet/engine/
+  __init__.py    chooses the C or the NumPy version; the public functions
+  _numpy.py      the reference version, easy to read
+  _orbit.c       the same formulas in C
+```
+
+- **It imports nothing from juliet,** and until step E5 the branch only adds files. So it doesn't conflict with the refactor, and it could become a package of its own.
+- **Plain C, compiled as an optional extension** (`Extension(..., optional=True)`). If there is no compiler, juliet still installs, and uses the NumPy version. In the prototypes, NumPy alone gave most of the improvement for large datasets with eccentric orbits, and was slower than today's code for small ones.
+- **No headers of NumPy.** Arrays go through Python's buffer protocol, so the extension doesn't depend on the version of NumPy.
+- **No `-ffast-math`.** It breaks the reduction of the phases and the handling of NaN. The loops are written so that compilers vectorize them without it.
+- **Our own code, from the papers.** batman and catwoman are GPL and juliet is MIT, so none of theirs is copied.
+
+### How batman and catwoman receive the separations
+
+Their integrators stay. `TransitModel.light_curve` computes the separations only if the parameters differ from those it stored. So juliet sets `m.ds` and those parameters before calling it, and batman integrates our separations. This uses attributes, not private functions. It was tried with batman 2.5.3 for four limb-darkening laws, with and without supersampling, for transits and eclipses: batman never called its own orbit. catwoman 1.1.0 has the same structure, with `X`, `Y`, `psi` and `phi2` too, and is still to be tried.
+
+A test checks, with each version of batman in the CI, that its own orbit isn't called. If a new version changes this, the test fails, instead of juliet getting slower or wrong in silence.
+
+## 4. Tests
+
+The tolerances are set here, before the engine exists. If one isn't met, the reason is found; the tolerance isn't moved.
+
+| Level | Compared with | Tolerance |
+|---|---|---|
+| 1. `kepler` | 40-digit references stored in the repository, with M down to 1e-12 | 1e-14 for e up to 0.9; 1e-12 up to 0.999; 1e-10 up to 0.99999 |
+| 1. C and NumPy | each other | the same |
+| 2. `separations` | 40-digit references | 1e-12 stellar radii for e up to 0.95; 1e-10 up to 0.99 |
+| 2. All functions | batman, catwoman and radvel, in thousands of random orbits | what the tolerance of their solvers allows |
+| 2. The times skipped | the same function without skipping | none missed |
+| 3. Likelihood | batman's formulas with its solver at 1e-14 instead of 1e-7, in every dataset | 1e-8, or 1e-10 of its value |
+| 3. Likelihood | batman as released | no limit: the difference is reported |
+| 4. Full fits | the same fit with today's code, on the server | the thresholds of `validation/THRESHOLDS.md` |
+
+- **Full fits.** All the reference fits run with both engines on the same computer. Very small differences can send a sampler along another path, so posteriors are compared, and not samples.
+- **Eccentric datasets are missing.** Nearly all of those in `validation/` have circular orbits, where the engine changes least. Two are added: a real one (HD 80606 b is my suggestion, with e = 0.93) and a synthetic one with a moderate eccentricity, transits, RVs and astrometry, and known true values.
+- **Platforms.** Linux on x86 and on ARM with gcc, and macOS with clang, for each version of Python juliet supports. Levels 1 to 3 run on all of them, for the C and the NumPy versions.
+- Levels 1 to 3 stay in the test suite for good.
+
+## 5. Timing
+
+Each run of the tests at levels 1 to 4 can save how long both engines take, always **today's code and the engine in the same run, on the same computer, in turns**.
+
+| What | How | Where |
+|---|---|---|
+| Functions: ns per time for 30, 300, 3000 and 30000 times, and e of 0, 0.3 and 0.9 | `pytest tests/engine --save-timing FILE` | the C and NumPy versions, batman, catwoman, radvel and the solver of `juliet/orbits.py` |
+| Likelihoods: ms per call | `benchmarks/likelihood.py --engines` | its nine datasets, and new ones: eccentric, catwoman, astrometry |
+| Full fits: hours, number of likelihood calls, and ms per call | the bundles of `validation/`, which already store the run time; the calls are added | the reference fits on the server |
+
+- **Each record says what was measured:** commit, date, processor, system, compiler and its options, versions of the packages, the median, the scatter between repeats, and the ratio between the two engines. It has no names of users or computers.
+- **Records are kept, not overwritten,** in `benchmarks/results/engine/`: one file per run that we want to keep. The CI uploads its own as artifacts, one for each platform.
+- **`benchmarks/report.py` turns the records into a table** for the CHANGELOG and the documentation of 3.1. No number is copied by hand, and datasets that get slower are in the table too.
+- **A test never fails for being slow.** The computers of the CI are shared, and their times change too much. The rule of 5% of `benchmarks/README.md` applies on a quiet computer.
+- **The number of calls matters:** a fit can take longer only because the sampler needed more of them. The ms per call says what the engine did.
+
+## 6. How users get it
+
+**In 3.1** nothing changes unless they ask for it:
+
+```python
+dataset = juliet.load(..., orbit_engine = 'juliet')    # the default is 'legacy'
+```
+
+It is an argument of `load`, so fits and evaluations of the same dataset use the same engine. It is stored with the results, so that a fit made with one engine isn't loaded as if it was made with the other.
+
+**To make feedback easy,** a function runs both engines on the user's own dataset and posterior samples, and prints a short text to paste in an issue: how much faster it is, the largest difference in the log-likelihood, and the versions. It sends nothing by itself.
+
+**In 3.2** it becomes the default, if:
+
+1. all the levels of section 4 pass, on x86 too;
+2. no issue about the engine is open;
+3. users have tried it on their own data, including eccentric orbits, RVs and astrometry.
+
+`orbit_engine = 'legacy'` stays available. Results change slightly for those who don't choose, so 3.2 lists it under "Changed results".
+
+## 7. Steps
+
+Each step is a pull request into `dev-orbits`, and `dev-3.0` is merged into `dev-orbits` regularly.
+
+| Step | What | Needs |
+|---|---|---|
+| E1 | The NumPy version, the 40-digit references and the tests of levels 1 and 2 | this document approved |
+| E2 | The C version, its build, and the platforms in the CI | E1 |
+| E3 | `--save-timing`, the records and the report | E2 |
+| E4 | The new datasets, and the first timing on the server (x86) | E3 |
+| E5 | RVs, astrometry and light-travel through the engine, with `orbit_engine` | phase 4 of the refactor |
+| E6 | Transits, eclipses and phase curves | E5 |
+| E7 | The likelihoods of level 3, and the fits of level 4 on the server | E6 |
+| E8 | Wheels, documentation, the function for feedback, and the merge for 3.1 | E7, and 3.0.0 released |
+
+E1 to E4 can start now. E5 and E6 wait for the refactor to leave one place where each model gets its orbit (step 4.2 of the plan). That is the only thing this design asks from 3.0.
+
+**Not included:** our own transit integrator, the Rossiter-McLaughlin effect, relative astrometry, derivatives of the models, and the mass of the companion in the relation between the stellar density and `a`. That last one changes results whatever the engine, and is a separate decision.
+
+## 8. Risks
+
+| Risk | What is done |
+|---|---|
+| The improvement is smaller on x86, where most fits run. Until now it has only been seen under emulation. | Step E4 measures it on the server, before anything is connected to juliet. |
+| juliet has to build and publish its own wheels. | The extension is optional, and the NumPy version always works. |
+| A new version of batman or catwoman stops accepting our separations. | The test of section 3, and the CI job with the latest dependencies. |
+| `dev-orbits` drifts away from `dev-3.0`. | It only adds files until E5. |
+| 3.1 already has the plotting suite and astrometry as a data kind (phases 8 and 9). | The engine is optional, so it can't delay them: if it isn't ready, it moves to the next release. |
+
+## 9. Decisions for the maintainer
+
+| # | Decision | My recommendation |
+|---|---|---|
+| E-a | The name of the argument and its values. They become permanent with 3.1. | `orbit_engine = 'legacy'` or `'juliet'` |
+| E-b | The tolerances of section 4 | As written |
+| E-c | The real eccentric dataset | HD 80606 b, if its public data are enough |
+| E-d | When 3.2 can change the default | The three conditions of section 6, with no fixed date |
+| E-e | The function for feedback | Yes: it makes reports comparable |
+
+## References
+
+- Brandt et al. (2021), orvara: [arXiv:2105.11671](https://arxiv.org/abs/2105.11671)
+- Markley (1995): [doi:10.1007/BF00691917](https://doi.org/10.1007/BF00691917)
+- Philcox et al. (2021): [arXiv:2103.15829](https://arxiv.org/abs/2103.15829)
+- Winn (2010), Transits and occultations: [arXiv:1001.2010](https://arxiv.org/abs/1001.2010)
