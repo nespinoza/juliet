@@ -329,13 +329,15 @@ class load(object):
         regressors of shape ``(m,n)`` containing in each column the ``n`` GP regressors to be used for
         ``m`` photometric measurements has to be given. Note that ``m`` for a given instrument has to be of the same length
         as the corresponding ``t_lc`` for that instrument. Also, note the order of each regressor of each instrument has to match
-        the corresponding order in the ``t_lc`` array.
+        the corresponding order in the ``t_lc`` array. That order can be any, also for ``celerite`` kernels (which need a single
+        regressor, i.e., ``n = 1``).
         For example,
 
                                     >>> GP_regressors_lc = {}
                                     >>> GP_regressors_lc['TESS'] = np.linspace(-1,1,100)
 
         If a global model wants to be used, then the instrument should be ``lc``, and each of the ``m`` rows should correspond to the ``m`` times.
+        If the regressor of a global ``celerite`` kernel is not in ascending order, ``juliet`` orders the data by it: the ``t_lc``, ``y_lc`` and ``yerr_lc`` of this object, and the models ``evaluate`` returns, are then in that order.
 
     :param linear_regressors_lc: (optional, dictionary)
         Similarly as for ``GP_regressors_lc``, this is a dictionary whose keys are names of instruments where a linear regression is to be fit.
@@ -1196,11 +1198,12 @@ class load(object):
                         matern_eps=self.matern_eps,
                         george_hodlr=self.george_hodlr)
                     if not dictionary[instrument]['noise_model'].isInit:
-                        # Blame the user, although perhaps we could simply solve this as for the global modelling?:
+                        # (Regressors in any order are fine: gaussian_process orders them for celerite.) Blame the user:
                         raise Exception(
                             'INPUT ERROR: GP regressors for instrument ' +
                             instrument +
-                            ' use celerite, and are not in ascending order. Please, give the input in that order --- it will not work otherwise.'
+                            ' use celerite, which needs a single regressor, with a finite value for each data point. Please, give '
+                            'the input in that way --- it will not work otherwise.'
                         )
 
         # Check which eccentricity parametrization is going to be used for each planet in the juliet numbering scheme.
@@ -5266,7 +5269,7 @@ class model(object):
                     # Catch possible GP evaluation errors:
                     try:
                         log_like += self.dictionary[instrument][
-                            'noise_model'].GP.log_likelihood(residuals)
+                            'noise_model'].log_likelihood(residuals)
                     except GP_SOLVER_ERRORS:
                         self.gp_failures += 1
                         log_like = -np.inf
@@ -6047,6 +6050,8 @@ class gaussian_process(object):
             prediction = np.zeros(len(X))
             prediction[order] = self.predict(residuals, X[order])
             return prediction
+        if self.order is not None:
+            residuals = np.asarray(residuals)[self.order]
         coefficients = self.GP.kernel.coefficients
         rates = np.concatenate([coefficients[1], coefficients[4]])
         t = np.ravel(self.GP._t)
@@ -6071,8 +6076,16 @@ class gaussian_process(object):
             prediction[points] = gp.predict(np.asarray(residuals)[start:end], X[points], return_cov=False)
         return prediction
 
+    def log_likelihood(self, residuals):
+        """Log-likelihood of the residuals, given in the order of the data."""
+        return self.GP.log_likelihood(residuals if self.order is None else residuals[self.order])
+
     def compute_GP(self, X=None):
-        if self.yerr is not None:
+        if self.order is not None:
+            # celerite needs the regressors in ascending order (see __init__):
+            self.GP.compute((self.X if X is None else X)[self.order],
+                            **({} if self.yerr is None else {'yerr': self.yerr[self.order]}))
+        elif self.yerr is not None:
             if X is None:
                 self.GP.compute(self.X, yerr=self.yerr)
             else:
@@ -6268,6 +6281,8 @@ class gaussian_process(object):
                  george_hodlr=True,
                  matern_eps=0.01):
         self.isInit = False
+        # The order in which celerite gets the data, if it isn't the one given by the user:
+        self.order = None
         self.model_type = model_type.lower()
         # Perform changes that define the model_type. For example, the juliet input sigmas (both jitters and GP amplitudes) are
         # given in ppm in the input files, whereas for RVs they have the same units as the input RVs. This conversion factor is
@@ -6521,13 +6536,19 @@ class gaussian_process(object):
                 self.kernel = matern_kernel + sho_kernel + kernel_jitter
             # And we are using celerite
             self.use_celerite = True
-        # Check if use_celerite is True; if True, check that the regressor is ordered. If not, don't do the self.init_GP():
-        if self.use_celerite:
+        # Check if use_celerite is True; if True, check that the regressor is ordered:
+        if self.use_celerite and self.X.ndim == 1:
             # (Ascending: celerite doesn't accept a descending one.)
             if np.count_nonzero(self.X - self.X[np.argsort(self.X)]) == 0:
                 self.init_GP()
                 self.isInit = True
-        else:
+            elif not self.global_GP and np.all(np.isfinite(self.X)):
+                # The GP of one instrument gives celerite the data in this order. The data, and what the model returns, stay in
+                # the order given by the user. (For a global GP, load orders the data itself: see load.sort_GP.)
+                self.order = np.argsort(self.X, kind='stable')
+                self.init_GP()
+                self.isInit = True
+        elif not self.use_celerite:
             self.init_GP()
             self.isInit = True
 

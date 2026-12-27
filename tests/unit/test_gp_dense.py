@@ -8,6 +8,7 @@ orbit in RVs, so that a bug in the model code can't hide a bug in the GP.
 import numpy as np
 import pytest
 
+import juliet
 from support.build import build, constant_samples, instrument_parameters, rv_parameters
 from support.datasets import lc_data, rv_data, stack
 from support.kernels import GEORGE_DEFAULT_WHITE_NOISE, KERNELS, gp_parameters
@@ -129,9 +130,6 @@ def airmass(t, data):
 def test_prediction_with_a_regressor_that_is_not_the_time(kernel):
     """Each value of the model is at its own time, and the arrays given to evaluate stay as they were."""
     data, params = rv_data(('X',)), {**rv_parameters(('X',)), **gp_parameters(kernel, 'rv', 'X')}
-    # (load needs the data in the order of the regressor.)
-    order = np.argsort(airmass(data['t_rv']['X'], data))
-    data = {key: {'X': values['X'][order]} for key, values in data.items()}
     x = airmass(data['t_rv']['X'], data)
     _, model = build(params, 'rv', GP_regressors_rv={'X': x}, **data)
     model.set_posterior_samples(constant_samples(params))
@@ -148,6 +146,85 @@ def test_prediction_with_a_regressor_that_is_not_the_time(kernel):
     np.testing.assert_allclose(computed, expected, rtol=0., atol=TOLERANCE['rv']['prediction'])
     np.testing.assert_array_equal(t_given, t_new)
     np.testing.assert_array_equal(x_given, x_new)
+
+
+@pytest.mark.parametrize('kernel,kind', [(kernel, kind) for kernel in KERNELS for kind in ('lc', 'rv')])
+def test_data_with_regressors_in_any_order(kernel, kind):
+    """The likelihood doesn't depend on the order of the data, and the model comes back in the order of the data given."""
+    data, params = setup(kernel, kind, 'instrument')
+    orders = {name: np.random.RandomState(5).permutation(len(data['t_' + kind][name])) for name in INSTRUMENTS}
+    shuffled = {key: {name: values[name][orders[name]] for name in INSTRUMENTS} if isinstance(values, dict) else values
+                for key, values in data.items()}
+    given = {key: {name: values[name].copy() for name in INSTRUMENTS} for key, values in shuffled.items()
+             if isinstance(values, dict)}
+    _, model = build(params, kind, **data)
+    dataset, model_shuffled = build(params, kind, **shuffled)
+    for each in (model, model_shuffled):
+        each.generate(params)
+    expected = 0.
+    for name in INSTRUMENTS:
+        t, r, variances = arrays(kind, shuffled, params, (name,))
+        expected += gaussian_loglike(r, covariance(kernel, kind, t, t), variances)
+    assert model_shuffled.get_log_likelihood(params) == pytest.approx(expected, abs=TOLERANCE[kind]['loglike'])
+
+    for each in (model, model_shuffled):
+        each.set_posterior_samples(constant_samples(params))
+    for name in INSTRUMENTS:
+        atol = TOLERANCE[kind]['prediction']
+        # At the times of the data, and at others (twice, as evaluate changes the regressors of the GP on the way):
+        for _ in range(2):
+            np.testing.assert_allclose(model_shuffled.evaluate(name, all_samples=True),
+                                       model.evaluate(name, all_samples=True)[orders[name]], rtol=0., atol=atol)
+            t_new = np.linspace(np.min(data['t_' + kind][name]), np.max(data['t_' + kind][name]), 33)
+            np.testing.assert_allclose(model_shuffled.evaluate(name, t=t_new, GPregressors=t_new, all_samples=True),
+                                       model.evaluate(name, t=t_new, GPregressors=t_new, all_samples=True), rtol=0., atol=atol)
+    # The data stay in the order given:
+    for quantity, stored in (('t_', 'times_'), ('y_', 'data_'), ('yerr_', 'errors_')):
+        for name in INSTRUMENTS:
+            np.testing.assert_array_equal(getattr(dataset, stored + kind)[name], given[quantity + kind][name])
+    model_shuffled.generate(params)
+    assert model_shuffled.get_log_likelihood(params) == pytest.approx(expected, abs=TOLERANCE[kind]['loglike'])
+
+
+def test_files_keep_the_order_of_the_data(out_folder):
+    """Data with an airmass as regressor, saved by load and read back from the files."""
+    data, params = rv_data(('X',)), {**rv_parameters(('X',)), **gp_parameters('CeleriteMaternKernel', 'rv', 'X')}
+    dataset, model = build(params, 'rv', GP_regressors_rv={'X': airmass(data['t_rv']['X'], data)}, out_folder=out_folder, **data)
+    read = juliet.load(input_folder=out_folder)
+    np.testing.assert_allclose(read.times_rv['X'], data['t_rv']['X'], rtol=0., atol=1e-9)
+    model_read = juliet.model(read, modeltype='rv')
+    for each in (model, model_read):
+        each.generate(params)
+    assert model_read.get_log_likelihood(params) == pytest.approx(model.get_log_likelihood(params), abs=1e-5)
+
+
+@pytest.mark.parametrize('kind', ['lc', 'rv'])
+def test_a_global_gp_returns_the_model_in_the_order_of_the_dataset(kind):
+    """load orders the data of a global GP, so its model goes with dataset.t_lc or t_rv (as the GP tutorial says)."""
+    data, params = setup('CeleriteMaternKernel', kind, 'global')
+    _, model = build(params, kind, **data)
+    backwards = {key: {name: values[name][::-1] for name in values} if isinstance(values, dict) else values
+                 for key, values in data.items()}
+    backwards['GP_regressors_' + kind] = {kind: stack(backwards['t_' + kind], INSTRUMENTS)}
+    dataset, model_backwards = build(params, kind, **backwards)
+    for each in (model, model_backwards):
+        each.set_posterior_samples(constant_samples(params))
+    t = getattr(dataset, 't_' + kind)
+    assert np.all(np.diff(t) >= 0.)
+    computed = model_backwards.evaluate('X', all_samples=True)
+    where = getattr(dataset, 'instrument_indexes_' + kind)['X']
+    np.testing.assert_array_equal(t[where], backwards['t_' + kind]['X'])
+    reference = model.evaluate('X', t=t, GPregressors=t, all_samples=True)
+    np.testing.assert_allclose(computed[where], reference[where], rtol=0., atol=TOLERANCE[kind]['prediction'])
+
+
+@pytest.mark.parametrize('regressors', ['two', 'nan'])
+def test_regressors_celerite_cannot_use(regressors):
+    data, params = setup('CeleriteMaternKernel', 'rv', 'instrument')
+    x = data['GP_regressors_rv']['X']
+    data['GP_regressors_rv']['X'] = np.column_stack([x, x[::-1]]) if regressors == 'two' else np.where(x == x[3], np.nan, x)
+    with pytest.raises(Exception, match='needs a single regressor, with a finite value for each data point'):
+        build(params, 'rv', **data)
 
 
 @pytest.mark.parametrize('kernel', GEORGE)

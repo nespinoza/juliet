@@ -34,6 +34,7 @@ KERNELS = {
 class Stub:
     """What gaussian_process.predict reads: whether the GP is celerite's, and the GP."""
     use_celerite = True
+    order = None
     predict = juliet.gaussian_process.predict
 
     def __init__(self, kernel):
