@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Changed results
+- **`evaluate` with a celerite GP, at regressors that are not in ascending order:** the GP is now right for `GPregressors` in any order. Before, `evaluate` with `t` returned wrong values without an error, often larger than the GP by orders of magnitude, because the prediction of `celerite` assumes ascending regressors. **Who is affected:** models from `evaluate` with `t` and `GPregressors` not in ascending order (for example, the times of several instruments one after the other, or a regressor other than the time), with a celerite kernel, in every earlier version. Fits are not affected, nor `evaluate` without `t`.
+
 ## [2.2.11] - 2026-12-25
 This version fixes bugs and documentation. Some of the fixes change the results of earlier fits. **You may have to repeat a fit, or revisit its priors, if it had:**
 
