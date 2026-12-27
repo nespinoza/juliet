@@ -6009,13 +6009,21 @@ class gaussian_process(object):
         slowest term has decayed by more than e^-700, the data on either side are independent to double precision. So
         the data are split at those gaps, and each prediction point is conditioned on the block of data nearest to it
         (it is zero if even that block is farther than the same limit). Without such gaps, celerite predicts as before.
+
+        celerite's predict also needs X in ascending order, and returns wrong values, without an error, if it isn't. So X
+        is sorted for it, and the prediction is returned in the order of the X given.
         """
         if not self.use_celerite:
             return self.GP.predict(residuals, X, return_var=False, return_cov=False)
+        X = np.ravel(X)
+        if np.any(np.diff(X) < 0.):
+            order = np.argsort(X)
+            prediction = np.zeros(len(X))
+            prediction[order] = self.predict(residuals, X[order])
+            return prediction
         coefficients = self.GP.kernel.coefficients
         rates = np.concatenate([coefficients[1], coefficients[4]])
         t = np.ravel(self.GP._t)
-        X = np.ravel(X)
         if len(rates) == 0 or np.min(rates) <= 0. or len(t) < 2:
             return self.GP.predict(residuals, X, return_var=False, return_cov=False)
         independent = 700. / np.min(rates)
