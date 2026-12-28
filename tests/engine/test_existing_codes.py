@@ -14,7 +14,7 @@ from engine.references import REFERENCES, engine_lambertian, engine_on_sky
 from engine.test_orbits import inclinations, with_a_star
 from juliet import orbits, utils
 from juliet.models import astrometry
-from support.separations import ORBIT, batman_flux, batman_params, give, give_catwoman
+from support.separations import ORBIT, batman_flux, batman_params, give, give_catwoman, psi_of_catwoman
 
 pytestmark = pytest.mark.unit
 
@@ -153,6 +153,7 @@ def test_batman_uses_our_separations(engine, monkeypatch, side, law, supersampli
 @pytest.mark.parametrize('supersampling', [1, 5])
 @pytest.mark.parametrize('law', ['quadratic', 'nonlinear'])
 def test_catwoman_uses_our_separations(engine, monkeypatch, law, supersampling):
+    """With its own angle psi, because these orbits are eccentric and its own light curves leave that out of psi."""
     import catwoman
     import catwoman.transitmodel
     params = catwoman.TransitParams()
@@ -169,7 +170,8 @@ def test_catwoman_uses_our_separations(engine, monkeypatch, law, supersampling):
         params.phi = 70. if k % 3 else 20. + k
         t = ours.t_supersample
         d = engine.separations(t, *orbit_of(params), 'transit', 1. + params.rp2)
-        give_catwoman(ours, params, d, *engine.positions(t, *orbit_of(params)))
+        x, y, z = engine.positions(t, *orbit_of(params))
+        give_catwoman(ours, params, d, x, y, psi_of_catwoman(x, z, np.radians(params.inc)))
         before = spy.calls
         got = ours.light_curve(params)
         assert spy.calls == before, 'catwoman calculated its own orbit'
@@ -189,9 +191,9 @@ def test_catwoman_with_our_orbits_and_with_the_references(engine):
     """
     import catwoman
 
-    def flux(params, d, x, y, z):
+    def flux(params, d, x, y, psi):
         model = catwoman.TransitModel(params, np.linspace(0., 1., len(d)), fac=0.5)
-        give_catwoman(model, params, d, x, y, z)
+        give_catwoman(model, params, d, x, y, psi)
         return model.light_curve(params)
 
     rng = np.random.default_rng(7)
@@ -205,18 +207,66 @@ def test_catwoman_with_our_orbits_and_with_the_references(engine):
                 setattr(params, name, value)
             params.rp2, params.phi = 0.12, 70.
             _, u, v = orbit.tables['transit']
-            x, y, z = -orbit.a * u, -orbit.a * v * np.cos(inc), orbit.a * v * np.sin(inc)
-            want = flux(params, orbit.separations(inc, 'transit'), x, y, z)
+            x, y, psi = -orbit.a * u, -orbit.a * v * np.cos(inc), orbit.direction_of_motion(inc)[1]
+            want = flux(params, orbit.separations(inc, 'transit'), x, y, psi)
             got = flux(params, engine.separations(t, *orbit.shape, inc, orbit.a, 'transit', 1.12),
-                       *engine.positions(t, *orbit.shape, inc, orbit.a))
+                       *engine.positions(t, *orbit.shape, inc, orbit.a)[:2], engine.direction_of_motion(t, *orbit.shape, inc))
             assert np.min(want) < 0.995 and np.all(np.isfinite(got))
             times += len(t)
             for k in np.flatnonzero(1e6 * np.abs(got - want) >= tol.TRANSIT_PPM):
                 not_smooth += 1
                 near = x[k] + shifts[0], y[k] + shifts[1]
-                near = flux(params, np.hypot(*near), *near, np.full(5000, z[k]))
+                near = flux(params, np.hypot(*near), *near, np.full(5000, psi[k]))
                 assert 1e6 * np.min(np.abs(near - got[k])) < tol.TRANSIT_PPM, '{} b={} time {}'.format(orbit, b, k)
     assert not_smooth < 0.02 * times
+
+
+def sum_over_the_planet(x, y, direction, params, n=1000):
+    """
+    The flux, adding up the light behind each half of the planet piece by piece. It shares nothing with catwoman. The half
+    with radius rp starts at phi from the direction of motion, and the one with rp2 is opposite to it.
+    """
+    u1, u2 = params.u
+    middle = (np.arange(n) + 0.5) / n
+    hidden = 0.
+    for radius, start in ((params.rp, 0.), (params.rp2, np.pi)):
+        r, angle = radius * middle[:, None], direction + np.radians(params.phi) + start + np.pi * middle
+        from_centre = (x + r * np.cos(angle))**2 + (y + r * np.sin(angle))**2
+        mu = np.sqrt(np.clip(1. - from_centre, 0., None))
+        light = np.where(from_centre < 1., 1. - u1 * (1. - mu) - u2 * (1. - mu)**2, 0.)
+        hidden += np.sum(light * r) * (radius / n) * (np.pi / n)
+    return 1. - hidden / (np.pi * (1. - u1 / 3. - u2 / 6.))
+
+
+@pytest.mark.requires_catwoman
+@pytest.mark.parametrize('omega_deg', [0., 130., 180.])
+def test_catwoman_with_our_direction_of_motion(engine, omega_deg):
+    """
+    In an eccentric orbit, catwoman gives the right flux with our direction of motion, and not with its own. If this fails
+    because its own is right too, catwoman was fixed: say so in docs/dev/refactoring/orbit_engine.md.
+    """
+    import catwoman
+    ecc, omega, a, b = 0.6, np.radians(omega_deg), 12., 0.4
+    inc = np.arccos(b / a * (1. + ecc * np.sin(omega)) / (1. - ecc**2))
+    params = catwoman.TransitParams()
+    for name, value in vars(batman_params(0.1, [0.3, 0.2], per=5., a=a, inc=np.degrees(inc), ecc=ecc, w=omega_deg)).items():
+        setattr(params, name, value)
+    params.rp2, params.phi = 0.11, 60.
+    half = 0.9 * 5. * np.sqrt(1. - ecc**2) / (2. * np.pi * a * (1. + ecc * np.sin(omega)))
+    t = np.linspace(-half, half, 16)
+    orbit = orbit_of(params)
+    x, y, _ = engine.positions(t, *orbit)
+    # The direction for the sum comes from the positions:
+    before, after = [engine.positions(t + h, *orbit) for h in (-1e-5, 1e-5)]
+    direction = np.arctan2(after[1] - before[1], after[0] - before[0])
+    want = np.array([sum_over_the_planet(*each, params) for each in zip(x, y, direction)])
+
+    model = catwoman.TransitModel(params, t, fac=0.01)
+    own = model.light_curve(params)
+    give_catwoman(model, params, engine.separations(t, *orbit), x, y, engine.direction_of_motion(t, *orbit[:5]))
+    ours = model.light_curve(params)
+    assert 1e6 * np.max(np.abs(ours - want)) < 1.
+    assert 1e6 * np.max(np.abs(own - want)) > 3.
 
 
 def test_the_list_of_parameters_is_the_one_batman_compares():

@@ -60,6 +60,13 @@ class Orbit(object):
         t, u, v = self.everywhere()
         return t, -self.a * u, -self.a * v * np.cos(inc), self.a * v * np.sin(inc)
 
+    def direction_of_motion(self, inc, where='transit'):
+        """The angle from x towards y of the velocity on the sky."""
+        t, u, v = self.tables[where]
+        r = np.hypot(u, v)
+        along_x, along_y = v / r + self.ecc * np.sin(self.omega), -np.cos(inc) * (u / r + self.ecc * np.cos(self.omega))
+        return t, np.arctan2(along_y, along_x)
+
     def phase_angle(self, inc):
         t, u, v = self.everywhere()
         return t, np.arctan2(np.hypot(u, v * np.cos(inc)), -v * np.sin(inc))

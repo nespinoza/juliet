@@ -4,6 +4,7 @@ import pytest
 
 import juliet.engine
 from engine.references import REFERENCES
+from support.separations import psi_of_catwoman
 
 pytestmark = pytest.mark.unit
 
@@ -15,6 +16,7 @@ CALLS = {
     'in_plane': SHAPE,
     'positions': SHAPE + (INC, A),
     'separations': SHAPE + (INC, A),
+    'direction_of_motion': SHAPE + (INC,),
     'phase_angle': SHAPE + (INC, A),
     'light_travel_delay': SHAPE + (INC, A, 1.1),
     'radial_velocity': SHAPE + (50.,),
@@ -71,7 +73,8 @@ def test_times_that_are_not_finite_are_not_skipped(engine):
 
 @functions
 def test_impossible_parameters(engine, name):
-    names = {'in_plane': 'P t0 ecc omega', 'radial_velocity': 'P t0 ecc omega K'}.get(name, 'P t0 ecc omega inc a').split()
+    names = {'in_plane': 'P t0 ecc omega', 'radial_velocity': 'P t0 ecc omega K',
+             'direction_of_motion': 'P t0 ecc omega inc'}.get(name, 'P t0 ecc omega inc a').split()
     if name == 'light_travel_delay':
         names.append('stellar_radius')
     impossible = {'P': [0., -1.], 'ecc': [-0.1, 1., 1.2], 'inc': [-0.1, 3.2], 'a': [0., -3.], 'stellar_radius': [0., -1.]}
@@ -145,6 +148,28 @@ def test_the_radial_velocity_is_the_motion_along_the_line_of_sight(engine):
     K = 2. * np.pi * A * np.sin(INC) / (P * np.sqrt(1. - ECC**2))
     planet_away = -(ahead - behind) / (2. * h)
     np.testing.assert_allclose(engine.radial_velocity(TIMES, *SHAPE, K), -planet_away, atol=1e-5 * K)
+
+
+@pytest.mark.parametrize('inc', np.radians([88., 60., 120.]))
+def test_the_direction_of_motion_is_the_one_of_the_positions(engine, inc):
+    h = 1e-4
+    ahead, behind = [engine.positions(TIMES + s * h, *SHAPE, inc, A) for s in (1., -1.)]
+    want = np.arctan2(ahead[1] - behind[1], ahead[0] - behind[0])
+    difference = engine.direction_of_motion(TIMES, *SHAPE, inc) - want
+    # Where the planet seems to turn around, the direction changes fast:
+    difference -= 2. * np.pi * np.rint(difference / (2. * np.pi))
+    assert np.max(np.abs(difference)) < 1e-4
+    assert np.ptp(want) > 6.
+
+
+def test_direction_of_motion_of_circular_orbits(engine):
+    """There, and only there, it is what catwoman uses."""
+    for ecc, same in ((0., True), (ECC, False)):
+        x, _, z = engine.positions(TIMES, P, T0, ecc, OMEGA, INC, A)
+        d = engine.separations(TIMES, P, T0, ecc, OMEGA, INC, A, dmax=1.1)
+        difference = (engine.direction_of_motion(TIMES, P, T0, ecc, OMEGA, INC) - psi_of_catwoman(x, z, INC))[d < 1.1]
+        assert len(difference) > 20
+        assert (np.max(np.abs(difference)) < 1e-10) == same
 
 
 def test_transit_and_eclipse(engine):

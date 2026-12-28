@@ -132,6 +132,18 @@ def test_phase_angles(engine, name):
     assert_below(tol.PHASE_ANGLE_RADIANS, errors)
 
 
+@pytest.mark.parametrize('side', SIDES)
+@over_orbits
+def test_directions_of_motion(engine, name, side):
+    """In radians, in the transits and the eclipses. An error of 1e-9 changes the flux of catwoman by about 1e-6 ppm."""
+    errors = []
+    for orbit, inc, _ in crossings(name, side):
+        t, want = orbit.direction_of_motion(inc, side)
+        difference = engine.direction_of_motion(t, *orbit.shape, inc) - want
+        errors.append((orbit, difference - 2. * np.pi * np.rint(difference / (2. * np.pi))))
+    assert_below(tol.PHASE_ANGLE_RADIANS, errors)
+
+
 @over_orbits
 def test_light_travel(engine, name):
     """In seconds, for a star of one solar radius."""

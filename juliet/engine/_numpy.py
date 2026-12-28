@@ -142,6 +142,22 @@ def positions(t, P, t0, ecc, omega, inc, a):
     return -a * along_nodes, -a * np.cos(inc) * along_transit, a * np.sin(inc) * along_transit
 
 
+def direction_of_motion(t, P, t0, ecc, omega, inc):
+    """
+    The direction in which the planet moves on the sky with respect to the star: the angle from x towards y, in radians,
+    between -pi and pi. It is close to 0 in a transit, and exactly 0 at the middle of the transit of a circular orbit.
+
+    It is the direction of the velocity, which is proportional to sin(f + omega) + ecc sin(omega) along x, and to
+    -cos(i) (cos(f + omega) + ecc cos(omega)) along y. The terms with ecc are there because the distance to the star changes.
+    """
+    P, t0, ecc, omega = _positive('P', P), _finite('t0', t0), _eccentricity(ecc), _finite('omega', omega)
+    inc = _inclination(inc)
+    sinE, cosE = _anomalies(t, P, t0, ecc, omega)
+    along_nodes, along_transit = _towards(sinE, cosE, ecc, omega)
+    r = 1. - ecc * cosE
+    return np.arctan2(-np.cos(inc) * (along_nodes / r + ecc * np.cos(omega)), along_transit / r + ecc * np.sin(omega))
+
+
 def separations(t, P, t0, ecc, omega, inc, a, side='transit', dmax=np.inf):
     """
     Separation on the sky between the centres of the planet and the star, in stellar radii.
