@@ -162,12 +162,14 @@ def computer():
     for name in PACKAGES:
         with contextlib.suppress(PackageNotFoundError):
             packages[name] = version(name)
-    cpu = platform.processor()
+    cpu = platform.processor() or platform.machine()
     with contextlib.suppress(OSError, subprocess.CalledProcessError):
         if sys.platform == 'darwin':
             cpu = subprocess.check_output(['sysctl', '-n', 'machdep.cpu.brand_string'], text=True).strip()
         else:
-            cpu = [line.split(':')[1].strip() for line in open('/proc/cpuinfo') if line.startswith('model name')][0]
+            # Linux doesn't give the name on ARM.
+            with open('/proc/cpuinfo') as f:
+                cpu = next((line.split(':')[1].strip() for line in f if line.startswith('model name')), cpu)
     return {'cpu': cpu, 'system': platform.platform(), 'python': platform.python_version(), 'packages': packages}
 
 
