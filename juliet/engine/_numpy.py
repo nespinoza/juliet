@@ -11,6 +11,8 @@ Conventions, the same in every function:
 - t is a number or an array of any shape, and so is what comes back. A time that isn't finite gives NaN. A parameter that
   isn't finite, or that has no meaning (ecc outside [0, 1), P or a not positive, inc outside [0, pi]) raises a ValueError.
 """
+import math
+
 import numpy as np
 
 TWO_PI = 2. * np.pi
@@ -25,7 +27,7 @@ LIGHT_METRES_PER_DAY = 299792458. * 86400.
 
 def _finite(name, value):
     value = float(value)
-    if not np.isfinite(value):
+    if not math.isfinite(value):
         raise ValueError('{} has to be a finite number, and it is {}.'.format(name, value))
     return value
 
@@ -49,6 +51,13 @@ def _inclination(inc):
     if not 0. <= inc <= np.pi:
         raise ValueError('inc has to be between 0 and pi radians, and it is {}.'.format(inc))
     return inc
+
+
+def _side_and_dmax(side, dmax):
+    if side not in ('transit', 'eclipse'):
+        raise ValueError("side has to be 'transit' or 'eclipse', and it is {!r}.".format(side))
+    if not dmax > 0.:
+        raise ValueError('dmax has to be positive, and it is {}.'.format(dmax))
 
 
 def _cycles(x):
@@ -104,6 +113,13 @@ def _towards(sinE, cosE, ecc, omega):
     X, Y = cosE - ecc, np.sqrt(1. - ecc * ecc) * sinE
     cos_omega, sin_omega = np.cos(omega), np.sin(omega)
     return X * cos_omega - Y * sin_omega, X * sin_omega + Y * cos_omega
+
+
+def _delay(z, ecc, omega, inc, a, stellar_radius):
+    """The light-travel delay from the positions z, in days."""
+    ecc = float(ecc)
+    at_transit = a * (1. - ecc * ecc) / (1. + ecc * np.sin(omega)) * np.sin(inc)
+    return (at_transit - z) * (stellar_radius * SOLAR_RADIUS / LIGHT_METRES_PER_DAY)
 
 
 def kepler(M, ecc):
@@ -170,10 +186,7 @@ def separations(t, P, t0, ecc, omega, inc, a, side='transit', dmax=np.inf):
     """
     P, t0, ecc, omega = _positive('P', P), _finite('t0', t0), _eccentricity(ecc), _finite('omega', omega)
     inc, a = _inclination(inc), _positive('a', a)
-    if side not in ('transit', 'eclipse'):
-        raise ValueError("side has to be 'transit' or 'eclipse', and it is {!r}.".format(side))
-    if not dmax > 0.:
-        raise ValueError('dmax has to be positive, and it is {}.'.format(dmax))
+    _side_and_dmax(side, dmax)
 
     t = np.asarray(t, dtype=float)
     cycles = _cycles((t.ravel() - t0) / P)
@@ -230,9 +243,7 @@ def light_travel_delay(t, P, t0, ecc, omega, inc, a, stellar_radius):
     """
     stellar_radius = _positive('stellar_radius', stellar_radius)
     _, _, z = positions(t, P, t0, ecc, omega, inc, a)
-    ecc = float(ecc)
-    at_transit = a * (1. - ecc * ecc) / (1. + ecc * np.sin(omega)) * np.sin(inc)
-    return (at_transit - z) * (stellar_radius * SOLAR_RADIUS / LIGHT_METRES_PER_DAY)
+    return _delay(z, ecc, omega, inc, a, stellar_radius)
 
 
 def radial_velocity(t, P, t0, ecc, omega, K):

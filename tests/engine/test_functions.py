@@ -48,6 +48,29 @@ def test_shapes(engine, name):
 
 
 @functions
+def test_arrays_of_any_kind(engine, name):
+    """The arrays of FITS files are big-endian, and the columns of a table may be anywhere in memory."""
+    want = call(engine, name, TIMES[:70])
+    for dtype in ('>f8', np.longdouble):
+        np.testing.assert_array_equal(call(engine, name, TIMES[:70].astype(dtype)), want)
+    table = np.zeros(70, dtype=[('flag', 'i1'), ('time', '<f8')])
+    table['time'] = TIMES[:70]
+    np.testing.assert_array_equal(call(engine, name, table['time']), want)
+    not_aligned = np.frombuffer(b'x' + TIMES[:70].tobytes(), offset=1)
+    assert not not_aligned.flags.aligned and not not_aligned.flags.writeable
+    np.testing.assert_array_equal(call(engine, name, not_aligned), want)
+    np.testing.assert_array_equal(call(engine, name, np.asfortranarray(TIMES[:70].reshape(7, 10))), want.reshape(-1, 7, 10))
+
+
+@pytest.mark.parametrize('number', [1, 31, 32, 33, 63, 64, 65, 200])
+@functions
+def test_any_number_of_times(engine, name, number):
+    """The version in C takes the times 32 by 32."""
+    want = call(engine, name, TIMES)
+    np.testing.assert_array_equal(call(engine, name, TIMES[7:7 + number]), want[:, 7:7 + number])
+
+
+@functions
 def test_no_state_and_inputs_untouched(engine, name):
     t = TIMES.copy()
     first = call(engine, name, t)
@@ -121,6 +144,19 @@ def test_skipping_times_changes_nothing_else(engine, side):
         assert np.max(np.abs(some[solved] - every[solved]), initial=0.) < 1e-9
         skipped, seen = skipped + np.sum(~solved), seen + np.sum(every < dmax)
     assert skipped > 100000 and seen > 5000
+
+
+def test_skipping_times_does_not_depend_on_the_other_times(engine):
+    """All of them near the transit, none, or some in every place of the blocks of the version in C."""
+    rng = np.random.default_rng(5)
+    for fraction in (0., 0.02, 0.5, 0.97, 1.):
+        for number in (1, 32, 45, 64, 500):
+            near = rng.random(number) < fraction
+            t = T0 + P * rng.integers(-50, 50, number) + np.where(near, rng.uniform(-0.05, 0.05, number), 1.)
+            t[rng.random(number) < 0.05] = np.nan
+            together = engine.separations(t, *CALLS['separations'], dmax=1.1)
+            np.testing.assert_array_equal(together, [engine.separations(x, *CALLS['separations'], dmax=1.1) for x in t])
+            np.testing.assert_array_equal(np.isnan(together), np.isnan(t))
 
 
 @pytest.mark.parametrize('side', ['transit', 'eclipse'])
