@@ -55,7 +55,8 @@ What is tested
        writing files, and that the code in the tutorials runs.
    * - ``engine``
      - The orbits of ``juliet/engine`` against orbits calculated with 40 digits, for its two versions: the one in C and
-       the one in NumPy. If you change ``_orbit.c``, run ``pip install -e .`` again to compile it.
+       the one in NumPy. If you change ``_orbit.c``, run ``pip install -e .`` again to compile it. With
+       ``--save-timing FILE``, they also save how long the engine takes.
    * - ``sampler``
      - That every sampler recovers known values, posteriors and evidences.
    * - ``scientific``

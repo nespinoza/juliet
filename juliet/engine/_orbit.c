@@ -456,9 +456,43 @@ static PyMethodDef methods[] = {
     {NULL, NULL, 0, NULL},
 };
 
+/* How this file was compiled, for the records of the tests with --save-timing. */
+#if defined(__clang__)
+#define COMPILER __VERSION__
+#elif defined(__GNUC__)
+#define COMPILER "GCC " __VERSION__
+#else
+#define COMPILER "unknown"
+#endif
+#ifndef ORBIT_OPTIONS  /* setup.py defines it */
+#define ORBIT_OPTIONS "unknown"
+#endif
+#if defined(__AVX512F__)
+#define VECTORS "AVX-512"
+#elif defined(__AVX2__)
+#define VECTORS "AVX2"
+#elif defined(__AVX__)
+#define VECTORS "AVX"
+#elif defined(__SSE2__)
+#define VECTORS "SSE2"
+#elif defined(__ARM_NEON)
+#define VECTORS "NEON"
+#else
+#define VECTORS "unknown"
+#endif
+
+static int add_how_it_was_compiled(PyObject *self)
+{
+    return PyModule_AddStringConstant(self, "compiler", COMPILER) < 0
+        || PyModule_AddStringConstant(self, "options", ORBIT_OPTIONS) < 0
+        || PyModule_AddStringConstant(self, "vectors", VECTORS) < 0 ? -1 : 0;
+}
+
+static PyModuleDef_Slot slots[] = {{Py_mod_exec, add_how_it_was_compiled}, {0, NULL}};
+
 static struct PyModuleDef module = {
     PyModuleDef_HEAD_INIT, .m_name = "_orbit", .m_doc = "The orbits, in C. Use them through juliet.engine.", .m_size = 0,
-    .m_methods = methods,
+    .m_methods = methods, .m_slots = slots,
 };
 
 PyMODINIT_FUNC PyInit__orbit(void)

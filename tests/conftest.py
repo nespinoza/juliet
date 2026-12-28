@@ -30,6 +30,9 @@ def pytest_addoption(parser):
     parser.addoption('--run-sampler', action='store_true', help='Run the sampler tests (minutes).')
     parser.addoption('--run-tutorials', action='store_true',
                      help='Run the code of the documentation pages with small sampler settings (minutes).')
+    parser.addoption('--save-timing', metavar='FILE', type=Path,
+                     help='Measure how long the orbit engine and the codes juliet uses today take, and save it in a new '
+                          'JSON file (benchmarks/README.md).')
 
 
 def pytest_configure(config):
@@ -37,6 +40,14 @@ def pytest_configure(config):
     if config.getoption('--update-golden') and not os.environ.get(REASON_VARIABLE, '').strip():
         raise pytest.UsageError('--update-golden needs the reason for the change in ' + REASON_VARIABLE +
                                 '. Baselines may only change on purpose; see tests/README.md.')
+    timing = config.getoption('--save-timing')
+    if timing:
+        # Every test runs in its own folder, so this can't stay relative:
+        config.option.save_timing = timing = timing.resolve()
+        if timing.exists():
+            raise pytest.UsageError('{} exists: records of timing are kept, not overwritten.'.format(timing))
+        if not timing.parent.is_dir():
+            raise pytest.UsageError('--save-timing: there is no folder {}.'.format(timing.parent))
 
 
 def pytest_report_header(config):

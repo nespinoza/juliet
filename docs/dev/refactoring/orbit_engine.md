@@ -1,6 +1,6 @@
 # The orbit engine: design
 
-**Status:** approved by the maintainer on 2026-12-27. Steps E1 (the NumPy version, the references and their tests) and E2 (the C version) are done. Phase curves and light-travel were added to it at the maintainer's request. The decisions of section 9 that this opened are approved too.
+**Status:** approved by the maintainer on 2026-12-27. Steps E1 (the NumPy version, the references and their tests), E2 (the C version) and E3 (saving the timing) are done. Phase curves and light-travel were added to it at the maintainer's request. The decisions of section 9 that this opened are approved too.
 
 juliet gets its orbits from five different solvers of Kepler's equation. This document proposes one engine for the transits, the eclipses, the radial velocities, the astrometry and the light-travel correction, and says how it is tested, how its speed is recorded and how it reaches users.
 
@@ -207,12 +207,12 @@ Each run of the tests at levels 1 to 4 can save how long both engines take, alwa
 | What | How | Where |
 |---|---|---|
 | Functions: ns per time for 30, 300, 3000 and 30000 times, and e of 0, 0.3 and 0.9 | `pytest tests/engine --save-timing FILE` | the C and NumPy versions, batman, catwoman, radvel and the solver of `juliet/orbits.py` |
-| Likelihoods: ms per call | `benchmarks/likelihood.py --engines` | its nine datasets, and new ones: eccentric, catwoman, astrometry |
+| Likelihoods: ms per call | `benchmarks/likelihood.py --engines`, from step E5, when a model can use the engine | its nine datasets, and new ones: eccentric, catwoman, astrometry |
 | Full fits: hours, number of likelihood calls, and ms per call | the bundles of `validation/`, which already store the run time; the calls are added | the reference fits on the server |
 
-- **Each record says what was measured:** commit, date, processor, system, compiler and its options, versions of the packages, the median, the scatter between repeats, and the ratio between the two engines. It has no names of users or computers.
+- **Each record says what was measured:** commit, date, processor, system, compiler and its options, versions of the packages, the median, the scatter between repeats, and the ratio between the two engines. It has no names of users or computers. For the functions, the ratio is between the engine and the code that juliet uses today for the same calculation.
 - **Records are kept, not overwritten,** in `benchmarks/results/engine/`: one file per run that we want to keep. The CI uploads its own as artifacts, one for each platform.
-- **`benchmarks/report.py` turns the records into a table** for the CHANGELOG and the documentation of 3.1. No number is copied by hand, and datasets that get slower are in the table too.
+- **`benchmarks/report.py` turns the records into a table** for the CHANGELOG and the documentation of 3.1. No number is copied by hand, and what gets slower is in the table too, in bold.
 - **A test never fails for being slow.** The computers of the CI are shared, and their times change too much. The rule of 5% of `benchmarks/README.md` applies on a quiet computer.
 - **The number of calls matters:** a fit can take longer only because the sampler needed more of them. The ms per call says what the engine did.
 

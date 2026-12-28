@@ -43,7 +43,7 @@ CONFIGURATIONS = {
     'ttvs': ('TTVs of two planets, 720 points', 'S1a', {}),
     'light-travel': ('Transit and eclipse with light_travel_delay, 1008 points', 'S3', {}),
 }
-PACKAGES = ('numpy', 'scipy', 'batman-package', 'radvel', 'celerite', 'george', 'astropy')
+PACKAGES = ('numpy', 'scipy', 'batman-package', 'catwoman', 'radvel', 'celerite', 'george', 'astropy')
 # One thread, so that the CPU time measured is the time a call takes:
 THREADS = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS')
 # Two versions give the same log-likelihood within this (as tests/golden/tolerances.py):
