@@ -14,6 +14,7 @@ The old scripts that did real fits at import time are now in `examples/validatio
 | `unit/` | Single functions against scipy and closed forms. `test_gp_dense.py` checks every GP kernel against a dense calculation. | Always |
 | `unit/test_orbits.py` | `juliet/orbits.py` against batman, radvel and an independent orbit; whose argument of periastron `omega` is. | Always |
 | `unit/test_astrometry.py` | The model of the astrometry against an independent simulator (`support/astrometry.py`) and closed forms; what each parameter means; errors in the inputs. | Always |
+| `engine/` | The orbit engine (`docs/dev/refactoring/orbit_engine.md`), that no model uses yet, against orbits solved with 40 digits: transits, eclipses and phase curves in ppm, RVs in m/s, astrometry in mas, and the light-travel delay in seconds. Also against batman, catwoman, radvel and today's juliet. The limits are in `engine/tolerances.py`. | Always |
 | `golden/` | Models, likelihoods and `evaluate` output at fixed parameters, against stored baselines. | Always |
 | `contract/` | The evaluation matrix, state handling, public signatures and attributes, the functions `fit` hands to samplers, pickling, reading and writing files. Known bugs live here. | Always |
 | `contract/test_astrometry_fits.py` | Fits with astrometry, alone and with other data, from the priors to the results. No sampler runs: `fit` reads a posterior that the test wrote. | Always |
@@ -80,6 +81,10 @@ The first CI runs (PR #139, Linux x86-64 against baselines made on macOS arm64) 
 | Near-zero elements of a celerite prediction (`gp_rv_global_CeleriteQPKernel`) | `1.4e-10`, which is `1.5e-11` of the array's largest value | `1e-9` of the largest value |
 
 The celerite difference appears on some Linux runners and not others with the same Python and packages, so it follows the runner's CPU.
+
+## The references of the orbit engine
+
+`engine/data/references.npz` has the 40-digit orbits, rounded to double precision. `python tests/engine/make_references.py` makes it again in a few seconds, and needs mpmath. The tests don't.
 
 ## Fits without a sampler
 
