@@ -125,7 +125,7 @@ juliet/engine/
 - **Plain C, compiled as an optional extension** (`Extension(..., optional=True)`). If there is no compiler, juliet still installs, and uses the NumPy version. In the prototypes, NumPy alone gave most of the improvement for large datasets with eccentric orbits, and was slower than today's code for small ones.
 - **No headers of NumPy.** Arrays go through Python's buffer protocol, so the extension doesn't depend on the version of NumPy.
 - **No `-ffast-math`.** It breaks the reduction of the phases and the handling of NaN. The loops are written so that compilers vectorize them without it.
-- **The same instructions for every time.** The C code takes the times 32 by 32, and fills up the last block. So a time gives the same number, down to the last bit, whatever other times are with it. It is compiled without fused multiplications (`-ffp-contract=off`), so that x86 and ARM do the same operations. On an Apple M2 this makes the solver about 25% slower, and the separations of a transit, where most times are skipped, 3%.
+- **The same instructions for every time.** The C code takes the times 32 by 32, and fills up the last block. So a time gives the same number, down to the last bit, whatever other times are with it. It is compiled without fused multiplications (`-ffp-contract=off`), so that x86 and ARM do the same operations. On an Apple M2 this makes the solver about 25% slower, and the separations of a transit, where most times are skipped, 4%.
 - **Which version is in use:** `juliet.engine.compiled` is `True` for the C one.
 - **Our own code, from the papers.** batman and catwoman are GPL and juliet is MIT, so none of theirs is copied.
 

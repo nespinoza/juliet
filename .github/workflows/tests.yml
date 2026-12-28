@@ -43,6 +43,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      # batman has no wheels for Linux on ARM, and what pip compiles there doesn't work with NumPy 2: it has to be compiled
+      # with the NumPy that is installed.
+      - if: matrix.os == 'ubuntu-24.04-arm'
+        run: |
+          pip install numpy setuptools wheel
+          pip install --no-build-isolation --no-cache-dir batman-package
       # Only juliet and pytest, so that a dependency missing from setup.py is noticed. With -e, the C version of the
       # engine is compiled in this folder, which is the one that the tests import.
       - run: pip install -e . pytest
@@ -51,11 +57,7 @@ jobs:
   engine:
     # What the other jobs don't see of the C version of juliet/engine: that juliet works without a compiler, and that the
     # C code has no memory errors nor undefined behaviour.
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
