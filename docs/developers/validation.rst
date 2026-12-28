@@ -12,8 +12,8 @@ check that:
 * Nothing changed from the previous version, except for what we changed on purpose.
 * Different samplers agree with each other.
 
-All fits of all datasets with one version of ``juliet`` are a *reference*. For example, ``ref-2.2.10`` and
-``ref-2.2.11`` have those of versions 2.2.10 and 2.2.11. Their results are in the repository, in
+All fits of all datasets with one version of ``juliet`` are a *reference*. For example, ``ref-2.2.10``, ``ref-2.2.11``
+and ``ref-2.3.0`` have those of versions 2.2.10, 2.2.11 and 2.3.0. Their results are in the repository, in
 `validation/references <https://github.com/nespinoza/juliet/tree/master/validation/references>`_, so you can look at
 them and compare against them without fitting anything.
 
