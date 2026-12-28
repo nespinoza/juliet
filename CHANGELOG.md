@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.3.0] - 2026-12-27
+## [2.3.0] - 2026-12-28
 This version adds astrometry: `juliet` can now fit transits, radial-velocities and the epoch astrometry of *Gaia* DR4, alone or together. It also fixes a few bugs. The only fits to be repeated are the ones with a celerite GP whose regressors were given as integers. Some numbers computed from a finished fit also change (see "Changed results"): `P` and `t0` in some fits with transit times as parameters, and the models of `evaluate` with a celerite GP, if the regressors given to it were not in ascending order.
 
 ### Added
