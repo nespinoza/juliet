@@ -17,14 +17,14 @@ SMALLEST_PERIASTRON = 1.5                                       # stellar radii,
 EPOCH = 2460000.123456                                          # the time of transit, BJD
 BASELINE = 3650.                                                # days
 
-# Largest error at any time of any orbit, against the references. The ones for the phase curves, the light-travel delay,
-# the time of the eclipse and the phase angle are proposed, and wait for the approval of the maintainer:
+# Largest error at any time of any orbit, against the references:
 TRANSIT_PPM = 1e-3
 ECLIPSE_PPM = 1e-3
 PHASE_CURVE_PPM = 1e-3
 LIGHT_TRAVEL_SECONDS = 1e-6                                     # for a star of one solar radius
 ECLIPSE_TIME_SECONDS = 1e-5                                     # a BJD in double precision is rounded to 4e-5 s
-PHASE_ANGLE_RADIANS = 1e-9                                      # rounding alone gives 1e-11 after thousands of periods
+PHASE_ANGLE_RADIANS = 1e-9                                      # rounding alone gives 1e-11 after thousands of periods. Also
+                                                                # for the direction of motion
 ASTROMETRY_MAS = 1e-6
 
 

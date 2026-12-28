@@ -19,22 +19,25 @@ def give(model, params, d):
         setattr(model, name, getattr(params, name))
 
 
-def give_catwoman(model, params, d, x, y, z):
+def give_catwoman(model, params, d, x, y, psi):
     """
-    The same for catwoman, that also needs the position of the planet, and the angle psi of its motion on the sky.
+    The same for catwoman, that also needs the position of the planet, and the direction psi of its motion on the sky.
 
-    psi is catwoman's own formula, -arctan(cos(i) cot(f + omega)). It is exact only for a circular orbit: it leaves out the
-    change of the distance to the star.
+    catwoman's own psi is exact only for a circular orbit: it leaves out the change of the distance to the star. See
+    psi_of_catwoman.
     """
     # At the middle of the transit d is |y|. If rounding leaves it below, catwoman's flux is wrong by about 100 ppm:
     give(model, params, np.maximum(d, np.abs(y)))
-    inc = np.radians(params.inc)
-    model.X, model.Y = np.ascontiguousarray(x), np.ascontiguousarray(y)
-    with np.errstate(divide='ignore', invalid='ignore'):
-        model.psi = np.arctan(np.cos(inc) * np.sin(inc) * x / z)
+    model.X, model.Y, model.psi = [np.ascontiguousarray(value) for value in (x, y, psi)]
     # light_curve adds these two only if it calculates the orbit or if phi changes:
     model.phi = params.phi * np.pi / 180.
     model.phi2 = model.phi + model.psi
+
+
+def psi_of_catwoman(x, z, inc):
+    """What catwoman 1.1.0 uses, -arctan(cos(i) cot(f + omega)). inc is in radians."""
+    with np.errstate(divide='ignore', invalid='ignore'):
+        return np.arctan(np.cos(inc) * np.sin(inc) * x / z)
 
 
 def batman_params(rp, u=(0.4, 0.3), limb_dark='quadratic', **orbit):

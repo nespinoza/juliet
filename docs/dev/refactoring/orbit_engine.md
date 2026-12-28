@@ -1,6 +1,6 @@
 # The orbit engine: design
 
-**Status:** approved by the maintainer on 2026-12-27. Step E1 is done: the NumPy version, the references and their tests. Phase curves and light-travel were added to it at the maintainer's request. The decisions of section 9 that this opened are still waiting.
+**Status:** approved by the maintainer on 2026-12-27. Step E1 is done: the NumPy version, the references and their tests. Phase curves and light-travel were added to it at the maintainer's request. The decisions of section 9 that this opened are approved too.
 
 juliet gets its orbits from five different solvers of Kepler's equation. This document proposes one engine for the transits, the eclipses, the radial velocities, the astrometry and the light-travel correction, and says how it is tested, how its speed is recorded and how it reaches users.
 
@@ -59,6 +59,7 @@ Positions are those of the **planet with respect to the star**, as in Winn (2010
 | `kepler(M, ecc)` | `sin(E), cos(E)` | everything below, derived parameters |
 | `in_plane(t, P, t0, ecc, omega)` | `X = cos(E) - ecc` and `Y = sqrt(1 - ecc^2) sin(E)` | astrometry (Thiele-Innes) |
 | `positions(t, P, t0, ecc, omega, inc, a)` | `x, y, z` | catwoman; later, Rossiter-McLaughlin and relative astrometry |
+| `direction_of_motion(t, P, t0, ecc, omega, inc)` | the angle of the motion on the sky, from x towards y, in radians | catwoman |
 | `separations(t, P, t0, ecc, omega, inc, a, side, dmax)` | the separation in stellar radii, or 100 where it can't be below `dmax` | batman, catwoman |
 | `phase_angle(t, P, t0, ecc, omega, inc, a)` | the angle between the star and the observer seen from the planet, and the distance to the star | phase curves |
 | `light_travel_delay(t, P, t0, ecc, omega, inc, a, stellar_radius)` | days, 0 at the transit | the light-travel correction |
@@ -108,7 +109,7 @@ on the side of the transit. This gives two mean anomalies in closed form, and th
 
 In random orbits they reached 2.1 s at any phase and 0.3 s at the eclipse with one step, and 0.001 s with two. This is far below the precision of most eclipse times.
 
-The second step is `T - delay(T - delay(T))`. It is decision E-g. The engine gives the delay, so it serves both.
+The second step is `T - delay(T - delay(T))`. juliet does it only when it uses the engine (decision E-g).
 
 ## 3. The code
 
@@ -129,10 +130,11 @@ juliet/engine/
 
 Their integrators stay. `TransitModel.light_curve` computes the separations only if the parameters differ from those it stored. So juliet sets `m.ds` and those parameters before calling it, and batman integrates our separations. This uses attributes, not private functions. It was tried with batman 2.5.3 for four limb-darkening laws, with and without supersampling, for transits and eclipses: batman never called its own orbit. catwoman 1.1.0 has the same structure, with `X`, `Y`, `psi` and `phi2` too, and it works the same way. The code is in `tests/support/separations.py`.
 
-Trying catwoman showed three things in it, that juliet has today too:
+Trying catwoman showed four things in it. juliet has all of them today except the one of the threads:
 
-- **The direction of motion leaves out the eccentricity.** `psi` turns the planet so that its two halves follow its motion on the sky, and catwoman uses `-arctan(cos(i) cot(f + omega))`, which is exact only for a circular orbit. In 240 random eccentric transits, with radii that differ by 10%, the flux changed by 0.5 to 2 ppm typically, and by up to 20 ppm. This is decision E-h.
+- **The direction of motion leaves out the eccentricity.** `psi` turns the planet so that its two halves follow its motion on the sky, and catwoman uses `tan(psi) = -cos(i) cos(f + omega) / sin(f + omega)`, which is exact only for a circular orbit. The right one is `tan(psi) = -cos(i) (cos(f + omega) + e cos(omega)) / (sin(f + omega) + e sin(omega))`. In 240 random eccentric transits, with radii that differ by 10%, the flux changed by 0.5 to 2 ppm typically, and by up to 20 ppm. In a fit, `phi` absorbs almost all of it, so what changes is `phi`: by `-(b / a) e cos(omega) / (1 - e^2)` radians, which is 1.8 degrees for e = 0.6, b = 0.4 and a = 12. With the engine juliet gives catwoman the exact direction, and without it nothing changes (decision E-h). A test compares both with the light added up piece by piece.
 - **A time exactly at the middle of the transit can be wrong by about 110 ppm.** There the separation is `|y|`, and in 157 of 400 orbits rounding left it just below. We give catwoman the larger of the two, which avoids it.
+- **It gives wrong orbits with more than one thread,** if it was compiled with OpenMP: the threads share the variables of the loop. juliet uses one, and has to go on like that.
 - **Its flux isn't smooth at the level of 0.005 ppm.** In some places, moving the planet by 1e-13 stellar radii changes it by that much.
 
 A test checks, with each version of batman in the CI, that its own orbit isn't called. If a new version changes this, the test fails, instead of juliet getting slower or wrong in silence.
@@ -152,10 +154,10 @@ Each orbit is compared with the same one solved with 40 digits. The limits apply
 | RVs, K up to 1 km/s | **0.0001 m/s** | the best spectrographs reach about 0.1 m/s | 0.000006 | 0.0003 | 0.003 |
 | RVs, K = 10 km/s | **0.001 m/s** | the same | 0.00006 | 0.003 | 0.03 |
 | Astrometry, orbits of up to 1000 mas | **0.000001 mas** | the best measurements reach about 0.01 mas | 0.00000004 | 0.00002 | 0.00003 |
-| Phase curves (proposed) | **0.001 ppm** | the same as the transits | 0.0000001 | 0.04 | 0.07 |
-| Light-travel delay (proposed) | **0.000001 s** | a BJD in double precision is rounded to 0.00004 s | 0.00000000003 | 0.00002 | 0.00002 |
-| Time of the eclipse (proposed) | **0.00001 s** | the same | 0.0000003 | | |
-| Phase angle (proposed) | **1e-9 radians** | | 1e-11 | | |
+| Phase curves | **0.001 ppm** | the same as the transits | 0.0000001 | 0.04 | 0.07 |
+| Light-travel delay | **0.000001 s** | a BJD in double precision is rounded to 0.00004 s | 0.00000000003 | 0.00002 | 0.00002 |
+| Time of the eclipse | **0.00001 s** | the same | 0.0000003 | | |
+| Phase angle, and direction of motion | **1e-9 radians** | | 1e-11 | | |
 
 Today's code is batman, radvel and the astrometry of 2.3.0. The errors of the RVs and the astrometry were measured for K = 1 m/s and an orbit of 1 mas, and scaled. The limits are at least 100 times below the noise of the best data in the third column, and at least 4 times above the largest error of the prototypes, so that another processor or compiler can meet them too.
 
@@ -269,9 +271,9 @@ E1 to E4 can start now. E5 and E6 wait for the refactor to leave one place where
 | E-c | The real eccentric dataset | Approved: HD 80606 b, if its public data are enough |
 | E-d | When 3.2 can change the default | Approved: the three conditions of section 6, with no fixed date |
 | E-e | The function for feedback | Approved |
-| E-f | The limits marked as proposed in section 4, and how catwoman's limit is measured | Waiting |
-| E-g | Whether the engine does the light-travel correction in two steps. Today's code would stay as it is. | Waiting. Proposed: yes |
-| E-h | Whether juliet gives catwoman the exact direction of motion when it uses the engine | Waiting. Proposed: yes, and tell the authors of catwoman |
+| E-f | The limits of section 4 for the phase curves, the light-travel delay, the eclipse time and the phase angle, and how catwoman's limit is measured | Approved |
+| E-g | Whether the engine does the light-travel correction in two steps. Today's code would stay as it is. | Approved: yes |
+| E-h | Whether juliet gives catwoman the exact direction of motion when it uses the engine | Approved: yes, and the authors of catwoman are told |
 
 ## References
 
