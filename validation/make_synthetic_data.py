@@ -1,5 +1,6 @@
 """
-Generates the synthetic datasets of section 5.2 (and A1, the sampler check of validation/analytic.py) of docs/dev/refactoring/fable_claude_refactoring.md.
+Generates the synthetic datasets of section 5.2 (and A1, the sampler check of validation/analytic.py) of docs/dev/refactoring/fable_claude_refactoring.md,
+and the eccentric one of docs/dev/refactoring/orbit_engine.md.
 
     python validation/make_synthetic_data.py
 
@@ -20,14 +21,16 @@ import numpy as np
 OUT = Path(__file__).parent / 'data' / 'synthetic'
 SPEED_OF_LIGHT = 299792458.      # m/s
 SOLAR_RADIUS = 6.957e8           # m, the IAU nominal value astropy uses
+AU = 1.495978707e11              # m
 
 
 # ---------------------------------------------------------------- Models
-def batman_parameters(P, t0, a, b, p, q1, q2, fp=None, t_secondary=None):
+def batman_parameters(P, t0, a, b, p, q1, q2, fp=None, t_secondary=None, ecc=0., omega=90.):
     params = batman.TransitParams()
     params.per, params.t0, params.a, params.rp = P, t0, a, p
-    params.inc = np.degrees(np.arccos(b / a))
-    params.ecc, params.w = 0., 90.
+    # b is the distance to the center of the star at t0, in stellar radii:
+    params.inc = np.degrees(np.arccos(b / a * (1. + ecc * np.sin(np.radians(omega))) / (1. - ecc**2)))
+    params.ecc, params.w = ecc, omega
     sq1 = np.sqrt(q1)
     params.u, params.limb_dark = [2. * sq1 * q2, sq1 * (1. - 2. * q2)], 'quadratic'
     params.fp = 0. if fp is None else fp
@@ -76,6 +79,32 @@ def transit_eclipse_phase_curve(t, planet, phase_offset=None, stellar_radius=Non
 def keplerian_circular(t, P, t0, K):
     """Radial velocity of the star for a circular orbit with transit at t0 (omega = 90 deg)."""
     return -K * np.sin(2. * np.pi * (t - t0) / P)
+
+
+def eccentric_anomaly(M, ecc):
+    """Solves Kepler's equation, E - ecc sin(E) = M, by bisection: slow, but it can't fail to converge."""
+    low, high = M - ecc, M + ecc
+    for _ in range(80):
+        middle = 0.5 * (low + high)
+        late = middle - ecc * np.sin(middle) > M
+        low, high = np.where(late, low, middle), np.where(late, middle, high)
+    return 0.5 * (low + high)
+
+
+def orbit_in_its_plane(t, P, t0, ecc, omega):
+    """
+    The star around the barycenter, in units of the semi-major axis of its orbit, with the x axis along the line of nodes (towards
+    where the star moves away from us), and its velocity in units of K (positive when it moves away). omega is that of the star, in
+    degrees, and at t0 the planet is between us and the star, whose true anomaly is then 90 - omega.
+    """
+    w = np.radians(omega)
+    f0 = np.pi / 2. - w
+    E0 = 2. * np.arctan2(np.sqrt(1. - ecc) * np.sin(f0 / 2.), np.sqrt(1. + ecc) * np.cos(f0 / 2.))
+    M = 2. * np.pi * (t - t0) / P + E0 - ecc * np.sin(E0)
+    E = eccentric_anomaly(M, ecc)
+    x, y = np.cos(E) - ecc, np.sqrt(1. - ecc**2) * np.sin(E)
+    f = np.arctan2(y, x)
+    return (x * np.cos(w) - y * np.sin(w), x * np.sin(w) + y * np.cos(w)), np.cos(f + w) + ecc * np.cos(w)
 
 
 def matern32_draw(t, sigma, rho, seed):
@@ -258,6 +287,65 @@ def catwoman_asymmetric_transit():
     return {'lc.dat': table(t, y, errors, 'SIM')}, truth, model
 
 
+# A planet of about 9 Jupiter masses that transits a star like the Sun at 33 pc:
+ECCENTRIC_ORBIT = {'P': 60., 't0': 2458020.4, 'ecc': 0.4, 'omega': 130.}
+ECCENTRIC_TRANSIT = {'a': 60., 'b': 0.35, 'p': 0.1, 'q1': 0.36, 'q2': 0.3}
+ECCENTRIC_K, ECCENTRIC_NODE = 500., 75.     # m/s, and degrees
+ECCENTRIC_STAR = {'plx': 30., 'pmra': 45., 'pmdec': -80., 'dra_Gaia': 0.4, 'ddec_Gaia': -0.6}     # mas, and mas/yr
+GAIA_EPOCH, GAIA_YEAR = 2457936.875, 365.25     # J2017.5, that of Gaia DR4
+ECCENTRIC_NOISE = {'sigma_w_SIM': 150., 'sigma_w_SPEC': 4., 'sigma_w_Gaia': 0.02}     # ppm, m/s, and mas
+
+
+def eccentric_transit_rv_astrometry():
+    """
+    One planet with a moderate eccentricity, seen in transits, radial velocities and Gaia-like astrometry of the same orbit. K, the
+    parallax and the inclination (from the impact parameter) set the size of the orbit on the sky.
+    """
+    orbit, star = ECCENTRIC_ORBIT, ECCENTRIC_STAR
+    P, ecc, omega = orbit['P'], orbit['ecc'], orbit['omega']
+    # Three transits, with the data within 0.6 d of each:
+    t = np.concatenate([orbit['t0'] + n * P + np.arange(-0.6, 0.6, 10. / 1440.) for n in range(3)])
+    flux = transit(t, **orbit, **ECCENTRIC_TRANSIT)
+    errors = np.full(len(t), 4e-4)
+    lc = table(t, flux + white(701, len(t), photometric_noise(errors, ECCENTRIC_NOISE['sigma_w_SIM'])), errors, 'SIM')
+
+    t_rv = np.sort(2457900. + np.random.RandomState(702).uniform(0., 400., 45))
+    velocity = 25. + ECCENTRIC_K * orbit_in_its_plane(t_rv, **orbit)[1]
+    errors = np.full(len(t_rv), 3.)
+    rvs = table(t_rv, velocity + white(703, len(t_rv), np.hypot(errors, ECCENTRIC_NOISE['sigma_w_SPEC'])), errors, 'SPEC')
+
+    # Scans at random times and position angles, during five and a half years, and the ellipse of the parallax:
+    state = np.random.RandomState(704)
+    t_sky = np.sort(GAIA_EPOCH + GAIA_YEAR * state.uniform(-3., 2.5, 120))
+    scan_angle = state.uniform(-180., 180., len(t_sky))
+    sine, cosine = np.sin(np.radians(scan_angle)), np.cos(np.radians(scan_angle))
+    years = (t_sky - GAIA_EPOCH) / GAIA_YEAR
+    parallax_factor = np.cos(2. * np.pi * years) * sine + 0.6 * np.sin(2. * np.pi * years) * cosine
+    # The semi-major axis of the star's orbit, from K, in m and then in mas:
+    cos_i = ECCENTRIC_TRANSIT['b'] / ECCENTRIC_TRANSIT['a'] * (1. + ecc * np.sin(np.radians(omega))) / (1. - ecc**2)
+    size = ECCENTRIC_K * P * 86400. * np.sqrt(1. - ecc**2) / (2. * np.pi * np.sqrt(1. - cos_i**2))
+    size *= star['plx'] / AU
+    (along_node, across), _ = orbit_in_its_plane(t_sky, **orbit)
+    node = np.radians(ECCENTRIC_NODE)
+    north = size * (along_node * np.cos(node) - across * cos_i * np.sin(node))
+    east = size * (along_node * np.sin(node) + across * cos_i * np.cos(node))
+    abscissa = ((star['dra_Gaia'] + star['pmra'] * years + east) * sine + (star['ddec_Gaia'] + star['pmdec'] * years + north) * cosine
+                + star['plx'] * parallax_factor)
+    errors = np.full(len(t_sky), 0.03)
+    noise = white(705, len(t_sky), np.hypot(errors, ECCENTRIC_NOISE['sigma_w_Gaia']))
+    sky = '# time (BJD) | abscissa (mas) | error (mas) | scan angle (deg) | parallax factor\n' + ''.join(
+        '{:.10f} {:.10f} {:.10f} {:.10f} {:.10f}\n'.format(*row)
+        for row in zip(t_sky, abscissa + noise, errors, scan_angle, parallax_factor))
+
+    truth = {name + '_p1': orbit[name] for name in ('P', 't0')}
+    truth.update({name + '_p1': ECCENTRIC_TRANSIT[name] for name in ('a', 'b', 'p')})
+    truth.update({'secosomega_p1': float(np.sqrt(ecc) * np.cos(np.radians(omega))),
+                  'sesinomega_p1': float(np.sqrt(ecc) * np.sin(np.radians(omega))), 'K_p1': ECCENTRIC_K, 'Omega_p1': ECCENTRIC_NODE,
+                  'q1_SIM': ECCENTRIC_TRANSIT['q1'], 'q2_SIM': ECCENTRIC_TRANSIT['q2'], 'mdilution_SIM': 1., 'mflux_SIM': 0.,
+                  'mu_SPEC': 25., **star, **ECCENTRIC_NOISE})
+    return ({'lc.dat': lc, 'rvs.dat': rvs, 'astrometry.dat': sky}, truth, np.concatenate([flux, velocity, abscissa]))
+
+
 ANALYTIC_TRUTH = {'mu_A': 2., 'theta0_A': 3., 'theta1_A': -1.5, 'theta2_A': 0.8}
 ANALYTIC_ERROR = 1.     # m/s, the only noise: the fit has no jitter
 
@@ -294,6 +382,7 @@ DATASETS = {
     'rv-trend-linear-model': rv_trend_linear_model,
     'catwoman-asymmetric-transit': catwoman_asymmetric_transit,
     'analytic-linear-gaussian': analytic_linear_gaussian,
+    'eccentric-transit-rv-astrometry': eccentric_transit_rv_astrometry,
 }
 
 

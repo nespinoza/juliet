@@ -14,8 +14,8 @@ A bundle is validation/references/<reference>/<run>/, where a run is a dataset f
     priors.dat      the prior file juliet writes, unchanged
     samples.npz     up to 1000 equally weighted posterior samples: names, free, values (samples x names), loglike
     replay.npz      200 of those with their log-likelihoods, and evaluate() at the posterior median
-    model.npz       per instrument, keys '<lc or rv>/<instrument>/...': the median model, its 68% band and its components
-                    at the data times (t), the residuals, and where juliet can evaluate one the model on a dense grid,
+    model.npz       per instrument, keys '<lc, rv or astrometry>/<instrument>/...': the median model, its 68% band
+                    and its components at the data times (t), the residuals, and where juliet can evaluate one the model on a dense grid,
                     np.linspace(*grid/range). summary.json's model_errors says what juliet could not evaluate.
     plots/*.png     data, model and residuals per instrument; phase-folded data per planet (a transit zoomed in, in
                     hours from mid-transit); a corner plot
@@ -23,7 +23,8 @@ A bundle is validation/references/<reference>/<run>/, where a run is a dataset f
 The runs with other samplers (R3@multinest and so on) have light bundles: summary.json, posteriors.dat, priors.dat and
 samples.npz only.
 
-Only juliet's public API as it exists in 2.2.10 is used, so that this runs unchanged on every later version.
+Only juliet's public API as it exists in 2.2.10 is used, so that this runs unchanged on every later version. (The astrometry
+needs 2.3.0.)
 """
 import argparse
 import contextlib
@@ -59,6 +60,8 @@ NGRID = 2000
 THINNING_SEED = 0
 DEPENDENCIES = ['numpy', 'scipy', 'batman-package', 'dynesty', 'emcee', 'ultranest', 'pymultinest', 'zeus-mcmc',
                 'celerite', 'george', 'catwoman', 'astropy', 'matplotlib']
+# The data of juliet.astrometry_likelihood:
+ASTROMETRY = ('t', 'abscissa', 'err', 'scan_angle', 'parallax_factor')
 # Parameters drawn in the corner plot, by the part of their name before the first underscore:
 PHYSICAL = ('P', 't0', 'r1', 'r2', 'p', 'b', 'a', 'rho', 'K', 'ecc', 'omega', 'fp', 'T', 'dt', 'phaseoffset')
 MAX_CORNER = 8
@@ -96,6 +99,13 @@ def input_checksums(load_kwargs):
             for instrument in sorted(value):
                 array = np.ascontiguousarray(value[instrument])
                 digest.update(instrument.encode() + str(array.dtype).encode() + array.tobytes())
+            out[key] = digest.hexdigest()
+        elif key == 'extra_loglikelihood':
+            # (The astrometry. No dataset has another one.)
+            digest = hashlib.sha256(repr(float(value.reference_epoch)).encode())
+            for name in ASTROMETRY:
+                for instrument in sorted(value.inames):
+                    digest.update(instrument.encode() + getattr(value, name)[instrument].tobytes())
             out[key] = digest.hexdigest()
         elif key == 'priors' and isinstance(value, dict):
             out[key] = hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
@@ -231,6 +241,11 @@ def models(results):
                 't': np.asarray(getattr(results.data, 'times_' + kind)[instrument], dtype=float),
                 'y': np.asarray(getattr(results.data, 'data_' + kind)[instrument], dtype=float),
                 'yerr': np.asarray(getattr(results.data, 'errors_' + kind)[instrument], dtype=float)}))
+    astrometry = getattr(results, 'astrometry', None)
+    if astrometry is not None:
+        for instrument in astrometry.inames:
+            out.append(('astrometry', instrument, astrometry, {
+                't': astrometry.t[instrument], 'y': astrometry.abscissa[instrument], 'yerr': astrometry.err[instrument]}))
     return out
 
 
@@ -269,6 +284,8 @@ def rv_planet_components(model, instrument, median):
 
 def grid_arguments(results, kind, instrument, model, t):
     """Keyword arguments to evaluate the model on a dense grid of times, or the reason it can't be."""
+    if kind == 'astrometry':
+        return None, 'the scan angles and the parallax factors are only known at the data times'
     has_lm = bool(getattr(model, 'lm_boolean', {}).get(instrument, False))
     if has_lm:
         return None, 'the model has a linear model, whose regressors are only known at the data times'
@@ -298,15 +315,20 @@ def model_arrays(results, thinned):
             errors[key + 'median_model'] = repr(error)
         try:
             with quiet():
-                model.set_posterior_samples(thinned)
+                if kind == 'astrometry':
+                    samples = {'parameter_values': thinned}
+                else:
+                    samples = {}
+                    model.set_posterior_samples(thinned)
                 try:
                     median_model, upper, lower, components = model.evaluate(instrument, all_samples=True,
-                                                                            return_err=True, return_components=True)
+                                                                            return_err=True, return_components=True,
+                                                                            **samples)
                 except Exception as error:
                     # juliet 2.2.10 can't return the components of RV models (tests/contract/test_evaluate_matrix.py):
                     errors[key + 'components'] = repr(error)
                     components = {}
-                    median_model, upper, lower = model.evaluate(instrument, all_samples=True, return_err=True)
+                    median_model, upper, lower = model.evaluate(instrument, all_samples=True, return_err=True, **samples)
             arrays.update({key + 't': data['t'], key + 'median': median_model, key + 'upper': upper,
                            key + 'lower': lower, key + 'residuals': data['y'] - median_model})
             if not components and kind == 'rv':
@@ -391,7 +413,8 @@ def draw_plots(folder, results, arrays, summary):
         plt.close(figure)
         for number in planets(summary['parameters']):
             component = arrays.get(key + 'component/' + number)
-            if component is not None:
+            # (Along the scans, the orbit on the sky is not a function of the phase only.)
+            if component is not None and kind != 'astrometry':
                 phased.setdefault((kind, number), []).append((instrument, data, data['y'] - arrays[key + 'median']
                                                               + component, component))
     ephemerides = planets(summary['parameters'])

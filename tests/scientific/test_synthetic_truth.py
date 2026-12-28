@@ -1,5 +1,5 @@
 """
-The reference fits of the synthetic datasets (S1 to S6, A1) against the values they were made with (truth.json).
+The reference fits of the synthetic datasets (S1 to S7, A1) against the values they were made with (truth.json).
 
 Every free parameter with a true value must be within MAX_SIGMA_FROM_TRUTH of the posterior median, in units of the
 68% interval on the side of the truth. Each dataset is one noise realization, so a parameter is typically up to about

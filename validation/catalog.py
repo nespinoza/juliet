@@ -7,12 +7,13 @@ The validation datasets of section 5 of docs/dev/refactoring/fable_claude_refact
 
 It lives here, not in tests/, because validation/run_reference.py uses it and must not import the tests.
 
-Real datasets (R1 to R9) use the priors and calls of the paper and the documentation, as written there, except that
+Real datasets (R1 to R10) use the priors and calls of the paper and the documentation, as written there, except that
 the transit is parametrized by p and b (uniform on [0, 1]) instead of r1 and r2: dynesty often missed the planet's mode
 with r1 and r2 (step 0.5b of the plan), and that parametrization is no longer recommended. Synthetic ones
-(S1 to S6) use broad priors around the true values stored in their truth.json. A1 checks the samplers: its posterior
-is known exactly (validation/analytic.py). Nothing here uses the network: the TESS light curves the documentation
-downloads are stored as text by validation/make_tess_data.py.
+(S1 to S7) use broad priors around the true values stored in their truth.json. A1 checks the samplers: its posterior
+is known exactly (validation/analytic.py). R10 (HD 80606 b) is not in the paper nor in the documentation: it and S7 have
+eccentric orbits (docs/dev/refactoring/orbit_engine.md). S7 has astrometry, which needs juliet 2.3.0 or later. Nothing here
+uses the network: the TESS light curves are stored as text by validation/make_tess_data.py.
 """
 import json
 from pathlib import Path
@@ -206,13 +207,56 @@ def r9_ttvs(parametrization='T'):
     return dict(priors=priors_from(params, dists, hyperps), **tess('hats-46/HATS-46_TESS_s02.dat'))
 
 
+# ---------------------------------------------------------------- R10: HD 80606 b, with an eccentricity of 0.93
+# The largest eccentricity that R10 and S7 consider. Their priors reach 1, and batman's solver of Kepler's equation fails for
+# some orbits above 0.97 (for none of 700000 random orbits below that):
+ECCLIM = {'ecclim': 0.95}
+# Pearson et al. (2022): their RVs, and near which conjunction and period the priors are (the widths are ours).
+HD_80606 = {'P': 111.4372, 't0': 2458888.08}
+# The offsets are uniform within 200 m/s of these. (ELODIE and SOPHIE give absolute velocities.)
+HD_80606_RVS = {'ELODIE': 3800., 'HIRESk': 0., 'HRS': 0., 'HIRESj': 0., 'SOPHIE': 3900., 'APF': 0.}
+# The planet's RVs less than this from a conjunction (days) are left out, as juliet doesn't model the Rossiter-McLaughlin
+# effect. The transit lasts 0.5 d:
+HD_80606_IN_TRANSIT = 0.28
+# The fraction of the light in the aperture that is of the star (CROWDSAP in the header of the TESS file: HD 80607 is 20"
+# away), which the SAP flux is not corrected for. The width is ours, as the file gives no error for it:
+HD_80606_DILUTION = [0.623, 0.02, 0., 1.]
+
+
+def r10():
+    """
+    A TESS transit and 22 years of RVs. The light curve is SAP flux (see the README of the data), so it is diluted, and it has a
+    linear trend with time.
+    """
+    import numpy as np
+    folder = DATA / 'hd-80606'
+    P, t0 = HD_80606['P'], HD_80606['t0']
+    data = tess('hd-80606/HD80606_TESS_s21.dat', offset=TESS_JD)
+    t, rv, rv_error, spectrograph = np.loadtxt(folder / 'HD80606_rvs.dat', dtype=str, unpack=True)
+    t, rv, rv_error = t.astype(float), rv.astype(float), rv_error.astype(float)
+    use = np.abs((t - t0 + 0.5 * P) % P - 0.5 * P) > HD_80606_IN_TRANSIT
+    for key, values in (('t_rv', t), ('y_rv', rv), ('yerr_rv', rv_error)):
+        data[key] = {name: values[use & (spectrograph == name)] for name in HD_80606_RVS}
+    rows = [('P_p1', 'normal', [P, 0.01]), ('t0_p1', 'normal', [t0, 0.05]), ('p_p1', 'uniform', [0., 1.]),
+            ('b_p1', 'uniform', [0., 1.]), ('secosomega_p1', 'uniform', [-1., 1.]), ('sesinomega_p1', 'uniform', [-1., 1.]),
+            ('K_p1', 'uniform', [0., 1000.]), ('rho', 'loguniform', [100., 10000.]),
+            ('q1_TESS', 'uniform', [0., 1.]), ('q2_TESS', 'uniform', [0., 1.]),
+            ('mdilution_TESS', 'truncatednormal', HD_80606_DILUTION), ('mflux_TESS', 'normal', [0., 0.1]),
+            ('sigma_w_TESS', 'loguniform', [0.1, 10000.]), ('theta0_TESS', 'uniform', [-0.01, 0.01])]
+    for name, center in HD_80606_RVS.items():
+        rows += [('mu_' + name, 'uniform', [center - 200., center + 200.]), ('sigma_w_' + name, 'loguniform', [0.1, 100.])]
+    # The regressor of the trend goes from -1 to 1:
+    trend = {'TESS': (data['t_lc']['TESS'] - t0)[:, None]}
+    return dict(priors=priors_from(*zip(*rows)), linear_regressors_lc=trend, **data), ECCLIM
+
+
 # ---------------------------------------------------------------- Synthetic datasets (section 5.2)
 def truth(name):
     return json.loads((SYNTHETIC / name / 'truth.json').read_text())
 
 
 def broad_priors(values, overrides=()):
-    """Normal priors on ephemerides, uniform elsewhere, fixed eccentricities and dilutions."""
+    """Normal priors on ephemerides, uniform elsewhere, fixed dilutions, and fixed eccentricities if they are ecc and omega."""
     overrides = dict(overrides)
     priors = {}
     for name, value in values.items():
@@ -242,6 +286,13 @@ def broad_priors(values, overrides=()):
             priors[name] = {'distribution': 'loguniform', 'hyperparameters': [value / 100., value * 100.]}
         elif kind == 'K':
             priors[name] = {'distribution': 'uniform', 'hyperparameters': [0., 50.]}
+        elif kind in ('secosomega', 'sesinomega'):
+            priors[name] = {'distribution': 'uniform', 'hyperparameters': [-1., 1.]}
+        elif kind == 'Omega':
+            priors[name] = {'distribution': 'uniform', 'hyperparameters': [0., 360.]}
+        elif kind in ('plx', 'pmra', 'pmdec', 'dra', 'ddec'):
+            low, high = {'plx': (0., 100.), 'pmra': (-200., 200.), 'pmdec': (-200., 200.)}.get(kind, (-10., 10.))
+            priors[name] = {'distribution': 'uniform', 'hyperparameters': [low, high]}
         elif kind in ('mu', 'rv', 'theta0'):
             width = {'rv_slope': 1., 'rv_quad': 0.1}.get(name, 50.)
             priors[name] = {'distribution': 'uniform', 'hyperparameters': [-width, width]}
@@ -274,6 +325,20 @@ def s_rv():
 def s_light_travel():
     stellar_radius = truth('eclipse-light-travel')['stellar_radius_Rsun']
     return synthetic_lc('eclipse-light-travel'), {'light_travel_delay': True, 'stellar_radius': stellar_radius}
+
+
+def s_eccentric():
+    import juliet
+    import numpy as np
+    name = 'eccentric-transit-rv-astrometry'
+    folder = SYNTHETIC / name
+    priors = broad_priors(truth(name), overrides={
+        'a_p1': {'distribution': 'loguniform', 'hyperparameters': [5., 500.]},
+        'K_p1': {'distribution': 'uniform', 'hyperparameters': [0., 1000.]},
+        'sigma_w_Gaia': {'distribution': 'loguniform', 'hyperparameters': [1e-3, 1.]}})
+    gaia = juliet.astrometry_likelihood(*np.loadtxt(folder / 'astrometry.dat', unpack=True))
+    return dict(priors=priors, lcfilename=str(folder / 'lc.dat'), rvfilename=str(folder / 'rvs.dat'),
+                extra_loglikelihood=gaia), ECCLIM
 
 
 # ---------------------------------------------------------------- A1: the sampler check (validation/analytic.py)
@@ -321,6 +386,9 @@ DATASETS = {
     'R6d': ('HATS-46: as R6a, with a prior on the stellar density (transitfits.rst)', lambda: r6(density_prior=True)),
     'R6e': ('HATS-46: as R6b, with a prior on the stellar density (transitfits.rst)',
             lambda: r6(ground=True, density_prior=True)),
+    # The eccentric orbits, for the orbit engine (docs/dev/refactoring/orbit_engine.md, step E4):
+    'R10': ('HD 80606: a TESS transit and RVs from six instruments, with an eccentricity of 0.93', r10),
+    'S7': ('Synthetic: transits, RVs and astrometry of a planet with an eccentricity of 0.4 (needs juliet 2.3.0)', s_eccentric),
 }
 # Datasets whose posterior has two peaks that the samplers weigh differently from one fit to the next: TOI-141 c's
 # period and its alias (4.760 and 4.785 d; Espinoza et al. 2020 find both). Each peak is compared on its own between
@@ -344,7 +412,7 @@ NOT_COMPARED['S6'] = {'phi_p1': 'the light curve fixes |phi| but not its sign: t
 SYNTHETIC_FOLDERS = {'S1a': 'ttv-two-planets', 'S1b': 'ttv-two-planets', 'S2': 'eclipse-phase-curve',
                      'S3': 'eclipse-light-travel', 'S4': 'global-gp-two-instruments',
                      'S5': 'rv-trend-linear-model', 'S6': 'catwoman-asymmetric-transit',
-                     'A1': 'analytic-linear-gaussian'}
+                     'A1': 'analytic-linear-gaussian', 'S7': 'eccentric-transit-rv-astrometry'}
 
 
 def arguments(name):

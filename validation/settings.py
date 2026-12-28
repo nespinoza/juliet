@@ -11,7 +11,7 @@ say whether it moved with every sampler (juliet) or with one (that sampler, or h
 posterior is known exactly (validation/analytic.py), is fitted with every sampler.
 
 - sampler: always given, because juliet's default depends on whether pymultinest is installed.
-- n_live_points: 1000 for the paper's systems, which have the most parameters; juliet's default (500) for the
+- n_live_points: 1000 for the paper's systems and HD 80606 (R10), which have the most parameters; juliet's default (500) for the
   documentation's fits, which use it; 500 for the synthetic datasets; 2000 for the datasets whose posterior has
   several modes (MULTIMODAL). A sampler run takes the live points of its dataset.
 - sampler_kwargs: other keywords for juliet.fit (emcee's walkers and steps).
@@ -25,7 +25,7 @@ import re
 
 
 DATASET_IDS = ['R1', 'R2', 'R3', 'R4a', 'R4b', 'R4c', 'R4d', 'R5', 'R6a', 'R6b', 'R6c', 'R7', 'R8a', 'R8b', 'R9a', 'R9b',
-               'R9c', 'S1a', 'S1b', 'S2', 'S3', 'S4', 'S5', 'S6', 'A1', 'R5b', 'R6d', 'R6e']
+               'R9c', 'S1a', 'S1b', 'S2', 'S3', 'S4', 'S5', 'S6', 'A1', 'R5b', 'R6d', 'R6e', 'R10', 'S7']
 
 # The main fits use dynesty's static sampler, juliet's default when pymultinest isn't installed:
 MAIN_SAMPLER = 'dynesty'
@@ -49,7 +49,7 @@ RUN_IDS = DATASET_IDS + SAMPLER_RUN_IDS
 SETTINGS = {name: {'sampler': MAIN_SAMPLER, 'n_live_points': 500, 'sampler_kwargs': {}, 'nthreads': None,
                    'seed': 100 + index, 'bundle': 'full'}
             for index, name in enumerate(DATASET_IDS)}
-for name in ('R1', 'R2'):
+for name in ('R1', 'R2', 'R10'):
     SETTINGS[name]['n_live_points'] = 1000
 # With 500 or 1000 live points, these landed in different posterior modes from one repeat to the next in ref-2.2.10
 # (by 4 to 2500 sigma; on R3, R5 and R6b a grazing solution instead of the planet). Set before ref-2.2.10 was merged:
