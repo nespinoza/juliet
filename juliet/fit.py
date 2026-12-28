@@ -6358,6 +6358,9 @@ class gaussian_process(object):
         elif self.model_type == 'astrometry':
             self.X, self.yerr = data.GP_astrometry_arguments[instrument], data.yerr_astrometry[instrument]
 
+        # (celerite gives the errors the type of the regressors: with integers, it would drop their decimals.)
+        self.X = np.asarray(self.X, dtype=float)
+
         # Fix sizes of regressors if wrong:
         if len(self.X.shape) == 2:
             if self.X.shape[1] != 1:
