@@ -3225,6 +3225,10 @@ class model(object):
         :param t: (optional, numpy array)
         Array with the times at which the model wants to be evaluated.
 
+        .. versionchanged:: 2.3.0
+            In juliet < 2.3.0, ``t`` had to be an array of contiguous 64-bit floats, or the model could be wrong without an error
+            (e.g., with the times of a FITS file). From 2.3.0, any array or list of numbers works.
+
         :param GPRegressors: (optional, numpy array or dictionary)
         Array containing the GP Regressors onto which to evaluate the models. Dimensions must be consistent with input `t`. It can also be a dictionary:
         ``{'lc': array}`` (or ``'rv'``) for a global GP, ``{instrument: array}`` for an instrument's GP.
@@ -3276,6 +3280,9 @@ class model(object):
         # as it was for the next call and for the likelihood. What the evaluation stores in self.model for the user
         # (deterministic, GP and so on) is kept.
         state = self._evaluation_state()
+        # batman and catwoman read the memory of the times as contiguous 64-bit floats, whatever the array is:
+        if t is not None:
+            t = np.ascontiguousarray(t, dtype=float)
         try:
             return self._evaluate_model(instrument=instrument, parameter_values=parameter_values,
                                         all_samples=all_samples, nsamples=nsamples, return_samples=return_samples,
