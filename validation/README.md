@@ -8,7 +8,7 @@ The datasets and reference fits of the scientific validation (section 5 and step
 | `data/<system>/` | Real data, each folder with a README giving the source and the reference paper. Files that the documentation links to (`tutorial1/`, `tutorial2/`, `docs/tutorials/`) are copied unchanged and stay where they are. |
 | `data/sources.json` | URL, retrieval date and checksums of the TESS light curves. |
 | `data/synthetic/` | Datasets with known truth. |
-| `catalog.py` | The `juliet.load` and fit arguments of every dataset, by ID (R1 to R9c, S1a to S6, A1; R5b, R6d and R6e are the tutorials of 2.2.11). |
+| `catalog.py` | The `juliet.load` and fit arguments of every dataset, by ID (R1 to R10, S1a to S7, A1; R5b, R6d and R6e are the tutorials of 2.2.11). |
 | `analytic.py` | The exact posterior and evidence of A1, which checks the samplers. |
 | `settings.py` | The runs of a reference: every dataset with dynesty, and some with each other sampler. |
 | `environment.yml` | The conda environment the reference fits run in. |
@@ -76,7 +76,7 @@ instead. `run_reference.py` doesn't, because it is in `validation/`; it prints t
   Without them they fail, which is recorded, and the rest go on.
 - It can be stopped (Ctrl+C) and started again: finished runs are skipped. Ctrl+Z doesn't stop it: it suspends the
   fits, which stay in memory.
-- The scratch folder grows to about 5.5 GB per reference (114 runs). If your home folder has a quota, pass `--scratch` a
+- The scratch folder grows to about 6 GB per reference (120 runs). If your home folder has a quota, pass `--scratch` a
   folder on another disk.
 - If a row of `settings.py` or a dataset's inputs in `catalog.py` change after runs were stored (more live points, or
   other priors), the script lists those runs and stops. `--rerun-changed` deletes their bundles (or repeat summaries) and scratch folders and fits them again;
@@ -146,8 +146,8 @@ The tests that read them (`tests/scientific`):
 | Test | Checks |
 |---|---|
 | `test_replay.py` | juliet gives the stored samples the same log-likelihood, and the same model at the median, as when the reference was made. |
-| `test_tutorials.py` | The fits of K2-140, K2-32, TOI-141 and HATS-46 agree with the papers to 2σ. |
-| `test_synthetic_truth.py` | The fits of S1 to S6 and A1 contain the values they were made with, to 3σ. |
+| `test_tutorials.py` | The fits of K2-140, K2-32, TOI-141, HATS-46 and HD 80606 agree with the papers to 2σ. |
+| `test_synthetic_truth.py` | The fits of S1 to S7 and A1 contain the values they were made with, to 3σ. |
 | `test_samplers.py` | Every sampler's fit of A1 matches its exact posterior and evidence. The other samplers' fits of R3, R4b, R5 and S2 (MultiNest: R3 and S2; UltraNest fits only A1) are compared with dynesty's, and a difference is a warning with the samplers' versions, not a failure. |
 
 `compare_references.py` starts its report with the samplers' versions and the package versions that differ between

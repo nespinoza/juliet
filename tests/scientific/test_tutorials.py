@@ -1,7 +1,7 @@
 """
 The reference fits (validation/references, made by validation/run_reference.py) against the literature, in units of
-the uncertainties: Espinoza et al. (2019) for K2-140 and K2-32, Espinoza et al. (2020) for TOI-141 and Brahm et al.
-(2018) for HATS-46. The values and their sources are in targets.py.
+the uncertainties: Espinoza et al. (2019) for K2-140 and K2-32, Espinoza et al. (2020) for TOI-141, Brahm et al.
+(2018) for HATS-46 and Buelens et al. (2026) for HD 80606. The values and their sources are in targets.py.
 
 No fitting: these read the bundles, and skip a dataset whose bundle isn't there yet. A disagreement here is a finding
 to report (step 0.5c), not a threshold to tune. A disagreement that the rest of the literature explains is marked in
@@ -17,8 +17,8 @@ import numpy as np
 import pytest
 
 from scientific.datasets import MODES, ROOT, TESS_JD
-from scientific.targets import (HATS_46, HATS_46_EPHEMERIS, TOI_141_EPHEMERIS, TOI_141_RV, TOI_141_TRANSIT,
-                               paper_rows)
+from scientific.targets import (HATS_46, HATS_46_EPHEMERIS, HD_80606, HD_80606_EPHEMERIS, TOI_141_EPHEMERIS,
+                               TOI_141_RV, TOI_141_TRANSIT, paper_rows)
 
 REFERENCES = Path(os.environ.get('JULIET_REFERENCES', ROOT / 'validation' / 'references'))
 # A parameter can differ from a publication for reasons other than juliet: other data (TESS against the discovery
@@ -43,6 +43,7 @@ LITERATURE = {
     'R5b': (dict(TOI_141_RV, **TOI_141_TRANSIT), TOI_141_EPHEMERIS, 0.),
     'R6d': (HATS_46, HATS_46_EPHEMERIS, TESS_JD),
     'R6e': (HATS_46, HATS_46_EPHEMERIS, TESS_JD),
+    'R10': (HD_80606, HD_80606_EPHEMERIS, 0.),
 }
 
 # Differences from the target that other publications explain (step 0.5c), with the reason. Each publication's value is
@@ -95,6 +96,16 @@ EXPLAINED['R6d'] = {
             'within 0.7 sigma of Brahm et al. (2018). Ahrer et al. (2023) find 0.1125; Louden & Hartman (2021), Patel & '
             'Espinoza (2022) and Kokori et al. (2023), 0.1085 to 0.1093.',
 }
+EXPLAINED['R10'] = {
+    'P_p1': 'Buelens et al. (2026) measure the period with transits 11 years apart (2009 to 2020), with an error of '
+            '2 s. The fit has one transit, so its period comes from the RVs, with an error of 24 s. It agrees within 1 '
+            'sigma with Pearson et al. (2022), 111.436765 +/- 0.000074, Rosenthal et al. (2021), 111.43639 +/- 0.00032, and Bonomo et al. '
+            '(2017), 111.4367 +/- 0.0004. Maximizing the posterior with batman and radvel alone gives the same period.',
+    'mu_SOPHIE': 'The fit leaves out the RVs near conjunction, because juliet does not model the Rossiter-McLaughlin effect. '
+                 'They are 32 of the 48 of SOPHIE, and their mean is 7 m/s below that of the other 16. With the orbit of '
+                 'Buelens et al. (2026), the offset is 3905.1 with the 48, as they publish, and 3909.6 with the 16; the '
+                 'fit gives 3909.1.',
+}
 
 
 def bundles():
@@ -105,8 +116,9 @@ def bundles():
 
 
 def posterior(reference, name):
-    """{parameter: samples} from a bundle, with a/R* added for each planet with rho and P, and p and b for a fit in r1 and
-    r2 (references made before the fits moved to p and b)."""
+    """{parameter: samples} from a bundle, with a/R* added for each planet with rho and P, ecc and omega (0 to 360
+    degrees) for a fit in secosomega and sesinomega, and p and b for a fit in r1 and r2 (references made before the fits
+    moved to p and b)."""
     if reference is None:
         pytest.skip('No reference bundles in {} yet (validation/README.md says how to make them).'.format(REFERENCES))
     folder = reference / name
@@ -120,6 +132,10 @@ def posterior(reference, name):
             import juliet
             samples['b_' + planet], samples['p_' + planet] = juliet.utils.reverse_bp(
                 samples['r1_' + planet], samples['r2_' + planet], 0., 1.)
+        if 'secosomega_' + planet in samples:
+            cosine, sine = samples['secosomega_' + planet], samples['sesinomega_' + planet]
+            samples['ecc_' + planet] = cosine ** 2 + sine ** 2
+            samples['omega_' + planet] = np.degrees(np.arctan2(sine, cosine)) % 360.
         if 'rho' in samples and 'P_' + planet in samples:
             seconds = samples['P_' + planet] * 86400.
             samples['aR_' + planet] = (samples['rho'] * G * seconds ** 2 / (3. * np.pi)) ** (1. / 3.)

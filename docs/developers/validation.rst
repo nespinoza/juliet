@@ -58,6 +58,9 @@ The datasets
    * - R9a to R9c
      - A linear model (R9a) and transit timing variations (R9b, R9c)
      - Previous reference
+   * - R10
+     - HD 80606: joint fit of TESS and radial velocities, with an eccentricity of 0.93
+     - `Buelens et al. (2026) <https://arxiv.org/abs/2611.40212>`_
    * - S1a, S1b
      - Simulated: two planets with transit timing variations, with the ``dt`` and ``T`` parametrizations
      - Input values
@@ -73,13 +76,17 @@ The datasets
    * - S6
      - Simulated: an asymmetric transit (``catwoman``)
      - Input values
+   * - S7
+     - Simulated: transits, radial velocities and astrometry of a planet with an eccentricity of 0.4
+     - Input values
    * - A1
      - Simulated: a problem whose posterior and evidence are known exactly
      - The exact solution
 
-R3 to R9 are the fits in the tutorials. All datasets are fitted with ``dynesty``; some are also fitted with the other
-samplers, and those have the sampler in their name, e.g., ``R3@multinest``. A1 is fitted with ``dynesty`` (static and
-dynamic), ``MultiNest``, ``ultranest`` and ``emcee``.
+R3 to R9 are the fits in the tutorials. R10 and S7 are new, so they are not in the references up to ``ref-2.3.0``, and
+S7 needs version 2.3.0 or later, because of the astrometry. All datasets are fitted with ``dynesty``; some are also
+fitted with the other samplers, and those have the sampler in their name, e.g., ``R3@multinest``. A1 is fitted with
+``dynesty`` (static and dynamic), ``MultiNest``, ``ultranest`` and ``emcee``.
 
 Looking at the results
 ----------------------
@@ -209,7 +216,7 @@ science. To run the tests on them:
 
 Without ``--quick`` you get the full fit of a dataset. Note that those are written inside the repository, in
 ``validation/references``, so give them a name of your own. With ``--all`` and ``--repeats 3`` you get a full
-reference: that's 114 fits, which need a server, several hours and about 5.5 GB of disk. You can stop it with
+reference: that's 120 fits, which need a server, several hours and about 6 GB of disk. You can stop it with
 ``Ctrl+C`` and run the same command again to continue. How to prepare the server is explained step by step in
 `validation/README.md <https://github.com/nespinoza/juliet/blob/master/validation/README.md>`_.
 
@@ -228,7 +235,7 @@ the old ones. Add a new one instead.
 Simulated data
 ^^^^^^^^^^^^^^
 
-As an example, let's add ``S7``, the radial velocities of one planet on a circular orbit.
+As an example, let's add ``S8``, the radial velocities of one planet on a circular orbit.
 
 1. **Simulate it.** Write a function in ``validation/make_synthetic_data.py`` that returns the files, the input values
    and the model without noise. Don't use ``juliet`` to calculate the model: a test compares it with ``juliet``'s, and
@@ -243,7 +250,7 @@ As an example, let's add ``S7``, the radial velocities of one planet on a circul
            t = 2458460.5 + 1.37 * np.arange(40)
            model = mu + keplerian_circular(t, **planet)
            errors = np.full(len(t), 2.)
-           y = model + white(701, len(t), np.sqrt(errors**2 + jitter**2))
+           y = model + white(801, len(t), np.sqrt(errors**2 + jitter**2))
            truth = {'P_p1': planet['P'], 't0_p1': planet['t0'], 'K_p1': planet['K'], 'ecc_p1': 0., 'omega_p1': 90.,
                     'mu_SIM': mu, 'sigma_w_SIM': jitter}
            return {'rvs.dat': table(t, y, errors, 'SIM')}, truth, model
@@ -273,22 +280,22 @@ As an example, let's add ``S7``, the radial velocities of one planet on a circul
    .. code-block:: python
 
        # In DATASETS:
-       'S7': ('Synthetic: RVs of one planet on a circular orbit', s_rv_circular),
+       'S8': ('Synthetic: RVs of one planet on a circular orbit', s_rv_circular),
        # In SYNTHETIC_FOLDERS:
-       'S7': 'rv-circular',
+       'S8': 'rv-circular',
 
-3. **Say how to fit it.** Add ``'S7'`` **at the end** of ``DATASET_IDS`` in ``validation/settings.py``: the seed of
+3. **Say how to fit it.** Add ``'S8'`` **at the end** of ``DATASET_IDS`` in ``validation/settings.py``: the seed of
    each fit comes from its position in that list. It will be fitted with ``dynesty`` and 500 live points. If its
    posterior has several peaks, add it to ``MULTIMODAL`` too, which uses 2000.
 
-4. **Test it.** Add ``'S7'`` to ``AGREEMENT`` in ``tests/scientific/test_datasets.py``, which compares ``juliet``'s
+4. **Test it.** Add ``'S8'`` to ``AGREEMENT`` in ``tests/scientific/test_datasets.py``, which compares ``juliet``'s
    model with yours. The other tests find the dataset by themselves. Then do a quick fit, and check it:
 
    .. code-block:: bash
 
        pytest tests/scientific
-       python validation/run_reference.py --reference try --dataset S7 --quick --scratch ~/juliet-scratch
-       JULIET_REFERENCES=~/juliet-scratch/quick-references pytest tests/scientific -k S7
+       python validation/run_reference.py --reference try --dataset S8 --quick --scratch ~/juliet-scratch
+       JULIET_REFERENCES=~/juliet-scratch/quick-references pytest tests/scientific -k S8
 
 5. **Open a pull request** with all of the above. You don't have to include the full fit: we'll run it on the server
    with the next reference.

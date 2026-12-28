@@ -75,7 +75,7 @@ def make_tess_targets():
     spec = importlib.util.spec_from_file_location('make_tess_data', ROOT / 'validation' / 'make_tess_data.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return list(module.LIGHT_CURVES.values())
+    return list(module.LIGHT_CURVES.values()) + [target for target, *_ in module.SAP_TRANSITS.values()]
 
 
 def test_every_dataset_folder_has_a_readme():
@@ -117,13 +117,12 @@ def is_number(text):
 
 # S1a and S1b agree from 2.2.11, which fixed issue #135 (every planet took the last planet's TTV shifts).
 AGREEMENT = ['S1a', 'S1b', 'S2', 'S3', 'S4', 'S5',
-             pytest.param('S6', marks=NEEDS_CATWOMAN), 'A1']
+             pytest.param('S6', marks=NEEDS_CATWOMAN), 'A1', 'S7']
 
 
 def juliet_model_at_truth(name):
     load_kwargs, fit_kwargs = arguments(name)
     values = truth(SYNTHETIC_FOLDERS[name])
-    kind = 'rv' if 'rvfilename' in load_kwargs else 'lc'
     if name == 'S4':
         # A global photometric GP can't be evaluated (see tests/contract), so compare the transit without it:
         load_kwargs = {key: value for key, value in load_kwargs.items() if key != 'GPlceparamfile'}
@@ -136,9 +135,17 @@ def juliet_model_at_truth(name):
         if key in values and key not in samples:
             samples[key] = np.full(3, values[key])
     dataset = quietly(juliet.load, **load_kwargs)
-    model = quietly(juliet.model, dataset, modeltype=kind, **fit_kwargs)
-    model.set_posterior_samples(samples)
-    return np.concatenate([quietly(model.evaluate, instrument, all_samples=True) for instrument in model.inames])
+    out = []
+    for kind in ('lc', 'rv'):
+        if getattr(dataset, 't_' + kind) is None:
+            continue
+        model = quietly(juliet.model, dataset, modeltype=kind, **fit_kwargs)
+        model.set_posterior_samples(samples)
+        out += [quietly(model.evaluate, instrument, all_samples=True) for instrument in model.inames]
+    if 'extra_loglikelihood' in load_kwargs:
+        astrometry = load_kwargs['extra_loglikelihood']
+        out += [astrometry.evaluate(instrument, parameter_values=values, all_samples=True) for instrument in astrometry.inames]
+    return np.concatenate(out)
 
 
 @pytest.mark.parametrize('name', AGREEMENT)
@@ -146,7 +153,8 @@ def test_juliet_gives_the_generator_model_at_the_true_values(name):
     expected = make_synthetic_data.DATASETS[SYNTHETIC_FOLDERS[name]]()[2]
     computed = juliet_model_at_truth(name)
     # catwoman approximates the transit to its own error tolerance, which juliet sets differently from its default:
-    atol = 1e-6 if name == 'S6' else 1e-9
+    # In S7, 1e-7 is of the RVs, in m/s: a BJD in double precision is rounded by up to 5e-10 days, in which they change by 6e-8.
+    atol = {'S6': 1e-6, 'S7': 1e-7}.get(name, 1e-9)
     assert np.max(np.abs(computed - expected)) < atol
 
 

@@ -17,6 +17,15 @@
   "time": "BJD - 2457000",
   "url": "https://archive.stsci.edu/hlsps/tess-data-alerts/hlsp_tess-data-alerts_tess_phot_00281541555-s02_tess_v1_lc.fits"
  },
+ "hd-80606/HD80606_TESS_s21.dat": {
+  "fits_sha256": "ee81e6765a70bdebe219a09e0e5cb6b8a078976c5d878af83f56c29a83adbdac",
+  "flux": "SAP_FLUX of the points with QUALITY = 0 within 1 d of 1888.08, divided by its median",
+  "points": 1407,
+  "retrieved": "2026-12-28",
+  "text_sha256": "c3729d52907f29305ddfa8b951e4f5063e9e67ffed211b619f7d8f403ae8a58f",
+  "time": "BJD - 2457000",
+  "url": "https://mast.stsci.edu/api/v0.1/Download/file?uri=mast:TESS/product/tess2020020091053-s0021-0000000457134360-0167-s_lc.fits"
+ },
  "toi-141/TOI-141_TESS_s01.dat": {
   "fits_sha256": "55501b359b7afce612f75fdbd2e64f9bd3e76c25eaa219f3794469d90234648b",
   "flux": "PDCSAP_FLUX divided by its median (juliet.get_TESS_data)",

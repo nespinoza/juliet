@@ -4,6 +4,7 @@ Literature values the reference fits are compared with (tests/scientific/test_tu
 PAPER: the K2-140 and K2-32 analyses of Espinoza et al. (2019, arXiv:1812.08549), from the paper's PDF: Tables 8 and 10.
 PAPER_PB: their p and b (Tables 8 and 11), which the reference fits are compared with, as they fit p and b.
 TOI_141: Espinoza et al. (2020, arXiv:1903.07694), Table 6. HATS_46: Brahm et al. (2018, arXiv:1707.07093), Table 5.
+HD_80606: Buelens et al. (2026, arXiv:2611.40212), Tables 12 to 16.
 
 Each row is parameter: (median, upper error, lower error) in juliet's units, which differ from the tables' in places:
 the RVs of K2-140 are in km/s, and M is relative flux rather than ppm.
@@ -110,3 +111,15 @@ HATS_46 = {
     'aR_p1': (13.55, 0.45, 0.65),
 }
 HATS_46_EPHEMERIS = {'p1': (2457376.68539, 0.00060, 4.7423729, 0.0000049)}
+
+# Buelens et al. (2026), Tables 12 to 16, HD 80606 b: a fit of the RVs in validation/data/hd-80606 and of more transits than
+# ours. omega is that of the star, as in juliet (the paper gives -58.668). Chosen before fitting: the jitters are left out,
+# as they depend most on which RVs are used. T_C is the time of conjunction, as t0 in juliet, in BJD TDB.
+HD_80606 = {
+    'P_p1': (111.437252, 0.000022, 0.000022), 'K_p1': (469.3, 1.2, 1.2),
+    'p_p1': (0.09902, 0.00052, 0.00051), 'b_p1': (0.8155, 0.0036, 0.0037), 'aR_p1': (93.27, 0.52, 0.52),
+    'ecc_p1': (0.93116, 0.00030, 0.00030), 'omega_p1': (301.332, 0.085, 0.085),
+    'mu_ELODIE': (3777.5, 2.3, 2.3), 'mu_HIRESk': (-80.9, 1.1, 1.1), 'mu_HRS': (-31.9, 4., 4.),
+    'mu_HIRESj': (-76.9, 0.5, 0.5), 'mu_SOPHIE': (3905.1, 1.2, 1.2), 'mu_APF': (147.8, 4.6, 4.6),
+}
+HD_80606_EPHEMERIS = {'p1': (2458888.07964, 0.00080, 111.437252, 0.000022)}

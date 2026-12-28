@@ -40,7 +40,7 @@ With the last one, the likelihood was 1.4 to 23 times faster with e = 0.2, and 0
 
 These orbits have planets of up to 0.15 stellar radii. The wider sample of section 4 reaches 19 ppm for e up to 0.95, and 76 ppm at 0.99. This is below the noise of most datasets. It isn't a reason to distrust published fits.
 
-**Edge cases.** radvel replaces any eccentricity above 0.99 by 0.99 without saying so (up to 21 m/s of error at e = 0.992 with K = 100 m/s). batman raised an error in about a third of the random orbits tried with e = 0.999, and in none up to 0.995.
+**Edge cases.** radvel replaces any eccentricity above 0.99 by 0.99 without saying so (up to 21 m/s of error at e = 0.992 with K = 100 m/s). batman raised an error in about a third of the random orbits tried with e = 0.999. With more orbits (step E4), it does so from e = 0.97: in 1 of 10,000 between 0.97 and 0.98, in 14% above 0.995, and in none of 700,000 below 0.97. The error stopped the fit if the priors let the eccentricity reach 1 and `ecclim` had its default. Both datasets of step E4 stopped like that in seconds, and use `ecclim = 0.95`. PR #194 (for 2.3.0) rejects those samples instead, but an orbit above 0.97 can still be missed: the new engine has no such gap.
 
 **Maintenance.** The engine replaces radvel, `KeplerOrbit.py` and the solver of `juliet/orbits.py` with one piece of code, and leaves a place to add the Rossiter-McLaughlin effect and relative astrometry.
 
@@ -196,7 +196,7 @@ The grid has all the combinations of:
 | 4. Full fits | the same fit with today's code, on the server | the thresholds of `validation/THRESHOLDS.md` |
 
 - **Full fits.** All the reference fits run with both engines on the same computer. Very small differences can send a sampler along another path, so posteriors are compared, and not samples.
-- **Eccentric datasets are missing.** Nearly all of those in `validation/` have circular orbits, where the engine changes least. Two are added: a real one (HD 80606 b, with e = 0.93) and a synthetic one with a moderate eccentricity, transits, RVs and astrometry, and known true values.
+- **Eccentric datasets.** Nearly all of those in `validation/` have circular orbits, where the engine changes least. Step E4 adds two: a real one (R10: HD 80606 b, with e = 0.93) and a synthetic one (S7: e = 0.4, with transits, RVs and astrometry, and known true values). They are fitted like the others in every reference from then on.
 - **Platforms.** Linux on x86 and on ARM with gcc, and macOS with clang, for each version of Python juliet supports. Levels 1 to 3 run on all of them, for the C and the NumPy versions.
 - Levels 1 to 3 stay in the test suite for good.
 
@@ -260,7 +260,7 @@ E1 to E4 can start now. E5 and E6 wait for the refactor to leave one place where
 | Risk | What is done |
 |---|---|
 | The improvement is smaller on x86, where most fits run. Until now it has only been seen under emulation. | Step E4 measures it on the server, before anything is connected to juliet. |
-| juliet has to build and publish its own wheels. Until 2.2.11, one wheel was good for every computer. With the C code, a wheel is only good for one system and version of Python. | The extension is optional, and the NumPy version always works. For 3.1, either the CI builds the wheels, or only the source is uploaded and pip compiles it. To be decided before that release. |
+| juliet has to build and publish its own wheels. Until 2.2.11, one wheel was good for every computer. With the C code, a wheel is only good for one system and version of Python. | The extension is optional, and the NumPy version always works. For 3.1, either the CI builds the wheels, or only the source is uploaded and pip compiles it. To be decided before that release. Compiled wheels also need us to choose the processor instructions: in the CI's Linux x86 record, AVX2 came from the default of that image's compiler and not from juliet's options, and a wheel built like that would crash on processors without it. |
 | A new version of batman or catwoman stops accepting our separations. | The test of section 3, and the CI job with the latest dependencies. |
 | `dev-orbits` drifts away from `dev-3.0`. | It only adds files until E5. |
 | 3.1 already has the plotting suite and astrometry as a data kind (phases 8 and 9). | The engine is optional, so it can't delay them: if it isn't ready, it moves to the next release. |
