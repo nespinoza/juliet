@@ -1,5 +1,6 @@
 import re
-from setuptools import setup
+import sys
+from setuptools import Extension, setup
 
 VERSIONFILE='juliet/_version.py'
 verstrline = open(VERSIONFILE, "rt").read()
@@ -10,6 +11,13 @@ if mo:
 else:
     raise RuntimeError("Unable to find version string in %s." % (VERSIONFILE,))
 
+# The orbits in C. It is optional: if it can't be compiled, juliet installs anyway and uses juliet/engine/_numpy.py.
+# -O3 lets the compiler use vector instructions, and it can if sqrt sets no error codes and comparisons raise no signals.
+# Without contractions, all processors do the same operations.
+orbit = Extension('juliet.engine._orbit', sources=['juliet/engine/_orbit.c'], optional=True,
+                  extra_compile_args=[] if sys.platform == 'win32' else
+                  ['-std=c11', '-O3', '-fno-math-errno', '-fno-trapping-math', '-ffp-contract=off'])
+
 setup(name='juliet',
       version=verstr,
       description='juliet: a versatile modelling tool for transiting exoplanets, radial-velocity systems or both',
@@ -18,6 +26,7 @@ setup(name='juliet',
       author_email='nespinoza@stsci.edu',
       license='MIT',
       packages=['juliet', 'juliet.engine', 'juliet.models'],
+      ext_modules=[orbit],
       install_requires=['batman-package','radvel','dynesty>=1.2.2','george','celerite','astropy','numpy','scipy', 'emcee', 'ultranest', 'h5py',
                         # batman imports distutils, which Python 3.12 removed and setuptools still provides:
                         'setuptools'],

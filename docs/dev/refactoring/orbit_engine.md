@@ -1,6 +1,6 @@
 # The orbit engine: design
 
-**Status:** approved by the maintainer on 2026-12-27. Step E1 is done: the NumPy version, the references and their tests. Phase curves and light-travel were added to it at the maintainer's request. The decisions of section 9 that this opened are approved too.
+**Status:** approved by the maintainer on 2026-12-27. Steps E1 (the NumPy version, the references and their tests) and E2 (the C version) are done. Phase curves and light-travel were added to it at the maintainer's request. The decisions of section 9 that this opened are approved too.
 
 juliet gets its orbits from five different solvers of Kepler's equation. This document proposes one engine for the transits, the eclipses, the radial velocities, the astrometry and the light-travel correction, and says how it is tested, how its speed is recorded and how it reaches users.
 
@@ -117,6 +117,7 @@ The second step is `T - delay(T - delay(T))`. juliet does it only when it uses t
 juliet/engine/
   __init__.py    chooses the C or the NumPy version; the public functions
   _numpy.py      the reference version, easy to read
+  _c.py          checks the parameters like _numpy.py, and calls _orbit.c
   _orbit.c       the same formulas in C
 ```
 
@@ -124,6 +125,8 @@ juliet/engine/
 - **Plain C, compiled as an optional extension** (`Extension(..., optional=True)`). If there is no compiler, juliet still installs, and uses the NumPy version. In the prototypes, NumPy alone gave most of the improvement for large datasets with eccentric orbits, and was slower than today's code for small ones.
 - **No headers of NumPy.** Arrays go through Python's buffer protocol, so the extension doesn't depend on the version of NumPy.
 - **No `-ffast-math`.** It breaks the reduction of the phases and the handling of NaN. The loops are written so that compilers vectorize them without it.
+- **The same instructions for every time.** The C code takes the times 32 by 32, and fills up the last block. So a time gives the same number, down to the last bit, whatever other times are with it. It is compiled without fused multiplications (`-ffp-contract=off`), so that x86 and ARM do the same operations. On an Apple M2 this makes the solver about 25% slower, and the separations of a transit, where most times are skipped, 3%.
+- **Which version is in use:** `juliet.engine.compiled` is `True` for the C one.
 - **Our own code, from the papers.** batman and catwoman are GPL and juliet is MIT, so none of theirs is copied.
 
 ### How batman and catwoman receive the separations
@@ -257,7 +260,7 @@ E1 to E4 can start now. E5 and E6 wait for the refactor to leave one place where
 | Risk | What is done |
 |---|---|
 | The improvement is smaller on x86, where most fits run. Until now it has only been seen under emulation. | Step E4 measures it on the server, before anything is connected to juliet. |
-| juliet has to build and publish its own wheels. | The extension is optional, and the NumPy version always works. |
+| juliet has to build and publish its own wheels. Until 2.2.11, one wheel was good for every computer. With the C code, a wheel is only good for one system and version of Python. | The extension is optional, and the NumPy version always works. For 3.1, either the CI builds the wheels, or only the source is uploaded and pip compiles it. To be decided before that release. |
 | A new version of batman or catwoman stops accepting our separations. | The test of section 3, and the CI job with the latest dependencies. |
 | `dev-orbits` drifts away from `dev-3.0`. | It only adds files until E5. |
 | 3.1 already has the plotting suite and astrometry as a data kind (phases 8 and 9). | The engine is optional, so it can't delay them: if it isn't ready, it moves to the next release. |

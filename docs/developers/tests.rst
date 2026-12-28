@@ -53,6 +53,9 @@ What is tested
    * - ``contract``
      - How ``juliet`` behaves: which options work together, the names and arguments of public functions, reading and
        writing files, and that the code in the tutorials runs.
+   * - ``engine``
+     - The orbits of ``juliet/engine`` against orbits calculated with 40 digits, for its two versions: the one in C and
+       the one in NumPy. If you change ``_orbit.c``, run ``pip install -e .`` again to compile it.
    * - ``sampler``
      - That every sampler recovers known values, posteriors and evidences.
    * - ``scientific``
