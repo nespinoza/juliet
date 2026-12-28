@@ -14,9 +14,9 @@ else:
 # The orbits in C. It is optional: if it can't be compiled, juliet installs anyway and uses juliet/engine/_numpy.py.
 # -O3 lets the compiler use vector instructions, and it can if sqrt sets no error codes and comparisons raise no signals.
 # Without contractions, all processors do the same operations.
-orbit = Extension('juliet.engine._orbit', sources=['juliet/engine/_orbit.c'], optional=True,
-                  extra_compile_args=[] if sys.platform == 'win32' else
-                  ['-std=c11', '-O3', '-fno-math-errno', '-fno-trapping-math', '-ffp-contract=off'])
+options = [] if sys.platform == 'win32' else ['-std=c11', '-O3', '-fno-math-errno', '-fno-trapping-math', '-ffp-contract=off']
+orbit = Extension('juliet.engine._orbit', sources=['juliet/engine/_orbit.c'], optional=True, extra_compile_args=options,
+                  define_macros=[('ORBIT_OPTIONS', '"{}"'.format(' '.join(options)))] if options else [])
 
 setup(name='juliet',
       version=verstr,

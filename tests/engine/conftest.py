@@ -1,5 +1,6 @@
 """Every test of the engine runs with its two versions: the one in C and the one in NumPy."""
 import importlib
+import json
 import os
 
 import pytest
@@ -23,3 +24,17 @@ def engine(request):
 @pytest.fixture
 def c():
     return version_in_c()
+
+
+@pytest.fixture(scope='session')
+def saved_timing(request):
+    """The list where test_timing.py puts its results, which are saved at the end. None without --save-timing."""
+    file = request.config.getoption('--save-timing')
+    if file is None:
+        yield None
+        return
+    results = []
+    yield results
+    if results:
+        from engine import timing
+        file.write_text(json.dumps(timing.record(results), indent=1) + '\n')

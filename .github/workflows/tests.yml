@@ -53,6 +53,16 @@ jobs:
       # engine is compiled in this folder, which is the one that the tests import.
       - run: pip install -e . pytest
       - run: pytest
+      # How long the orbit engine takes in each system. These computers are shared, so the numbers are only a first look.
+      - if: matrix.python-version == '3.12'
+        run: |
+          pytest tests/engine/test_timing.py --save-timing timing.json
+          python benchmarks/report.py timing.json >> "$GITHUB_STEP_SUMMARY"
+      - if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: timing-${{ matrix.os }}
+          path: timing.json
 
   engine:
     # What the other jobs don't see of the C version of juliet/engine: that juliet works without a compiler, and that the

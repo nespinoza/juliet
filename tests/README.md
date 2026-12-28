@@ -15,6 +15,7 @@ The old scripts that did real fits at import time are now in `examples/validatio
 | `unit/test_orbits.py` | `juliet/orbits.py` against batman, radvel and an independent orbit; whose argument of periastron `omega` is. | Always |
 | `unit/test_astrometry.py` | The model of the astrometry against an independent simulator (`support/astrometry.py`) and closed forms; what each parameter means; errors in the inputs. | Always |
 | `engine/` | The orbit engine (`docs/dev/refactoring/orbit_engine.md`), that no model uses yet, against orbits solved with 40 digits: transits, eclipses and phase curves in ppm, RVs in m/s, astrometry in mas, and the light-travel delay in seconds. Also against batman, catwoman, radvel and today's juliet. The limits are in `engine/tolerances.py`. | Always |
+| `engine/test_timing.py` | That the engine and today's codes calculate the same thing. With `--save-timing FILE`, also how long each one takes (`benchmarks/README.md`). | Always |
 | `golden/` | Models, likelihoods and `evaluate` output at fixed parameters, against stored baselines. | Always |
 | `contract/` | The evaluation matrix, state handling, public signatures and attributes, the functions `fit` hands to samplers, pickling, reading and writing files. Known bugs live here. | Always |
 | `contract/test_astrometry_fits.py` | Fits with astrometry, alone and with other data, from the priors to the results. No sampler runs: `fit` reads a posterior that the test wrote. | Always |
