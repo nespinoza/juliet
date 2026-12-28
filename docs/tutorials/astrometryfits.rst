@@ -483,8 +483,8 @@ In practice, this simply means that **for a transiting planet, we define a prior
                           extra_loglikelihood = astrometry_sim, out_folder = 'gaia4_transits')
     results3 = dataset.fit(sampler = 'dynesty', walks = 100, ecclim = 0.9)
 
-Note the two extra flags we passed to the fit. ``ecclim = 0.9`` tells ``juliet`` to not consider eccentricities larger than 0.9. The wide priors we are using allow the eccentricity to go all the way to 1, and ``batman`` stops
-with an error for some orbits with eccentricities above 0.99. The other one, ``walks = 100``, is the trick we introduced above to make ``dynesty`` take more steps before each new sample. This makes the fit slower (it took about 25 minutes
+Note the two extra flags we passed to the fit. ``ecclim = 0.9`` tells ``juliet`` to not consider eccentricities larger than 0.9. The wide priors we are using allow the eccentricity to go all the way to 1, and ``batman`` cannot
+compute some of the orbits with eccentricities above 0.97 or so (``juliet`` rejects those). The other one, ``walks = 100``, is the trick we introduced above to make ``dynesty`` take more steps before each new sample. This makes the fit slower (it took about 25 minutes
 on a laptop), but it is worth it here: when we tried without it, two fits to this very same dataset gave eccentricities of 0.29 and 0.33, i.e., about 1-sigma away from each other. With it, fits with different seeds agree much better, and
 they also agree with an MCMC we ran as a check.
 

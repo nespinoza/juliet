@@ -83,6 +83,12 @@ parameters:
 
 - **The third parametrization** has to do with the eccentricity and the argument of periastron. ``juliet`` allows either to (1) fit for them directly (via the ``ecc`` and ``omega`` parameters), (2) to fit for the parameters ``esinomega`` = ``ecc*sin(omega*pi/180)`` and ``ecosomega`` = ``ecc*cos(omega*pi/180)`` or (3) to fit for the parameters ``sesinomega`` = ``sqrt(ecc)*sin(omega*pi/180)`` and ``secosomega`` = ``sqrt(ecc)*cos(omega*pi/180)``. The latter two are typically defined between -1 and 1, and within ``juliet`` it is always ensured that the eccentricity is smaller than 1. To set a lower limit than that on the largest eccentricity allowed, simply do ``dataset.fit(..., ecclim = yourlimit)``.
 
+.. note::
+   If you fit transits or eclipses with wide priors on the eccentricity, we recommend setting ``ecclim`` (e.g., ``ecclim = 0.95``), unless your planet might have an eccentricity larger than that. ``batman`` cannot compute some of the orbits with eccentricities above 0.97 or so. ``juliet`` rejects those samples, and ``fit`` warns you at the end with how many there were. This doesn't matter for a planet with a lower eccentricity, but it could bias the results of one that is above 0.97.
+
+   .. versionchanged:: 2.3.0
+      In juliet < 2.3.0, any of those orbits stopped the fit with the error ``Eccentric anomaly computation reached the maximum number of interations``.
+
 Finally, for RVs there are three additional "planetary parameters" that can be passed, which are helpful to model long-period planets for 
 which no full cycles have been observed in the data yet. These are the ``rv_intercept``, ``rv_slope`` and ``rv_quad``. These fit a long-term 
 trend to the RVs which is added to the Keplerian model and is of the form ``rv_intercept + (t-ta)*rv_slope + (t-ta)**2*rv_quad``. ``ta`` is 
