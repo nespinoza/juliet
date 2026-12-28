@@ -327,6 +327,8 @@ let the astrometry decide between the two, define ``b_p1`` between -1 and 1 (a n
 Two details about the names and the priors. First, names in ``juliet`` are case-sensitive: ``Omega_p1`` is the angle of the node, and ``omega_p1`` is the argument of periastron. Second, with astrometry alone, an orbit with 180 degrees more in both ``omega_p1`` and ``Omega_p1`` looks exactly the same on the sky, so define ``Omega_p1`` in a range of 180 degrees; if
 you have radial-velocities too, you can use the full 360 degrees.
 
+Papers on directly imaged planets usually give the orbit of the *planet* around the star. For the same orbit, their argument of periastron is 180 degrees larger than ``omega_p1``, but ``Omega_p1`` is the same for both.
+
 Exoplanets with juliet, pt. II: instrumental parameters
 --------------------------------
 
