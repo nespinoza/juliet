@@ -73,6 +73,11 @@ def cos_inclination(a, b, ecc, omega):
     return (b / a) * ecc_factor
 
 
+def eclipse_impact_parameter(b, ecc, omega):
+    """Impact parameter of the eclipse of an orbit whose transit has impact parameter ``b`` (both in stellar radii)."""
+    return b * (1. + ecc * np.sin(omega)) / (1. - ecc * np.sin(omega))
+
+
 def eccentric_anomaly(M, ecc):
     """
     Eccentric anomaly at the mean anomaly ``M``: the solution of Kepler's equation, ``M = E - ecc * sin(E)``. It is between -pi and

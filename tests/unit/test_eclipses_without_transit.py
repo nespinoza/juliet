@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from scipy.optimize import brentq
 
+from juliet import orbits
 from support.build import build
 
 pytestmark = pytest.mark.unit
@@ -126,3 +127,12 @@ def test_with_rho_and_with_light_travel_time(orbit, light_travel):
     accepted, flux = evaluate('eclipse', 0.5, 270., 1.2, light_travel=light_travel, **orbit)
     assert accepted
     assert np.ptp(flux) == pytest.approx(FP, rel=1e-6)
+
+
+@pytest.mark.parametrize('e, omega', [(0., 90.), (0.5, 270.), (0.4, 230.), (0.3, 60.)])
+def test_eclipse_impact_parameter(e, omega):
+    """At conjunction, the separation is the distance to the star times cos(i)."""
+    w, b = np.radians(omega), 0.3
+    cosi = b * (1. + e * np.sin(w)) / (A * (1. - e**2))
+    distance = A * (1. - e**2) / (1. + e * np.cos(-np.pi / 2. - w))
+    assert orbits.eclipse_impact_parameter(b, e, w) == pytest.approx(distance * cosi, rel=1e-12)

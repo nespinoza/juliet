@@ -156,6 +156,12 @@ Instead of fitting for ``t_secondary``, ``juliet`` can calculate the time of sec
 version 2.2.5). To do this, pass the stellar radius (in solar radii) when fitting the dataset,
 i.e., ``dataset.fit(..., light_travel_delay = True, stellar_radius = yourradius)``. The delay is measured with respect to the time of transit.
 
+On an eccentric orbit, a planet can have an eclipse and no transit. ``b_p1`` is always the impact parameter of the transit, so to fit one of these planets its prior has to go above 1. The impact
+parameter of the eclipse is :math:`b(1 + e\sin\omega)/(1 - e\sin\omega)`.
+
+.. versionchanged:: 2.3.1
+   ``juliet`` accepts the orbits with an eclipse and no transit, for the instruments with an eclipse. Before, it rejected all the ones with ``b > 1 + p``.
+
 Phase curves
 ++++++++++++++++++++++++++++++++++
 
