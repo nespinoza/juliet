@@ -490,7 +490,7 @@ def mag_to_flux(m, merr):
     fluxes = np.zeros(len(m))
     fluxes_err = np.zeros(len(m))
     for i in range(len(m)):
-        dist = 10**(-np.random.normal(m[i], merr[i], 1000) / 2.51)
+        dist = 10**(-np.random.normal(m[i], merr[i], 1000) / 2.5)
         fluxes[i] = np.mean(dist)
         fluxes_err[i] = np.sqrt(np.var(dist))
     return fluxes, fluxes_err
@@ -1369,16 +1369,14 @@ from astropy.time import Time as APYTime
 
 
 def convert_time(conv_string, t):
+    """
+    Convert Julian dates ``t`` between two time scales, given as ``'input->output'`` with astropy's names
+    (for example ``'utc->tdb'``).
+    """
     input_t, output_t = conv_string.split('->')
     if input_t != output_t:
         tobj = APYTime(t, format='jd', scale=input_t)
-        # print('new_t = tobj.'+output_t+'.jd')
-        # exec('new_t = tobj.'+output_t+'.jd')
-        if output_t == 'utc':
-            return tobj.utc.jd
-        else:
-            return t
-        # return new_t
+        return getattr(tobj, output_t).jd
     else:
         return t
 
