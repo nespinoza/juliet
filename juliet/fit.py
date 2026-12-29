@@ -4439,9 +4439,22 @@ class model(object):
 
                     P, t0 = cP[i], ct0[i]
 
+                    # A planet has an eclipse only if it has an fp, or one of the phase curves that define the depth of its eclipse. (Up to 2.3.0, the
+                    # ones without any of them, in an instrument with the eclipse of another planet, had an eclipse of 100 ppm with
+                    # light_travel_delay, and raised a KeyError without it.)
+                    has_eclipse = any(instrument in inames['p' + str(i)] for inames in (self.fp_iname, self.aglambert_iname, self.kelphomo_iname,
+                                                                                        self.kelpthm_iname, self.kelpinhomo_iname))
+
+                    if self.dictionary[instrument]['EclipseFit'] and not has_eclipse:
+
+                        # This instrument has eclipses but no transits, so there is nothing to see of this planet:
+                        if not self.log_like_calc:
+                            self.model[instrument]['p' + str(i)] = np.copy(self.model[instrument]['ones'])
+                        continue
+
                     ### For instrument dependent eclipse depth:
                     ### We only want to make eclipse depth instrument depended, not the time correction factor
-                    if self.dictionary[instrument]['EclipseFit'] or self.dictionary[instrument]['TranEclFit']:
+                    if has_eclipse:
 
                         ## This try and except loop is needed because even though when eclipse fit or transit-eclipse fit is enabled
                         ## it is possible that  there is no prior for fp -- this will happen when we fit Lambertian or kelp phase curve model
@@ -4581,7 +4594,7 @@ class model(object):
                             self.model[instrument]['params'].ecc = ecc
                             self.model[instrument]['params'].w = omega
 
-                            if self.dictionary[instrument]['EclipseFit'] or self.dictionary[instrument]['TranEclFit']:
+                            if has_eclipse:
 
                                 self.model[instrument]['params'].fp = fp
 
@@ -4657,7 +4670,9 @@ class model(object):
                             # curve of an instrument with an eclipse and no transit was ignored.)
                             phase_curve = any(self.dictionary[instrument][name] for name in ('PhaseCurveFit', 'CowanAgolPCFit', 'LambertPCFit',
                                                                                              'KelpHomoPCFit', 'KelpThmPCFit', 'KelpInhomoPCFit'))
-                            combined = self.dictionary[instrument]['TranEclFit'] or (self.dictionary[instrument]['EclipseFit'] and phase_curve)
+                            combined = has_eclipse and (self.dictionary[instrument]['TranEclFit'] or phase_curve)
+                            # (A planet without an eclipse, in an instrument that fits transits and eclipses, only needs the transit model.)
+                            only_transit = self.dictionary[instrument]['TranEclFit'] and not has_eclipse
                             if combined:
                                 eclipse_object = self.model[instrument]['m'][1] if self.dictionary[instrument]['TranEclFit'] else self.model[instrument]['m']
 
@@ -4675,7 +4690,7 @@ class model(object):
 
                                     if not combined:
 
-                                        self.model[instrument]['M'] += batman_light_curve(self.model[instrument]['m'], self.model[instrument]['params']) - 1.
+                                        self.model[instrument]['M'] += batman_light_curve(self.model[instrument]['m'][0] if only_transit else self.model[instrument]['m'], self.model[instrument]['params']) - 1.
 
                                     else:
 
@@ -4800,7 +4815,7 @@ class model(object):
 
                                     if not combined:
 
-                                        self.model[instrument]['p'+str(i)] = batman_light_curve(self.model[instrument]['m'], self.model[instrument]['params'])
+                                        self.model[instrument]['p'+str(i)] = batman_light_curve(self.model[instrument]['m'][0] if only_transit else self.model[instrument]['m'], self.model[instrument]['params'])
                                         self.model[instrument]['M'] += self.model[instrument]['p'+str(i)] - 1.
 
                                     else:
@@ -4960,7 +4975,7 @@ class model(object):
 
                                 # The objects above are at the times shifted by the TTVs. If light-travel time is activated, the eclipse needs its delay
                                 # too (up to 2.3.0, it was left out for planets with TTVs):
-                                if self.light_travel_delay and (self.dictionary[instrument]['EclipseFit'] or self.dictionary[instrument]['TranEclFit']):
+                                if self.light_travel_delay and has_eclipse:
 
                                     _, [_, eclipse_m] = init_batman(correct_light_travel_time(dummy_times[i], self.model[instrument]['params']),
                                                                     self.dictionary[instrument]['ldlaw'],
@@ -4980,7 +4995,7 @@ class model(object):
                                   
                                     if not combined:
 
-                                        self.model[instrument]['M'] += batman_light_curve(m, self.model[instrument]['params']) - 1. 
+                                        self.model[instrument]['M'] += batman_light_curve(m[0] if only_transit else m, self.model[instrument]['params']) - 1. 
 
                                     else:
 
@@ -5101,7 +5116,7 @@ class model(object):
                                   
                                     if not combined:
 
-                                        self.model[instrument]['p'+str(i)] = batman_light_curve(m, self.model[instrument]['params'])
+                                        self.model[instrument]['p'+str(i)] = batman_light_curve(m[0] if only_transit else m, self.model[instrument]['params'])
                                         self.model[instrument]['M'] += self.model[instrument]['p'+str(i)] - 1. 
 
                                     else:
