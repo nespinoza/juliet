@@ -35,6 +35,12 @@
   "width_ratio_high": 1.385,
   "width_ratio_low": 0.722
  },
+ "R10": {
+  "lnZ_sigma": 2.0,
+  "shift_sigma": 0.317,
+  "width_ratio_high": 1.715,
+  "width_ratio_low": 0.583
+ },
  "R2": {
   "lnZ_sigma": 4.41,
   "shift_sigma": 0.16,
@@ -208,6 +214,18 @@
   "shift_sigma": 1.84,
   "width_ratio_high": 2.432,
   "width_ratio_low": 0.411
+ },
+ "S7": {
+  "lnZ_sigma": 3.255,
+  "shift_sigma": 0.448,
+  "width_ratio_high": 1.233,
+  "width_ratio_low": 0.811
+ },
+ "added": {
+  "ref-eccentric": [
+   "R10",
+   "S7"
+  ]
  },
  "default": {
   "lnZ_sigma": 31.275,

@@ -164,11 +164,12 @@ dynesty runs on juliet 2.2.10 can't be seeded (juliet doesn't pass `rstate` on t
 runs give different posteriors; `summary.json` records `seeded`. That is why the comparison thresholds come from the
 repeat runs (step 0.5c):
 
-    python validation/measure_thresholds.py --reference ref-2.2.10
+    python validation/measure_thresholds.py --reference ref-2.2.10 --add ref-eccentric
 
 compares each run's three repeats with one another and writes `THRESHOLDS.json` (each run's limits: its largest
-repeat-to-repeat difference times a margin, never tighter than a floor) and `THRESHOLDS.md` (the measurements). Two
-samplers' fits of a dataset agree when they differ by no more than the repeats of either one do. Within a posterior with
+repeat-to-repeat difference times a margin, never tighter than a floor) and `THRESHOLDS.md` (the measurements). R10 and S7
+are newer than `ref-2.2.10`, so `--add` takes their limits from the repeats of `ref-eccentric`, with the same rule, and
+changes no other limit. Two samplers' fits of a dataset agree when they differ by no more than the repeats of either one do. Within a posterior with
 two peaks, a peak is compared only when both fits give it at least 10% of the weight; and the parameters in
 `catalog.NOT_COMPARED` (a t0 whose prior is wider than the period, an undetected planet, a sign the data don't fix) are
 left out, with the reason in the report.

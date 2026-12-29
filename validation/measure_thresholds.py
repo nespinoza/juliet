@@ -2,7 +2,7 @@
 The comparison thresholds from the scatter between repeat runs (step 0.5c of
 docs/dev/refactoring/fable_claude_refactoring.md).
 
-    python validation/measure_thresholds.py --reference ref-2.2.10
+    python validation/measure_thresholds.py --reference ref-2.2.10 --add ref-eccentric
 
 Every run of the reference is fitted three times with the same settings (its bundle and repeat-1.json, repeat-2.json).
 dynesty on juliet 2.2.10 can't be seeded, so the three differ by the sampler's own noise. For each run, every repeat
@@ -15,6 +15,9 @@ get.
 Writes validation/THRESHOLDS.json, which compare_references.py and tests/scientific/test_samplers.py read, and
 validation/THRESHOLDS.md, the measurements behind it. Nothing here is set to make a comparison pass: rerun this on a
 new reference with repeats, and commit both files, when the thresholds should change.
+
+Datasets that came after the reference get their limits from the repeats of another one, given with --add. It only
+adds runs that the reference doesn't have: the limits of the others, and `default`, stay as they are.
 """
 import argparse
 import itertools
@@ -78,7 +81,7 @@ def measure(folder):
     return out
 
 
-def markdown(reference, measured, thresholds):
+def markdown(reference, measured, thresholds, added=None):
     lines = ['# Comparison thresholds', '',
              'Measured on `{}` by `validation/measure_thresholds.py`: for each run, the largest difference between '
              'its three repeats (same settings, unseeded dynesty), over every parameter and both directions of each '
@@ -93,13 +96,18 @@ def markdown(reference, measured, thresholds):
         lines.append('| {} | {} | {:.2f} | {:.2f}–{:.2f} | {:.1f} | {:.2f} | {:.2f}–{:.2f} | {:.1f} |'.format(
             run, m['rows'], m['shift_sigma'], m['width_ratio_low'], m['width_ratio_high'], m['lnZ_sigma'],
             limit['shift_sigma'], limit['width_ratio_low'], limit['width_ratio_high'], limit['lnZ_sigma']))
-    lines += ['', 'A run with no limits of its own (no repeats) gets `default`, the loosest of these.', '']
+    for other, runs in (added or {}).items():
+        lines += ['', '{}: measured in the same way on `{}`, because `{}` doesn\'t have {}. The repeats of `{}` have '
+                  'different seeds.'.format(', '.join(runs), other, reference, 'it' if len(runs) == 1 else 'them', other)]
+    lines += ['', 'A run with no limits of its own (no repeats) gets `default`, the loosest of the ones of `{}`.'.format(reference), '']
     return '\n'.join(lines)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--reference', required=True)
+    parser.add_argument('--add', nargs='*', default=[], metavar='REFERENCE',
+                        help='references with repeats of runs that --reference does not have')
     parser.add_argument('--references-dir', default=str(make_bundle.REFERENCES))
     parser.add_argument('--out', default=str(HERE))
     args = parser.parse_args()
@@ -108,10 +116,18 @@ def main():
         sys.exit('No run of {} has its three repeats.'.format(args.reference))
     thresholds = {run: {key: round(value, 3) for key, value in limits_from(m).items()} for run, m in measured.items()}
     thresholds['default'] = loosest(*thresholds.values())
+    added = {}
+    for other in args.add:
+        new = {run: m for run, m in measure(Path(args.references_dir) / other).items() if run not in measured}
+        if not new:
+            sys.exit('{} has no run with its three repeats that the others don\'t have.'.format(other))
+        added[other] = list(new)
+        measured.update(new)
+        thresholds.update({run: {key: round(value, 3) for key, value in limits_from(m).items()} for run, m in new.items()})
     out = Path(args.out)
-    (out / 'THRESHOLDS.json').write_text(json.dumps({'reference': args.reference, **thresholds}, indent=1,
-                                                    sort_keys=True) + '\n')
-    (out / 'THRESHOLDS.md').write_text(markdown(args.reference, measured, thresholds))
+    (out / 'THRESHOLDS.json').write_text(json.dumps({'reference': args.reference, 'added': added, **thresholds},
+                                                    indent=1, sort_keys=True) + '\n')
+    (out / 'THRESHOLDS.md').write_text(markdown(args.reference, measured, thresholds, added))
     print((out / 'THRESHOLDS.md').read_text())
 
 

@@ -39,5 +39,9 @@ Measured on `ref-2.2.10` by `validation/measure_thresholds.py`: for each run, th
 | S4 | 15 | 0.34 | 0.79–1.27 | 11.7 | 0.52 | 0.70–1.42 | 17.5 |
 | S5 | 12 | 0.13 | 0.93–1.07 | 1.8 | 0.20 | 0.90–1.11 | 2.7 |
 | S6 | 10 | 1.23 | 0.55–1.81 | 2.6 | 1.84 | 0.41–2.43 | 3.9 |
+| R10 | 26 | 0.21 | 0.70–1.43 | 0.8 | 0.32 | 0.58–1.72 | 2.0 |
+| S7 | 21 | 0.30 | 0.87–1.15 | 2.2 | 0.45 | 0.81–1.23 | 3.3 |
 
-A run with no limits of its own (no repeats) gets `default`, the loosest of these.
+R10, S7: measured in the same way on `ref-eccentric`, because `ref-2.2.10` doesn't have them. The repeats of `ref-eccentric` have different seeds.
+
+A run with no limits of its own (no repeats) gets `default`, the loosest of the ones of `ref-2.2.10`.
