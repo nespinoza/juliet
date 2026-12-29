@@ -333,8 +333,9 @@ If the planet also transits, its inclination is already in the transit model, so
 ``rho`` or ``a_p1``), and ``juliet`` computes the inclination from them, so that both the transits and the astrometry see the same orbit. A transit looks the same with an inclination :math:`i` or :math:`180-i`; if you want to
 let the astrometry decide between the two, define ``b_p1`` between -1 and 1 (a negative ``b_p1`` is an inclination above 90 degrees). For most transiting planets, however, both are so close to 90 degrees that the astrometry can't tell.
 
-Two details about the names and the priors. First, names in ``juliet`` are case-sensitive: ``Omega_p1`` is the angle of the node, and ``omega_p1`` is the argument of periastron. Second, with astrometry alone, an orbit with 180 degrees more in both ``omega_p1`` and ``Omega_p1`` looks exactly the same on the sky, so define ``Omega_p1`` in a range of 180 degrees; if
-you have radial-velocities too, you can use the full 360 degrees.
+Three details about the names and the priors. First, names in ``juliet`` are case-sensitive: ``Omega_p1`` is the angle of the node, and ``omega_p1`` is the argument of periastron. Second, with astrometry alone, an orbit with 180 degrees more in both ``omega_p1`` and ``Omega_p1`` looks exactly the same on the sky, so define ``Omega_p1`` in a range of 180 degrees; if
+you have radial-velocities too, or if the planet transits, you can use the full 360 degrees, as both tell the two orbits apart. Third, without transits ``t0_p1`` is only known modulo the period, so make its prior at least as wide as the longest period you
+consider: a shorter one can leave the right orbit out, whereas a longer one changes the log-evidence by less than :math:`\ln 2`. If you compare models, use the same prior on ``t0_p1`` in all of them.
 
 Papers on directly imaged planets usually give the orbit of the *planet* around the star. For the same orbit, their argument of periastron is 180 degrees larger than ``omega_p1``, but ``Omega_p1`` is the same for both.
 

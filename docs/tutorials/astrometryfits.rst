@@ -109,7 +109,11 @@ Now, let us add a planet to the model. The period, time-of-transit center, eccen
   letter: ``omega_p1`` (:math:`\omega`) is still the argument of periastron!
 - **The semi-major axis of the orbit of the star**, ``alphastar_p1`` (:math:`\alpha_*`, in mas), which is usually called the "astrometric signature" of the planet.
 
-Two details about the priors. The first is about the one on ``t0_p1`` which, as we discussed in the :ref:`rvfits` tutorial, should be about one period wide. The second one is about ``Omega_p1``. Astrometry alone
+Two details about the priors. The first is about the one on ``t0_p1`` which, as we discussed in the :ref:`rvfits` tutorial, should be about one period wide: without transits, we only know ``t0_p1``
+modulo the period. If the prior is shorter than the period, it can leave the right solution out. If it is longer, some orbits are counted more than once, but this is not a big deal: it changes the log-evidence by less than :math:`\ln 2 = 0.69`. So, if you don't know
+your period very well, make this prior at least as wide as the longest period you consider, and use the same one in all the models you compare. Here we already know that the period is around 570 days, so we use a prior that is 580 days wide.
+
+The second one is about ``Omega_p1``. Astrometry alone
 can't tell us if the star is moving towards us or away from us, and because of this for every orbit there is a second one that looks *exactly* the same on the sky: one with 180 degrees added to both
 ``omega_p1`` and ``Omega_p1`` (and with the corresponding change in ``t0_p1``). To avoid having the same planet twice in our posterior, we thus use a prior for ``Omega_p1`` that is 180 degrees wide. Any such range will do, as long as
 the solution doesn't fall at one of its edges --- here we use one from 90 to 270 degrees:
@@ -414,7 +418,8 @@ We already know from the :ref:`jointfits` tutorial that transits and radial-velo
 to do so (for a planet like Gaia-4b, the chances are of order 0.2%), but *Gaia* looks at a *lot* of stars, so it might be just a matter of time. The whole idea of ``juliet`` is to be able to fit everything, so let's see how we would analyze such a system.
 
 As we don't have one at hand, let's make one! Let us imagine that the orbit of Gaia-4b is seen edge-on, and that we caught two of its transits with *TESS*. We will simulate astrometry with the very same scans and errorbars of the real dataset
-and, with the ``batman`` package, a lightcurve around those two transits:
+and, with the ``batman`` package, a lightcurve around those two transits. Note that we use ``juliet`` itself to simulate the astrometry. This is fine to learn how to do this kind of fit, but it doesn't test if the model
+is right (for that, the tests of ``juliet`` simulate the astrometry with an independent code):
 
 .. code-block:: python
 
@@ -446,7 +451,10 @@ and, with the ``batman`` package, a lightcurve around those two transits:
 
 Now to the priors. The period, time-of-transit center, eccentricity and argument of periastron are, once again, common to both datasets. The interesting one is the inclination. In a transit fit, we don't fit for it directly: it
 is defined by the impact parameter ``b_p1`` and the stellar density ``rho`` (or ``a_p1``), along with the eccentricity and the argument of periastron. The planet has only one orbit so, if it transits, ``juliet`` uses *that* inclination for the astrometry as well.
-In practice, this simply means that **for a transiting planet, we define a prior for the impact parameter and not for** ``inc_p1`` **or** ``cosi_p1``. All the rest is just joining the priors, as always:
+In practice, this simply means that **for a transiting planet, we define a prior for the impact parameter and not for** ``inc_p1`` **or** ``cosi_p1``.
+
+The other interesting one is ``Omega_p1``. Remember the second orbit that looks exactly the same on the sky, with 180 degrees added to both ``omega_p1`` and ``Omega_p1``? In that one the planet is *behind* the star when
+it should be transiting it. So transits, just like radial-velocities, tell us which one of the two is right, and we can let ``Omega_p1`` go all the way from 0 to 360 degrees. All the rest is just joining the priors, as always:
 
 .. code-block:: python
 
@@ -467,7 +475,7 @@ In practice, this simply means that **for a transiting planet, we define a prior
     # Hyperparameters
     hyperps = [[10.,20.], [-85.,-65.], [5.,30.], [-5.,5.], [-5.,5.], [1e-3,1.],\
                [576.,0.1], [2458100.,0.1], [-1.,1.], [-1.,1.],\
-               [90.,270.], [0.01,10.],\
+               [0.,360.], [0.01,10.],\
                [0.,1.], [0.,1.], [100.,10000.], [0.,1.], [0.,1.],\
                1., [0.,0.1], [0.1,1000.]]
 
@@ -541,7 +549,7 @@ radial-velocity*. We can use the very same function as above:
 
 We get a mass of :math:`10.8 \pm 0.4` Jupiter masses (the one we simulated has 10.8). Astrometry gives us something else, too: the transits alone constrain the eccentricity very poorly, but the shape of the orbit on the sky tells us it is
 :math:`0.31 \pm 0.03` (we simulated 0.33). As the duration of a transit depends on both the eccentricity and the density of the star, knowing the former allows us to measure the latter: we obtain
-:math:`4030 \pm 560` kg/m3, consistent with the 4220 kg/m3 of our imaginary star. The transits, in turn, tell us the inclination to better than a hundredth of a degree (compare that to the 2.8 degrees we got from the astrometry of the real
+:math:`4040 \pm 550` kg/m3, consistent with the 4220 kg/m3 of our imaginary star. The transits, in turn, tell us the inclination to better than a hundredth of a degree (compare that to the 2.8 degrees we got from the astrometry of the real
 Gaia-4b!).
 
 And if you also have radial-velocities of your star, you now know what to do: give them to ``juliet.load`` as we did in the previous section, and use ``K_p1`` instead of ``alphastar_p1``. A single orbit for transits, radial-velocities and
@@ -559,7 +567,9 @@ Before you go and fit your favorite star, here are some details that can be hand
 - **Companions with very long periods.** If the period of a companion is much longer than the data, we only see a small piece of its orbit: the proper motion of the star seems to change with time. In this case, you can add an *acceleration* to the model with the parameters ``accelra`` and ``acceldec`` (in mas/year\ :sup:`2`), either alone or along with the orbits of other planets --- just as we did with the slopes in the :ref:`rvfits` tutorial. The very same parameters are useful for a few nearby, fast-moving stars, whose proper motion changes simply because their distance and our perspective do.
 - **Transit-timing variations.** If a planet has both transits and an orbit on the sky, these have to be parametrized as perturbations (``dt_p1_instrument_n``; see the :ref:`ttvs` tutorial).
 - **The individual detectors.** Up to nine CCDs measure the position of the star in each crossing. By default, ``juliet.get_all_Gaia_data`` returns their weighted mean, but you can get the individual measurements with ``get_ccds = True``. For Gaia-4 we tried both and the results are the same, but
-  with the latter there are nine times more datapoints to fit. The mean has another advantage: if all the CCDs have an error in common in a given crossing, the jitter term takes care of it.
+  with the latter there are nine times more datapoints to fit. The mean has another advantage: if all the CCDs have an error in common in a given crossing, the jitter term takes care of it. With the individual measurements this is not the case, as ``juliet`` assumes they are
+  independent, and your errorbars could end up being too small. So we recommend to use the mean. If you do need the individual measurements, you can include that common error with a GP: fix ``GP_rho_Gaia`` to 0.01 days, which is longer than a crossing (about 40 seconds) and
+  shorter than the time between two of them (107 minutes or more), and ``GP_sigma_Gaia`` is then the size of the common error.
 - **Which star did I download?** The function prints the *Gaia* DR4 source it found for the name you gave it. If it is not your star, you can pass its DR4 ``source_id`` instead of its name (or its DR3 one, as ``'Gaia DR3 1457486023639239296'``). With ``get_all = True`` it also returns the information
   on the star in the *Gaia* catalogue, which is useful for defining your priors.
 - **Reading your results again.** The astrometry is not saved in the ``out_folder``. To read the results of a previous fit, create the ``astrometry_likelihood`` object as we did above and give it to ``juliet.load`` in ``extra_loglikelihood`` along with that ``out_folder``.
