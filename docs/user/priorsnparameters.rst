@@ -128,6 +128,9 @@ an eclipse or a phase curve (see below), the planet in those is a disk with the 
 .. versionchanged:: 2.2.11
    In ``juliet`` < 2.2.11, asymmetric transits raised an error when combined with an eclipse, a phase curve or the nonlinear limb-darkening law. From 2.2.11, they work with all of them.
 
+.. versionchanged:: 2.3.1
+   ``juliet`` rejects the combinations with ``b > 1 + p``, with ``p`` the larger of ``p1`` and ``p2``. Before, it was the smaller one, so some grazing transits that can be seen were rejected. If your fit has ``p1`` and ``p2`` and a grazing transit, check the changelog.
+
 Eclipses
 ++++++++++++++++++++++++++++++++++
 

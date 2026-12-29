@@ -4525,7 +4525,8 @@ class model(object):
                                              parameter_values['p2_p'+str(i) + self.p1_iname['p' + str(i)][instrument]], \
                                              parameter_values['phi_p'+str(i)]
 
-                                p = np.min([p1, p2])
+                                # A grazing transit can be seen up to b = 1 + p, with p the larger of the two radii (up to 2.3.0, this was the smaller one):
+                                p = np.max([p1, p2])
 
                         else:
 
@@ -4542,7 +4543,7 @@ class model(object):
                                                parameter_values['p2_p'+str(i) + self.p1_iname['p' + str(i)][instrument]],\
                                                parameter_values['phi_p'+str(i)]
 
-                                p = np.min([p1, p2])
+                                p = np.max([p1, p2])
 
                             a = orbits.a_from_rho(rho, P)
 
