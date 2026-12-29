@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed results
+- **Grazing asymmetric transits:** fits with `p1_pN` and `p2_pN` now accept all the transits that can be seen, up to `b = 1 + p` with `p` the *larger* of the two radii. Before, `juliet` used the smaller one, so it rejected some grazing transits as if the planet didn't pass in front of the star: with `p1 = 0.05` and `p2 = 0.2`, for example, all the ones with `b` above 1.05, although at `b = 1.1` the transit can be deeper than 2000 ppm. **Who is affected:** fits of asymmetric transits, in every earlier version, whose posterior gets to `b` close to `1 + min(p1, p2)`: they have to be repeated. For the similar radii of most planets the rejected range is tiny (0.005 in `b` for radii of 0.100 and 0.105), and transits that aren't grazing don't change.
+
 ## [2.3.0] - 2026-12-28
 This version adds astrometry: `juliet` can now fit transits, radial-velocities and the epoch astrometry of *Gaia* DR4, alone or together. It also fixes a few bugs. The only fits to be repeated are the ones with a celerite GP whose regressors were given as integers. Some numbers computed from a finished fit also change (see "Changed results"): `P` and `t0` in some fits with transit times as parameters, and the models of `evaluate` with a celerite GP, if the regressors given to it were not in ascending order.
 
