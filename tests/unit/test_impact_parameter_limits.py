@@ -55,4 +55,6 @@ def test_impossible_orbits_are_rejected(b):
 def test_both_signs_have_the_same_light_curve(b, kind, orbit):
     (accepted, flux), (mirror_accepted, mirror_flux) = (evaluate(value, kind, **ORBITS[orbit]) for value in (b, -b))
     assert accepted and mirror_accepted
-    np.testing.assert_allclose(mirror_flux, flux, rtol=0., atol=1e-10)
+    # catwoman integrates in steps, and its flux jumps by up to 4e-9 when the inclination changes only by rounding. Its limit
+    # is the accuracy that juliet asks it for, 1 ppm (max_err):
+    np.testing.assert_allclose(mirror_flux, flux, rtol=0., atol=1e-6 if kind == 'asymmetric' else 1e-10)
