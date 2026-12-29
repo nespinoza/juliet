@@ -197,6 +197,8 @@ The grid has all the combinations of:
 
 - **Full fits.** All the reference fits run with both engines on the same computer. Very small differences can send a sampler along another path, so posteriors are compared, and not samples.
 - **Eccentric datasets.** Nearly all of those in `validation/` have circular orbits, where the engine changes least. Step E4 adds two: a real one (R10: HD 80606 b, with e = 0.93) and a synthetic one (S7: e = 0.4, with transits, RVs and astrometry, and known true values). They are fitted like the others in every reference from then on.
+  - **Fits with today's code (2026-12-28):** `validation/references/ref-eccentric`, made on the server with `dev-orbits` and three repeats each. They agree with the literature (R10, with the two differences explained in `tests/scientific/targets.py`) and with the true values (S7). Level 4 compares the new engine with them.
+  - **They need their own thresholds before level 4.** `validation/THRESHOLDS.json` was measured before they existed, so they get its `default`, which allows shifts of 52σ and says nothing. The same rule applied to their three repeats gives limits of 0.32σ and 2.0 lnZ errors for R10, and 0.45σ and 3.3 for S7.
 - **Platforms.** Linux on x86 and on ARM with gcc, and macOS with clang, for each version of Python juliet supports. Levels 1 to 3 run on all of them, for the C and the NumPy versions.
 - Levels 1 to 3 stay in the test suite for good.
 
