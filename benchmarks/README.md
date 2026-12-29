@@ -28,6 +28,8 @@ No model of juliet uses `juliet/engine` yet (`docs/dev/refactoring/orbit_engine.
     python benchmarks/report.py FILE                      # how many times faster the engine is
     python benchmarks/report.py --all FILE                # also the nanoseconds of every code
 
+The tests use the `juliet` of the checkout, so its C version has to be compiled there (`python setup.py build_ext --inplace`), even if `juliet` is installed. With `JULIET_ENGINE_IN_C=required` in front of `pytest`, they stop if it isn't.
+
 All the codes run in the same process, in turns, for 25 rounds. Each round gives one ratio between today's code and the engine, and what is saved is the median, and half of the range with the central 68% of the values as the scatter. The test checks that all of them calculate the same thing. It never fails for being slow.
 
 - **The orbit** has a period of 10 days and `a` of 20 stellar radii. Except inside the transit, the times are evenly spread over three periods, so few of them are in a transit or an eclipse. The engine skips the others, which is why it gains so much there. "Only times inside of it" is the opposite: no time can be skipped.
