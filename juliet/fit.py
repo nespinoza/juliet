@@ -4958,6 +4958,23 @@ class model(object):
                                             ['ldlaw'],
                                                               eclipse=self.dictionary[instrument]['TranEclFit'])
 
+                                # The objects above are at the times shifted by the TTVs. If light-travel time is activated, the eclipse needs its delay
+                                # too (up to 2.3.0, it was left out for planets with TTVs):
+                                if self.light_travel_delay and (self.dictionary[instrument]['EclipseFit'] or self.dictionary[instrument]['TranEclFit']):
+
+                                    _, [_, eclipse_m] = init_batman(correct_light_travel_time(dummy_times[i], self.model[instrument]['params']),
+                                                                    self.dictionary[instrument]['ldlaw'],
+                                                                    nresampling = self.dictionary[instrument].get('nresampling'),
+                                                                    etresampling = self.dictionary[instrument].get('exptimeresampling'))
+
+                                    if self.dictionary[instrument]['TranEclFit']:
+
+                                        m[1] = eclipse_m
+
+                                    else:
+
+                                        m = eclipse_m
+
                                 # If log_like_calc is True (by default during juliet.fit), don't bother saving the lightcurve of planet p_i:
                                 if self.log_like_calc:
                                   
