@@ -126,6 +126,10 @@ try:
 except NameError:
     pass
 
+# The start of the error (a RuntimeError) of batman when it can't solve Kepler's equation. It happens for some orbits with
+# eccentricities above 0.97 or so, depending on the times:
+BATMAN_KEPLER_ERROR = 'Eccentric anomaly computation'
+
 __all__ = ['load', 'fit', 'gaussian_process', 'model']
 
 def _accepted_keywords(function):
@@ -1857,7 +1861,8 @@ class fit(object):
         Factor multiplying the standard-gaussian ball around which the initial position is perturbed for each walker. Default is 1e-4.
 
     :param ecclim: (optional, float)
-        Upper limit on the maximum eccentricity to sample. Default is ``1``.
+        Upper limit on the maximum eccentricity to sample. Default is ``1``. For transits and eclipses, samples whose orbits
+        ``batman`` cannot compute (some of the ones with eccentricities above 0.97 or so) are rejected too.
 
     :param pl: (optional, float)
         If the ``(r1,r2)`` parametrization for ``(b,p)`` is used, this defines the lower limit of the planet-to-star radius ratio to be sampled.
@@ -2064,7 +2069,14 @@ class fit(object):
 
         # Evaluate photometric model first:
         if self.data.t_lc is not None:
-            self.lc.generate(values)
+            try:
+                self.lc.generate(values)
+            except RuntimeError as error:
+                if BATMAN_KEPLER_ERROR not in str(error):
+                    raise
+                # Reject the sample, like the ones with eccentricities above ecclim:
+                self.lc.kepler_failures += 1
+                self.lc.modelOK = False
             if self.lc.modelOK:
                 log_likelihood += self.lc.get_log_likelihood(values)
             else:
@@ -2993,6 +3005,14 @@ class fit(object):
                           'A few are expected near the edges of wide GP priors; many suggest priors that allow '
                           'covariances that are not positive definite.'.format(gp_failures))
 
+        # The same for the orbits batman couldn't compute:
+        kepler_failures = self.lc.kepler_failures if data.t_lc is not None else 0
+        if kepler_failures > 0:
+            warnings.warn('batman could not compute the orbit of {} of the parameter sets tried, so they were rejected. This '
+                          'happens for some orbits with eccentricities above 0.97 or so. If the eccentricity of your planet is '
+                          'lower than that, this does not change your results (you can avoid it with, e.g., ecclim = 0.95). If '
+                          'it is not, they could be biased.'.format(kepler_failures))
+
         # Either fit done or extracted. If doesn't exist, create the posteriors.dat file:
         if self.out_folder is not None:
             if replaced_results is not None or not os.path.exists(self.out_folder + 'posteriors.dat'):
@@ -3225,6 +3245,10 @@ class model(object):
         :param t: (optional, numpy array)
         Array with the times at which the model wants to be evaluated.
 
+        .. versionchanged:: 2.3.0
+            In juliet < 2.3.0, ``t`` had to be an array of contiguous 64-bit floats, or the model could be wrong without an error
+            (e.g., with the times of a FITS file). From 2.3.0, any array or list of numbers works.
+
         :param GPRegressors: (optional, numpy array or dictionary)
         Array containing the GP Regressors onto which to evaluate the models. Dimensions must be consistent with input `t`. It can also be a dictionary:
         ``{'lc': array}`` (or ``'rv'``) for a global GP, ``{instrument: array}`` for an instrument's GP.
@@ -3276,6 +3300,9 @@ class model(object):
         # as it was for the next call and for the likelihood. What the evaluation stores in self.model for the user
         # (deterministic, GP and so on) is kept.
         state = self._evaluation_state()
+        # batman and catwoman read the memory of the times as contiguous 64-bit floats, whatever the array is:
+        if t is not None:
+            t = np.ascontiguousarray(t, dtype=float)
         try:
             return self._evaluate_model(instrument=instrument, parameter_values=parameter_values,
                                         all_samples=all_samples, nsamples=nsamples, return_samples=return_samples,
@@ -5352,6 +5379,8 @@ class model(object):
         self.log_like_calc = log_like_calc
         # How many likelihood evaluations the GP solver couldn't compute (see GP_SOLVER_ERRORS):
         self.gp_failures = 0
+        # How many were rejected because batman couldn't solve Kepler's equation (see BATMAN_KEPLER_ERROR):
+        self.kepler_failures = 0
         # Define variable that at each iteration defines if the model is OK or not (not OK means something failed in terms of the
         # parameter space being explored):
         self.modelOK = True
@@ -6350,6 +6379,9 @@ class gaussian_process(object):
                 self.yerr = None
         elif self.model_type == 'astrometry':
             self.X, self.yerr = data.GP_astrometry_arguments[instrument], data.yerr_astrometry[instrument]
+
+        # (celerite gives the errors the type of the regressors: with integers, it would drop their decimals.)
+        self.X = np.asarray(self.X, dtype=float)
 
         # Fix sizes of regressors if wrong:
         if len(self.X.shape) == 2:
