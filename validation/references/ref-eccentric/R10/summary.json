@@ -1,0 +1,241 @@
+{
+ "bundle_bytes": 809094,
+ "complete": true,
+ "dataset": "R10",
+ "dependencies": {
+  "astropy": "7.2.2",
+  "batman-package": "2.5.3",
+  "catwoman": "1.1.0",
+  "celerite": "0.4.3",
+  "dynesty": "2.1.5",
+  "emcee": "3.1.6",
+  "george": "0.4.4",
+  "matplotlib": "3.11.1",
+  "multinest": "3.10",
+  "numpy": "2.2.6",
+  "pymultinest": "2.12",
+  "scipy": "1.17.1",
+  "ultranest": "4.5.0",
+  "zeus-mcmc": null
+ },
+ "description": "HD 80606: a TESS transit and RVs from six instruments, with an eccentricity of 0.93",
+ "files": {
+  "model.npz": 177544,
+  "plots/corner.png": 39107,
+  "plots/lc_TESS_time.png": 31934,
+  "plots/lc_phase_p1.png": 50738,
+  "plots/rv_APF_time.png": 21032,
+  "plots/rv_ELODIE_time.png": 42686,
+  "plots/rv_HIRESj_time.png": 55293,
+  "plots/rv_HIRESk_time.png": 37466,
+  "plots/rv_HRS_time.png": 33190,
+  "plots/rv_SOPHIE_time.png": 23789,
+  "plots/rv_phase_p1.png": 37401,
+  "posteriors.dat": 2146,
+  "priors.dat": 1638,
+  "replay.npz": 53413,
+  "samples.npz": 201717
+ },
+ "finished": "2026-12-29T00:26:46+00:00",
+ "fit_kwargs": {
+  "ecclim": 0.95
+ },
+ "inputs": {
+  "linear_regressors_lc": "ef629d5208e3368dbeb00aae8f5c27c104417153293a75fd871086959390c58a",
+  "priors": "6d7ff49060bc0deeaa7d0c76d4b77032da74a7551a94bed3dd78eafd24fbece5",
+  "t_lc": "5e8f1d701692ca128395bdb2703364af903cd54171c97f93cecc4097a81c7578",
+  "t_rv": "2e4d02c9d9bedf464edc9a4f6033bb84bcbf35079a06074cf6b4fa802fcd5e75",
+  "y_lc": "3e98080a1be9bf5f53b11798a71dc50d8ee503e7afa096b9bf0dd58b01d58197",
+  "y_rv": "b4af582675ae367b825d957aa65464c117bc578c7accc5c4b59e6015dc6e9dc3",
+  "yerr_lc": "4672d4186ae26c12a20c1037af7fc79167346f92cdfc786d2d37305c259252d7",
+  "yerr_rv": "cd903f8680d7baecb9565c66241d1c12a4c9bad83ec401b7dc1f325fd0bf8d89"
+ },
+ "juliet": {
+  "commit": null,
+  "file": "/home/nespinoza/miniforge3/envs/juliet-orbits/lib/python3.12/site-packages/juliet/__init__.py",
+  "version": "3.0.0.dev0"
+ },
+ "lnZ": 5966.76093624257,
+ "lnZerr": 0.6123078551251934,
+ "model_errors": {
+  "lc/TESS/grid": "not evaluated: the model has a linear model, whose regressors are only known at the data times"
+ },
+ "nposterior": 101063,
+ "out_folder": "/home/nespinoza/juliet-scratch/ref-eccentric/R10/run-0",
+ "parameters": {
+  "K_p1": {
+   "free": true,
+   "lower": 1.2813789538879519,
+   "median": 470.56122540815204,
+   "upper": 1.3357105788236368
+  },
+  "P_p1": {
+   "free": true,
+   "lower": 0.00025986852666903815,
+   "median": 111.43646804198877,
+   "upper": 0.0002609381445068948
+  },
+  "b_p1": {
+   "free": true,
+   "lower": 0.11389731628590649,
+   "median": 0.7941040362490994,
+   "upper": 0.04592039762472422
+  },
+  "mdilution_TESS": {
+   "free": true,
+   "lower": 0.020873256516666383,
+   "median": 0.6226588525179559,
+   "upper": 0.020002227527375793
+  },
+  "mflux_TESS": {
+   "free": true,
+   "lower": 0.00010054804530580295,
+   "median": -0.0009876666088534957,
+   "upper": 9.466477475098532e-05
+  },
+  "mu_APF": {
+   "free": true,
+   "lower": 2.3783408674122484,
+   "median": 148.62818615056432,
+   "upper": 2.2283967816909467
+  },
+  "mu_ELODIE": {
+   "free": true,
+   "lower": 2.1733661689972905,
+   "median": 3776.305758607575,
+   "upper": 2.232431032675777
+  },
+  "mu_HIRESj": {
+   "free": true,
+   "lower": 0.41898389838907235,
+   "median": -76.12635564482187,
+   "upper": 0.44075352900513565
+  },
+  "mu_HIRESk": {
+   "free": true,
+   "lower": 1.0151333139572785,
+   "median": -80.68750630212436,
+   "upper": 1.0029025545216683
+  },
+  "mu_HRS": {
+   "free": true,
+   "lower": 3.680226338712856,
+   "median": -31.28806069209216,
+   "upper": 3.85433317167238
+  },
+  "mu_SOPHIE": {
+   "free": true,
+   "lower": 1.5515427220448146,
+   "median": 3908.9643494079946,
+   "upper": 1.4955990787843803
+  },
+  "p_p1": {
+   "free": true,
+   "lower": 0.005725219421712807,
+   "median": 0.10322764690652923,
+   "upper": 0.004487328970788504
+  },
+  "q1_TESS": {
+   "free": true,
+   "lower": 0.3184978658295597,
+   "median": 0.5797126663812102,
+   "upper": 0.27645218420976403
+  },
+  "q2_TESS": {
+   "free": true,
+   "lower": 0.3045213615162644,
+   "median": 0.47384479487086245,
+   "upper": 0.2972544403412302
+  },
+  "rho": {
+   "free": true,
+   "lower": 281.06292949691033,
+   "median": 1290.2721398612068,
+   "upper": 686.1268554825144
+  },
+  "secosomega_p1": {
+   "free": true,
+   "lower": 0.0016795887666360976,
+   "median": 0.5000632863990355,
+   "upper": 0.0016113874399499295
+  },
+  "sesinomega_p1": {
+   "free": true,
+   "lower": 0.0012375720025821213,
+   "median": -0.8254052741447399,
+   "upper": 0.0011982028000029343
+  },
+  "sigma_w_APF": {
+   "free": true,
+   "lower": 1.946968620369915,
+   "median": 4.10898306527026,
+   "upper": 2.999196549775318
+  },
+  "sigma_w_ELODIE": {
+   "free": true,
+   "lower": 2.073913107396212,
+   "median": 12.740384021438867,
+   "upper": 2.1676325740695273
+  },
+  "sigma_w_HIRESj": {
+   "free": true,
+   "lower": 0.29040891528799717,
+   "median": 2.9567093612102227,
+   "upper": 0.3249553483618808
+  },
+  "sigma_w_HIRESk": {
+   "free": true,
+   "lower": 0.7319153855518135,
+   "median": 5.7400702210891525,
+   "upper": 0.8446570961048696
+  },
+  "sigma_w_HRS": {
+   "free": true,
+   "lower": 2.3001690607274785,
+   "median": 15.884127894147037,
+   "upper": 2.896757564941309
+  },
+  "sigma_w_SOPHIE": {
+   "free": true,
+   "lower": 2.699004218476685,
+   "median": 3.558746894448273,
+   "upper": 2.110264510765286
+  },
+  "sigma_w_TESS": {
+   "free": true,
+   "lower": 34.87629643301125,
+   "median": 1832.4667526919902,
+   "upper": 35.15367237886949
+  },
+  "t0_p1": {
+   "free": true,
+   "lower": 0.004210457671433687,
+   "median": 2458888.0766023044,
+   "upper": 0.00401057954877615
+  },
+  "theta0_TESS": {
+   "free": true,
+   "lower": 8.382838661026939e-05,
+   "median": 0.000351056440610344,
+   "upper": 8.19881486001945e-05
+  }
+ },
+ "platform": "Linux-5.14.0-741.35.1.el9_9.x86_64-x86_64-with-glibc2.34",
+ "python": "3.12.16",
+ "quick": false,
+ "reference": "ref-eccentric",
+ "repeat": 0,
+ "run": "R10",
+ "runtime_seconds": 4954.8,
+ "seeded": true,
+ "seeded_note": "numpy is always seeded; MultiNest through its seed; dynesty only when juliet forwards rstate",
+ "settings": {
+  "bundle": "full",
+  "n_live_points": 1000,
+  "nthreads": null,
+  "sampler": "dynesty",
+  "sampler_kwargs": {},
+  "seed": 128
+ },
+ "started": "2026-12-28T23:04:11+00:00"
+}
