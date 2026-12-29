@@ -22,8 +22,9 @@ from juliet import utils
 
 SNAPSHOT = Path(__file__).parent / 'signatures.json'
 
-CLASSES = {'load': juliet.load, 'fit': juliet.fit, 'model': juliet.model, 'gaussian_process': juliet.gaussian_process}
-METHODS = {'load': ['fit', 'save'], 'fit': [],
+CLASSES = {'load': juliet.load, 'fit': juliet.fit, 'model': juliet.model, 'gaussian_process': juliet.gaussian_process,
+           'astrometry_likelihood': juliet.astrometry_likelihood}
+METHODS = {'load': ['fit', 'save'], 'fit': [], 'astrometry_likelihood': ['evaluate', 'orbit'],
            'model': ['evaluate_model', 'generate_lc_model', 'generate_rv_model', 'get_log_likelihood',
                      'set_posterior_samples'],
            'gaussian_process': ['compute_GP', 'set_parameter_vector']}

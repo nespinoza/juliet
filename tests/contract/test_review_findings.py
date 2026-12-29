@@ -155,6 +155,14 @@ def test_inclination_in_posteriors_dat_with_rho(fixed, out_folder):
     assert rows['inc_p1'] == pytest.approx(expected_inclination(rows), abs=2e-3)
 
 
+# Found in step 2.1 (it is so since the first versions). For step 5.3, which gives the derived parameters their own function:
+@pytest.mark.parametrize('fixed', [()] + [pytest.param(fixed, marks=xfail(
+    KeyError, 'posteriors.dat has a, derived from rho and P, only if both are free')) for fixed in [('rho',), ('P_p1',)]])
+def test_a_in_posteriors_dat_with_rho(fixed, out_folder):
+    rows = written_rows(out_folder, ECCENTRICITY['ecc_omega'], fixed, rho=True)
+    assert rows['a_p1'] == pytest.approx(transit_parameters()['a_p1'], rel=1e-3)
+
+
 # ---------------------------------------------------------------- Inputs (steps 1.6 and 1.7)
 # Fixed in 2.2.11: a blank line, even at the end of the file, raised ValueError.
 @pytest.mark.parametrize('blank', ['\n', '   \n', ' \t \n'])
