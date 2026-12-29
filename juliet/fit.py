@@ -2987,10 +2987,15 @@ class fit(object):
                     self.pu = out['pu']
                     self.pl = out['pl']
                     self.Ar = (self.pu - self.pl) / (2. + self.pl + self.pu)
+                    # (The models too: juliet < 2.2.11 didn't save a fingerprint, so the ones of this fit may be the defaults.)
+                    if self.data.t_lc is not None:
+                        self.lc.pl, self.lc.pu, self.lc.Ar = self.pl, self.pu, self.Ar
                     if self.astrometry is not None:
                         self.astrometry.pl, self.astrometry.pu = self.pl, self.pu
                 if 'ta' in out.keys():
                     self.ta = out['ta']
+                    if self.data.t_rv is not None:
+                        self.rv.ta = self.ta
 
                 # (juliet < 2.3.0 saved another P and t0 for some of the fits with transit times.)
                 self._add_ephemerides_to_samples(out['posterior_samples'])
