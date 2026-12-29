@@ -87,3 +87,19 @@ def test_a_fix_that_changes_results_is_expected_only_across_it():
     assert settings.changed_by_fix('S1a', '2.2.10', '2.2.10') is None
     assert settings.changed_by_fix('S2', '2.2.10', '2.2.11') is None
     assert settings.changed_by_fix('S1b', '2.2.11.dev0') is None
+
+
+def test_runs_added_from_other_references():
+    """Datasets newer than the reference have the limits of their own repeats, and they don't change `default`."""
+    thresholds = compare_references.load_thresholds()
+    folders = {reference.name: reference for reference in references()}
+    assert {'R10', 'S7'} <= set(thresholds['added']['ref-eccentric'])
+    for reference, runs in thresholds['added'].items():
+        measured = measure_thresholds.measure(folders[reference])
+        for run in runs:
+            assert run not in measure_thresholds.measure(folders[thresholds['reference']])
+            limits = measure_thresholds.limits_from(measured[run])
+            assert thresholds[run] == {key: round(value, 3) for key, value in limits.items()}, run
+    added = sum(thresholds['added'].values(), [])
+    others = [limits for run, limits in thresholds.items() if run not in added + ['reference', 'added', 'default']]
+    assert thresholds['default'] == measure_thresholds.loosest(*others)
