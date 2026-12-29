@@ -706,7 +706,10 @@ def get_all_Gaia_data(object_name, radius=".02 deg", get_all=False, get_ccds=Fal
 
     Each time a star crosses the focal plane of *Gaia*, up to nine CCDs measure its position. By default, this function returns one
     measurement per crossing: the weighted mean of those of the CCDs that *Gaia* used. If ``get_ccds`` is True, it returns the measurements
-    of the individual CCDs instead. If ``get_all`` is True, this function returns a dictionary that, in addition to the arrays above,
+    of the individual CCDs instead. The likelihood takes these as independent, so an error common to the CCDs of a crossing would make
+    the errorbars of a fit too small: we recommend the default (see the astrometry tutorial).
+
+    If ``get_all`` is True, this function returns a dictionary that, in addition to the arrays above,
     has the DR4 ``source_id`` of the star (``'source_id'``), its row in the *Gaia* catalogue (``'catalogue'``: position, parallax, proper
     motion, etc., handy to define priors) and the table with the epoch astrometry as downloaded (``'epoch_astrometry'``). If
     ``save_data`` is True, it will keep the downloaded file (in the current directory).

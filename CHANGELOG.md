@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`juliet.utils.mag_to_flux`:** fluxes are now `10**(-m / 2.5)` (Pogson's ratio). Before, the code divided by 2.51, so a magnitude of 1 gave a flux 0.37% too high, and a magnitude of 10 one 3.7% too high. **Who is affected:** code that calls `juliet.utils.mag_to_flux` directly, in every earlier version. Fits are not affected: `juliet` doesn't call it (nor uses the `mag_to_flux` argument of `load`).
 - **`juliet.utils.convert_time`:** it now converts to any time scale astropy knows. Before, it converted only to UTC (`'tdb->utc'`), and returned the times unchanged for any other output, without an error: `'utc->tdb'` was 69.18 s off for times after 2017. A time scale that astropy doesn't know (for example `'utc->foo'`) now raises an `AttributeError`; before, the times were returned unchanged. **Who is affected:** code that calls `juliet.utils.convert_time` directly with an output other than `utc`, in every earlier version. Fits are not affected: `juliet` doesn't call it.
 
+### Documentation
+- **`Omega_p1` with transits:** transits, just like radial-velocities, tell apart the two orbits that look the same on the sky, so the prior on `Omega_p1` can go from 0 to 360 degrees. The tutorial on astrometry now does so in its fit with transits, and says that its astrometry is simulated with `juliet` itself (#208).
+- **The prior on `t0` without transits:** how wide it should be, and what happens if it isn't (#209). Thanks to @judelahage, who proposed a text for this and for the next one in #214.
+- **`get_ccds=True` in `juliet.get_all_Gaia_data`:** the likelihood takes the CCDs as independent, so we recommend the default. The tutorial explains how to include an error common to the CCDs of a crossing (#209).
+
 ## [2.3.0] - 2026-12-28
 This version adds astrometry: `juliet` can now fit transits, radial-velocities and the epoch astrometry of *Gaia* DR4, alone or together. It also fixes a few bugs. The only fits to be repeated are the ones with a celerite GP whose regressors were given as integers. Some numbers computed from a finished fit also change (see "Changed results"): `P` and `t0` in some fits with transit times as parameters, and the models of `evaluate` with a celerite GP, if the regressors given to it were not in ascending order.
 
