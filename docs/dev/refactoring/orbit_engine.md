@@ -1,6 +1,6 @@
 # The orbit engine: design
 
-**Status:** approved by the maintainer on 2026-12-27. Steps E1 (the NumPy version, the references and their tests), E2 (the C version) and E3 (saving the timing) are done. Phase curves and light-travel were added to it at the maintainer's request. The decisions of section 9 that this opened are approved too.
+**Status:** approved by the maintainer on 2026-12-27. Steps E1 (the NumPy version, the references and their tests), E2 (the C version), E3 (saving the timing) and E4 (the eccentric datasets, and the timing on x86) are done. E5 waits for phase 4 of the refactor. Phase curves and light-travel were added to it at the maintainer's request. The decisions of section 9 that this opened are approved too.
 
 juliet gets its orbits from five different solvers of Kepler's equation. This document proposes one engine for the transits, the eclipses, the radial velocities, the astrometry and the light-travel correction, and says how it is tested, how its speed is recorded and how it reaches users.
 
@@ -218,6 +218,20 @@ Each run of the tests at levels 1 to 4 can save how long both engines take, alwa
 - **A test never fails for being slow.** The computers of the CI are shared, and their times change too much. The rule of 5% of `benchmarks/README.md` applies on a quiet computer.
 - **The number of calls matters:** a fit can take longer only because the sampler needed more of them. The ms per call says what the engine did.
 
+**First results on the server (E4, 2026-12-29):** an Intel Xeon Gold 6254 with GCC 11.5 and SSE2 instructions, in `benchmarks/results/engine/2026-12-29-xeon-gold-6254.json`. `python benchmarks/report.py` with that file gives the whole table. With 3000 times:
+
+| What | Today's code | e = 0 | e = 0.3 | e = 0.9 |
+|---|---|---|---|---|
+| Transit, over three periods | batman | 7.0 | 53 | 68 |
+| Transit, only times inside of it | batman | 2.6 | 6.4 | 6.5 |
+| Asymmetric transit, over three periods | catwoman | 3.9 | 3.9 | 4.7 |
+| Phase curve | juliet, with batman | 1.0 | 4.0 | 5.0 |
+| Light-travel time | juliet | 1.3 | 4.0 | 4.4 |
+| Radial velocities | radvel | 1.5 | 5.8 | 6.9 |
+| Astrometry | juliet | 4.3 | 3.4 | 5.1 |
+
+The numbers are how many times faster the engine is. They are similar to the ones of the laptop (Apple M2), so the improvement isn't smaller on x86. Of the 108 configurations of the whole table, 2 are slower than today's code, both on circular orbits: catwoman's with 30 times (0.89) and the phase curve with 30000 (0.96). These are the times of the orbits alone, not of a fit.
+
 ## 6. How users get it
 
 **In 3.1** nothing changes unless they ask for it:
@@ -253,7 +267,7 @@ Each step is a pull request into `dev-orbits`, and `dev-3.0` is merged into `dev
 | E7 | The likelihoods of level 3, and the fits of level 4 on the server | E6 |
 | E8 | Wheels, documentation, the function for feedback, and the merge for 3.1 | E7, and 3.0.0 released |
 
-E1 to E4 can start now. E5 and E6 wait for the refactor to leave one place where each model gets its orbit (step 4.2 of the plan). That is the only thing this design asks from 3.0.
+E1 to E4 are done. E5 and E6 wait for the refactor to leave one place where each model gets its orbit (step 4.2 of the plan). That is the only thing this design asks from 3.0.
 
 **Not included:** our own transit integrator, the Rossiter-McLaughlin effect, relative astrometry, derivatives of the models, and the mass of the companion in the relation between the stellar density and `a`. That last one changes results whatever the engine, and is a separate decision.
 
@@ -261,7 +275,7 @@ E1 to E4 can start now. E5 and E6 wait for the refactor to leave one place where
 
 | Risk | What is done |
 |---|---|
-| The improvement is smaller on x86, where most fits run. Until now it has only been seen under emulation. | Step E4 measures it on the server, before anything is connected to juliet. |
+| The improvement is smaller on x86, where most fits run. | Measured on the server in step E4: it isn't (section 5). |
 | juliet has to build and publish its own wheels. Until 2.2.11, one wheel was good for every computer. With the C code, a wheel is only good for one system and version of Python. | The extension is optional, and the NumPy version always works. For 3.1, either the CI builds the wheels, or only the source is uploaded and pip compiles it. To be decided before that release. Compiled wheels also need us to choose the processor instructions: in the CI's Linux x86 record, AVX2 came from the default of that image's compiler and not from juliet's options, and a wheel built like that would crash on processors without it. |
 | A new version of batman or catwoman stops accepting our separations. | The test of section 3, and the CI job with the latest dependencies. |
 | `dev-orbits` drifts away from `dev-3.0`. | It only adds files until E5. |
