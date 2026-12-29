@@ -4571,7 +4571,8 @@ class model(object):
 
                         inc_inv_factor = orbits.cos_inclination(a, b, ecc, omega * np.pi / 180.)
 
-                        if not (b > 1. + p or inc_inv_factor >= 1.):
+                        # b can be negative (an inclination above 90 degrees). Both signs have the same limits (up to 2.3.0, only the positive one had them):
+                        if not (abs(b) > 1. + p or abs(inc_inv_factor) >= 1.):
 
                             self.model[instrument]['params'].t0 = t0
                             self.model[instrument]['params'].per = P
