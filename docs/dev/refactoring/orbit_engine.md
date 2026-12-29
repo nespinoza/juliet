@@ -230,7 +230,7 @@ Each run of the tests at levels 1 to 4 can save how long both engines take, alwa
 | Radial velocities | radvel | 1.5 | 5.8 | 6.9 |
 | Astrometry | juliet | 4.3 | 3.4 | 5.1 |
 
-The numbers are how many times faster the engine is. They are similar to the ones of the laptop (Apple M2), so the improvement isn't smaller on x86. Of the 108 configurations of the whole table, 2 are slower than today's code, both on circular orbits: catwoman's with 30 times (0.89) and the phase curve with 30000 (0.96). These are the times of the orbits alone, not of a fit.
+The numbers are how many times faster the engine is. Next to the ones of the laptop (Apple M2), they are somewhat smaller for eccentric transits over three periods (53 and 68, instead of 63 and 91), and larger for the radial velocities and the astrometry. Of the 108 configurations of the whole table, 2 are slower than today's code, both on circular orbits: catwoman's with 30 times (0.89) and the phase curve with 30000 (0.96). These are the times of the orbits alone, not of a fit.
 
 ## 6. How users get it
 
@@ -275,7 +275,7 @@ E1 to E4 are done. E5 and E6 wait for the refactor to leave one place where each
 
 | Risk | What is done |
 |---|---|
-| The improvement is smaller on x86, where most fits run. | Measured on the server in step E4: it isn't (section 5). |
+| The improvement is smaller on x86, where most fits run. | Measured on the server in step E4: it is similar to the one of the laptop (section 5). |
 | juliet has to build and publish its own wheels. Until 2.2.11, one wheel was good for every computer. With the C code, a wheel is only good for one system and version of Python. | The extension is optional, and the NumPy version always works. For 3.1, either the CI builds the wheels, or only the source is uploaded and pip compiles it. To be decided before that release. Compiled wheels also need us to choose the processor instructions: in the CI's Linux x86 record, AVX2 came from the default of that image's compiler and not from juliet's options, and a wheel built like that would crash on processors without it. |
 | A new version of batman or catwoman stops accepting our separations. | The test of section 3, and the CI job with the latest dependencies. |
 | `dev-orbits` drifts away from `dev-3.0`. | It only adds files until E5. |
