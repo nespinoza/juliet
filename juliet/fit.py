@@ -4571,7 +4571,17 @@ class model(object):
 
                         inc_inv_factor = orbits.cos_inclination(a, b, ecc, omega * np.pi / 180.)
 
-                        if not (b > 1. + p or inc_inv_factor >= 1.):
+                        # b can be negative (an inclination above 90 degrees). Both signs have the same limits (up to 2.3.0, only the positive one had them):
+                        not_seen = abs(b) > 1. + p
+
+                        # In eccentric orbits, a planet that doesn't transit can still have an eclipse (up to 2.3.0, these were rejected). The planet
+                        # of an eclipse is a full disk (see full_disk_rp):
+                        if not_seen and (self.dictionary[instrument]['EclipseFit'] or self.dictionary[instrument]['TranEclFit']):
+
+                            p_eclipse = np.sqrt((p1**2 + p2**2) / 2.) if self.dictionary[instrument]['TransitFitCatwoman'] else p
+                            not_seen = abs(orbits.eclipse_impact_parameter(b, ecc, omega * np.pi / 180.)) > 1. + p_eclipse
+
+                        if not (not_seen or abs(inc_inv_factor) >= 1.):
 
                             self.model[instrument]['params'].t0 = t0
                             self.model[instrument]['params'].per = P
