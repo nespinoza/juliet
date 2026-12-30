@@ -56,7 +56,8 @@ What is tested
    * - ``sampler``
      - That every sampler recovers known values, posteriors and evidences.
    * - ``scientific``
-     - The :ref:`reference fits <developers_validation>`. These tests read stored results, so they are fast too.
+     - The :ref:`reference fits <developers_validation>`, and the models and likelihood of the astrometry of Gaia-4 against
+       those of another code (``kepmodel``). These tests read stored results, so they are fast too.
 
 When a test fails
 -----------------
