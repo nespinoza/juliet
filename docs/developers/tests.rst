@@ -145,6 +145,8 @@ Open a pull request on `GitHub <https://github.com/nespinoza/juliet>`_, and say 
    * - **C**: results change
      - A pull request of its own, the maintainer's approval, an entry under "Changed results" in ``CHANGELOG.md`` that
        says who is affected, and new baselines with the reason.
+   * - **Documentation**: only documents change
+     - No code, tests or results change.
 
 The tests run by themselves on every pull request, on Linux and macOS, with several Python versions, and with both
 the pinned and the latest versions of the packages. More details (tolerances and how they were measured, tests that
