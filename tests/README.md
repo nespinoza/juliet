@@ -41,6 +41,7 @@ The old scripts that did real fits at import time are now in `examples/validatio
 | **A: pure refactor** | No numerical change | Baselines and xfails untouched. |
 | **B: crash to working** | Something that raised now works | Remove the matching xfail. No previously valid output changes. |
 | **C: science change** | Valid inputs give different numbers | Separate PR, maintainer's approval, a "Changed results" entry in `CHANGELOG.md`, and a regenerated baseline with the reason. |
+| **Documentation** | Only documents change | No code, tests or results change. |
 
 ## Updating baselines
 

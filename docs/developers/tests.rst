@@ -126,6 +126,9 @@ If you found a bug but don't know how to fix it, the test is still very useful! 
 Sending your change
 -------------------
 
+Before you start, read `our AI policy <https://github.com/nespinoza/juliet/blob/master/AI_POLICY.md>`_.
+Its rules are the same for everyone, and it has the record that each pull request ends with, with or without AI.
+
 Open a pull request on `GitHub <https://github.com/nespinoza/juliet>`_, and say in it which of these it is:
 
 .. list-table::
@@ -142,6 +145,8 @@ Open a pull request on `GitHub <https://github.com/nespinoza/juliet>`_, and say 
    * - **C**: results change
      - A pull request of its own, the maintainer's approval, an entry under "Changed results" in ``CHANGELOG.md`` that
        says who is affected, and new baselines with the reason.
+   * - **Documentation**: only documents change
+     - No code, tests or results change.
 
 The tests run by themselves on every pull request, on Linux and macOS, with several Python versions, and with both
 the pinned and the latest versions of the packages. More details (tolerances and how they were measured, tests that
