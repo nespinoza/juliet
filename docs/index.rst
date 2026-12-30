@@ -60,6 +60,7 @@ sending us an email or `opening an issue <https://github.com/nespinoza/juliet/is
 
    developers/tests
    developers/validation
+   AI policy <https://github.com/nespinoza/juliet/blob/master/AI_POLICY.md>
 
 
 Contributors

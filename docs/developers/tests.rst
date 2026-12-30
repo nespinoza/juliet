@@ -126,6 +126,9 @@ If you found a bug but don't know how to fix it, the test is still very useful! 
 Sending your change
 -------------------
 
+Before you start, read `our AI policy <https://github.com/nespinoza/juliet/blob/master/AI_POLICY.md>`_.
+Its rules are the same for everyone, and it has the record that each pull request ends with, with or without AI.
+
 Open a pull request on `GitHub <https://github.com/nespinoza/juliet>`_, and say in it which of these it is:
 
 .. list-table::

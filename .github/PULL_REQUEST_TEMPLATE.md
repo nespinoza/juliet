@@ -12,3 +12,15 @@ Pick one. A PR that needs more than one should be split.
 ## Checks
 
 - [ ] `pytest` passes locally.
+
+## Who did what
+
+With or without AI. See [`AI_POLICY.md`](https://github.com/nespinoza/juliet/blob/dev/AI_POLICY.md).
+
+- **Responsible:** the person who answers for this PR
+- **Work by people:** for example, who ran the fits
+- **Decisions and approvals:** who approved what, and when
+- **AI assistance:** the tool, its model and what it did (or "none")
+- [ ] **`AGENTS.md`:** the AI agents that helped with this PR were given this file, and I checked that the PR follows it, except for: [insert here the points that were not followed, and why; if there are none, delete from "except for"]. I am responsible for this statement. (Or "no AI used".)
+- **Existing tests or validation files changed:** each file, why, and who approved it (or "none")
+- **Approved to merge:** who and when
