@@ -327,7 +327,7 @@ On top of those, each planet that moves the star needs ``P_p1``, ``t0_p1``, the 
 
 If ``alphastar_p1`` is not given, ``juliet`` computes it from ``K_p1`` (which has to be in m/s), the inclination and ``plx``. This is what you want in a joint fit with radial-velocities, as both see the
 same orbit. If you give both ``K_p1`` and ``alphastar_p1``, they are independent parameters. This is useful if the companion is another star: *Gaia* sees the center of light of the
-two, which usually moves less than the brightest one.
+two, which usually moves less than the brightest one. With ``K_p1`` only, ``juliet`` assumes that the companion is dark; the :ref:`astrometryfits` tutorial explains when this matters for planets.
 
 If the planet also transits, its inclination is already in the transit model, so don't give ``inc_p1`` nor ``cosi_p1``: just give the same parameters as for any other transit (e.g., ``p_p1``, ``b_p1`` and
 ``rho`` or ``a_p1``), and ``juliet`` computes the inclination from them, so that both the transits and the astrometry see the same orbit. A transit looks the same with an inclination :math:`i` or :math:`180-i`; if you want to
