@@ -13,7 +13,7 @@ posterior is known exactly (validation/analytic.py), is fitted with every sample
 - sampler: always given, because juliet's default depends on whether pymultinest is installed.
 - n_live_points: 1000 for the paper's systems, which have the most parameters; juliet's default (500) for the
   documentation's fits, which use it; 500 for the synthetic datasets; 2000 for the datasets whose posterior has
-  several modes (MULTIMODAL). A sampler run takes the live points of its dataset.
+  several modes (MULTIMODAL) and for Gaia-4 (R11a, R11b). A sampler run takes the live points of its dataset.
 - sampler_kwargs: other keywords for juliet.fit (emcee's walkers and steps).
 - nthreads: passed to juliet.fit. None runs one process per fit; run_reference.py --jobs runs fits side by side.
 - seed: seeds numpy, dynesty's generator where juliet forwards it, and MultiNest (run_reference.py records which).
@@ -25,7 +25,7 @@ import re
 
 
 DATASET_IDS = ['R1', 'R2', 'R3', 'R4a', 'R4b', 'R4c', 'R4d', 'R5', 'R6a', 'R6b', 'R6c', 'R7', 'R8a', 'R8b', 'R9a', 'R9b',
-               'R9c', 'S1a', 'S1b', 'S2', 'S3', 'S4', 'S5', 'S6', 'A1', 'R5b', 'R6d', 'R6e']
+               'R9c', 'S1a', 'S1b', 'S2', 'S3', 'S4', 'S5', 'S6', 'A1', 'R5b', 'R6d', 'R6e', 'R11a', 'R11b']
 
 # The main fits use dynesty's static sampler, juliet's default when pymultinest isn't installed:
 MAIN_SAMPLER = 'dynesty'
@@ -56,6 +56,11 @@ for name in ('R1', 'R2'):
 MULTIMODAL = ['R2', 'R3', 'R4b', 'R4c', 'R5', 'R6b', 'R8a', 'R8b', 'S6', 'R5b', 'R6e']
 for name in MULTIMODAL:
     SETTINGS[name]['n_live_points'] = 2000
+# R11a and R11b are of Gaia-4. With 500 live points, some fits of the tutorial with RVs and a prior on P from 400 to 800 days
+# landed in another period (it uses a narrower one for that reason), so these have 2000 from the beginning. Their seeds are given
+# because dev-orbits has two datasets more (R10 and S7, with 128 and 129):
+for name, seed in (('R11a', 130), ('R11b', 131)):
+    SETTINGS[name].update(n_live_points=2000, seed=seed)
 # Fixed per run, as ref-2.2.10 used them, so that a run keeps its seed when others are added or dropped (205 and 206
 # were R3@ultranest and S2@ultranest). A new run takes the next free number.
 SAMPLER_SEEDS = {'R3@dynamic_dynesty': 200, 'R4b@dynamic_dynesty': 201, 'R5@dynamic_dynesty': 202,

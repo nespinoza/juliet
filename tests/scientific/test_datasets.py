@@ -55,7 +55,9 @@ def test_dataset_loads_offline(name, monkeypatch):
     monkeypatch.setattr('urllib.request.urlopen', no_network)
     load_kwargs, _ = arguments(name)
     dataset = quietly(juliet.load, **load_kwargs)
-    assert list(dataset.inames_lc or []) + list(dataset.inames_rv or [])
+    # (R11a has only astrometry, which is in the object given as extra_loglikelihood.)
+    astrometry = getattr(load_kwargs.get('extra_loglikelihood'), 'inames', [])
+    assert list(dataset.inames_lc or []) + list(dataset.inames_rv or []) + list(astrometry)
 
 
 @pytest.mark.parametrize('copy', sorted(COPIES))

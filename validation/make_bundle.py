@@ -9,13 +9,14 @@ directory, without refitting, for example after a crash while bundling or after 
 A bundle is validation/references/<reference>/<run>/, where a run is a dataset fitted one way (validation/settings.py):
 
     summary.json    medians and 68% intervals, lnZ, settings, seed, run time, versions, input checksums
-                    and, for a dataset with two peaks (catalog.MODES), each peak's weight and its own medians and intervals
+                    and, for a dataset with two peaks (catalog.MODES), each peak's weight and its own medians and intervals;
+                    for a dataset of catalog.DERIVED, other quantities (such as the mass of the planet), and its residuals
     posteriors.dat  the file juliet writes, unchanged
     priors.dat      the prior file juliet writes, unchanged
     samples.npz     up to 1000 equally weighted posterior samples: names, free, values (samples x names), loglike
     replay.npz      200 of those with their log-likelihoods, and evaluate() at the posterior median
-    model.npz       per instrument, keys '<lc or rv>/<instrument>/...': the median model, its 68% band and its components
-                    at the data times (t), the residuals, and where juliet can evaluate one the model on a dense grid,
+    model.npz       per instrument, keys '<lc, rv or astrometry>/<instrument>/...': the median model, its 68% band
+                    and its components at the data times (t), the residuals, and where juliet can evaluate one the model on a dense grid,
                     np.linspace(*grid/range). summary.json's model_errors says what juliet could not evaluate.
     plots/*.png     data, model and residuals per instrument; phase-folded data per planet (a transit zoomed in, in
                     hours from mid-transit); a corner plot
@@ -23,7 +24,8 @@ A bundle is validation/references/<reference>/<run>/, where a run is a dataset f
 The runs with other samplers (R3@multinest and so on) have light bundles: summary.json, posteriors.dat, priors.dat and
 samples.npz only.
 
-Only juliet's public API as it exists in 2.2.10 is used, so that this runs unchanged on every later version.
+Only juliet's public API as it exists in 2.2.10 is used, so that this runs unchanged on every later version. (The astrometry
+needs 2.3.0.)
 """
 import argparse
 import contextlib
@@ -44,7 +46,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from catalog import MODES, arguments  # noqa: E402
+from catalog import DERIVED, MODES, arguments  # noqa: E402
 from settings import RUN_IDS, dataset_of  # noqa: E402
 
 REFERENCES = HERE / 'references'
@@ -59,8 +61,11 @@ NGRID = 2000
 THINNING_SEED = 0
 DEPENDENCIES = ['numpy', 'scipy', 'batman-package', 'dynesty', 'emcee', 'ultranest', 'pymultinest', 'zeus-mcmc',
                 'celerite', 'george', 'catwoman', 'astropy', 'matplotlib']
+# The data of juliet.astrometry_likelihood:
+ASTROMETRY = ('t', 'abscissa', 'err', 'scan_angle', 'parallax_factor')
 # Parameters drawn in the corner plot, by the part of their name before the first underscore:
-PHYSICAL = ('P', 't0', 'r1', 'r2', 'p', 'b', 'a', 'rho', 'K', 'ecc', 'omega', 'fp', 'T', 'dt', 'phaseoffset')
+PHYSICAL = ('P', 't0', 'r1', 'r2', 'p', 'b', 'a', 'rho', 'K', 'ecc', 'omega', 'fp', 'T', 'dt', 'phaseoffset',
+            'secosomega', 'sesinomega', 'cosi', 'Omega', 'alphastar')
 MAX_CORNER = 8
 # Above this many points, plots show the data binned to this many points, without error bars:
 MAX_ERRORBARS = 500
@@ -96,6 +101,13 @@ def input_checksums(load_kwargs):
             for instrument in sorted(value):
                 array = np.ascontiguousarray(value[instrument])
                 digest.update(instrument.encode() + str(array.dtype).encode() + array.tobytes())
+            out[key] = digest.hexdigest()
+        elif key == 'extra_loglikelihood':
+            # (The astrometry. No dataset has another one.)
+            digest = hashlib.sha256(repr(float(value.reference_epoch)).encode())
+            for name in ASTROMETRY:
+                for instrument in sorted(value.inames):
+                    digest.update(instrument.encode() + getattr(value, name)[instrument].tobytes())
             out[key] = digest.hexdigest()
         elif key == 'priors' and isinstance(value, dict):
             out[key] = hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
@@ -215,6 +227,22 @@ def summarize(results, dataset=None):
     found = modes(samples, free, dataset)
     if found is not None:
         out['modes'] = found
+    if dataset in DERIVED:
+        out['derived'] = {name: interval(values) for name, values in DERIVED[dataset](samples).items()}
+    return out
+
+
+def residual_rows(results, arrays):
+    """Per instrument: the number of points, chi^2 and the largest residual in units of its error, with the median jitter (in
+    the units of the data) added to the errors."""
+    samples, out = results.posteriors['posterior_samples'], {}
+    for kind, instrument, _, data in models(results):
+        key = '{}/{}'.format(kind, instrument)
+        if key + '/residuals' in arrays and kind != 'lc':
+            jitter = float(np.median(samples.get('sigma_w_' + instrument, 0.)))
+            scaled = arrays[key + '/residuals'] / np.hypot(data['yerr'], jitter)
+            out[key] = {'points': len(scaled), 'chi2': float(np.sum(scaled ** 2)), 'jitter': jitter,
+                        'largest': float(np.max(np.abs(scaled)))}
     return out
 
 
@@ -231,6 +259,11 @@ def models(results):
                 't': np.asarray(getattr(results.data, 'times_' + kind)[instrument], dtype=float),
                 'y': np.asarray(getattr(results.data, 'data_' + kind)[instrument], dtype=float),
                 'yerr': np.asarray(getattr(results.data, 'errors_' + kind)[instrument], dtype=float)}))
+    astrometry = getattr(results, 'astrometry', None)
+    if astrometry is not None:
+        for instrument in astrometry.inames:
+            out.append(('astrometry', instrument, astrometry, {
+                't': astrometry.t[instrument], 'y': astrometry.abscissa[instrument], 'yerr': astrometry.err[instrument]}))
     return out
 
 
@@ -269,6 +302,8 @@ def rv_planet_components(model, instrument, median):
 
 def grid_arguments(results, kind, instrument, model, t):
     """Keyword arguments to evaluate the model on a dense grid of times, or the reason it can't be."""
+    if kind == 'astrometry':
+        return None, 'the scan angles and the parallax factors are only known at the data times'
     has_lm = bool(getattr(model, 'lm_boolean', {}).get(instrument, False))
     if has_lm:
         return None, 'the model has a linear model, whose regressors are only known at the data times'
@@ -298,15 +333,20 @@ def model_arrays(results, thinned):
             errors[key + 'median_model'] = repr(error)
         try:
             with quiet():
-                model.set_posterior_samples(thinned)
+                if kind == 'astrometry':
+                    samples = {'parameter_values': thinned}
+                else:
+                    samples = {}
+                    model.set_posterior_samples(thinned)
                 try:
                     median_model, upper, lower, components = model.evaluate(instrument, all_samples=True,
-                                                                            return_err=True, return_components=True)
+                                                                            return_err=True, return_components=True,
+                                                                            **samples)
                 except Exception as error:
                     # juliet 2.2.10 can't return the components of RV models (tests/contract/test_evaluate_matrix.py):
                     errors[key + 'components'] = repr(error)
                     components = {}
-                    median_model, upper, lower = model.evaluate(instrument, all_samples=True, return_err=True)
+                    median_model, upper, lower = model.evaluate(instrument, all_samples=True, return_err=True, **samples)
             arrays.update({key + 't': data['t'], key + 'median': median_model, key + 'upper': upper,
                            key + 'lower': lower, key + 'residuals': data['y'] - median_model})
             if not components and kind == 'rv':
@@ -391,7 +431,8 @@ def draw_plots(folder, results, arrays, summary):
         plt.close(figure)
         for number in planets(summary['parameters']):
             component = arrays.get(key + 'component/' + number)
-            if component is not None:
+            # (Along the scans, the orbit on the sky is not a function of the phase only.)
+            if component is not None and kind != 'astrometry':
                 phased.setdefault((kind, number), []).append((instrument, data, data['y'] - arrays[key + 'median']
                                                               + component, component))
     ephemerides = planets(summary['parameters'])
@@ -408,6 +449,43 @@ def draw_plots(folder, results, arrays, summary):
             phase_plot(plt, rows, period, t0, None, title, folder / '{}_phase_{}{}.png'.format(
                 kind, number, '_full' if window else ''))
     draw_corner(folder / 'corner.png', results, summary, plt)
+    if getattr(results, 'astrometry', None) is not None:
+        for number in ephemerides:
+            if 'Omega_' + number in summary['parameters']:
+                draw_orbit(folder / 'astrometry_orbit_{}.png'.format(number), results, arrays, summary, number, plt)
+
+
+def draw_orbit(path, results, arrays, summary, number, plt):
+    """The star's orbit on the sky due to one planet: 50 samples, the median, and the data. Each measurement is drawn where the
+    star was at that time, plus its residual along the scan, which is the only direction in which Gaia measures."""
+    astrometry, planet = results.astrometry, int(number[1:])
+    period, t0 = planets(summary['parameters'])[number]
+    times = np.linspace(t0, t0 + period, 300)
+    figure, axis = plt.subplots(figsize=(6, 6))
+    with quiet():
+        orbits, _ = astrometry.orbit(times, planet=planet, nsamples=50, return_samples=True)
+        axis.plot(*astrometry.orbit(times, planet=planet), color='k', lw=1.5, zorder=3)
+    for orbit in orbits:
+        axis.plot(orbit[0], orbit[1], color='0.6', lw=0.5, alpha=0.4, zorder=1)
+    for index, instrument in enumerate(astrometry.inames):
+        angle = np.radians(astrometry.scan_angle[instrument])
+        with quiet():
+            x, y = astrometry.orbit(astrometry.t[instrument], planet=planet)
+        residuals = arrays['astrometry/{}/residuals'.format(instrument)]
+        x, y = x + residuals * np.sin(angle), y + residuals * np.cos(angle)
+        dx, dy = astrometry.err[instrument] * np.sin(angle), astrometry.err[instrument] * np.cos(angle)
+        axis.plot([x - dx, x + dx], [y - dy, y + dy], color='C{}'.format(index), lw=0.8, alpha=0.6, zorder=2)
+        axis.plot(x, y, '.', ms=4, color='C{}'.format(index), label=instrument, zorder=4)
+    axis.plot(0., 0., '+', color='k', ms=10)
+    axis.set_aspect('equal', adjustable='datalim')
+    axis.invert_xaxis()
+    axis.set_xlabel('Towards the east (mas)')
+    axis.set_ylabel('Towards the north (mas)')
+    axis.set_title('{}: orbit of the star, planet {}'.format(summary['dataset'], number))
+    axis.legend(fontsize=7)
+    figure.tight_layout()
+    figure.savefig(path, dpi=100)
+    plt.close(figure)
 
 
 def transit_window(rows, period, t0):
@@ -534,6 +612,8 @@ def write_bundle(results, run, folder, references):
 def write_models(results, summary, folder, indices, thinned, values, names, free, written):
     """replay.npz, model.npz and the plots of a full bundle. Returns what juliet could not evaluate."""
     arrays, at_median, errors = model_arrays(results, thinned)
+    if summary['dataset'] in DERIVED:
+        summary['residuals'] = residual_rows(results, arrays)
     replay = thinned_indices(len(indices), NREPLAY, seed=THINNING_SEED + 1)
     median = median_parameters(thinned)
     np.savez_compressed(folder / 'replay.npz', names=np.array(names), free=np.array([n in free for n in names]),

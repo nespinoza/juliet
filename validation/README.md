@@ -8,7 +8,7 @@ The datasets and reference fits of the scientific validation (section 5 and step
 | `data/<system>/` | Real data, each folder with a README giving the source and the reference paper. Files that the documentation links to (`tutorial1/`, `tutorial2/`, `docs/tutorials/`) are copied unchanged and stay where they are. |
 | `data/sources.json` | URL, retrieval date and checksums of the TESS light curves. |
 | `data/synthetic/` | Datasets with known truth. |
-| `catalog.py` | The `juliet.load` and fit arguments of every dataset, by ID (R1 to R9c, S1a to S6, A1; R5b, R6d and R6e are the tutorials of 2.2.11). |
+| `catalog.py` | The `juliet.load` and fit arguments of every dataset, by ID (R1 to R9c, S1a to S6, A1; R5b, R6d and R6e are the tutorials of 2.2.11; R11a and R11b, Gaia-4, are the one of 2.3.0). |
 | `analytic.py` | The exact posterior and evidence of A1, which checks the samplers. |
 | `settings.py` | The runs of a reference: every dataset with dynesty, and some with each other sampler. |
 | `environment.yml` | The conda environment the reference fits run in. |
@@ -114,6 +114,14 @@ conda may keep the one installed.)
 samplers differ (it checks the recorded versions). A sampler that juliet can't run any more fails its runs, and that is
 recorded like any other failure.
 
+**4c. Gaia-4** (issue #211). Its two fits have astrometry, so they need `juliet` 2.3.0 or later, and they are in a reference of
+their own: `ref-2.3.0` doesn't change. With the `juliet` to be measured installed as in step 2:
+
+    python validation/run_reference.py --reference ref-gaia4 --dataset R11a --dataset R11b --repeats 3 --jobs 6 --scratch ~/juliet-scratch
+
+Their `summary.json` also has the eccentricity, the angles and the mass of the planet (`derived`), and the chi^2 of the residuals
+(`residuals`); `plots/astrometry_orbit_p1.png` is the orbit of the star on the sky.
+
 **5. Commit the bundles on a branch of their own**, and open a pull request into the development branch, so that CI
 runs the replay, literature and sampler tests on them before they are merged:
 
@@ -147,6 +155,7 @@ The tests that read them (`tests/scientific`):
 |---|---|
 | `test_replay.py` | juliet gives the stored samples the same log-likelihood, and the same model at the median, as when the reference was made. |
 | `test_tutorials.py` | The fits of K2-140, K2-32, TOI-141 and HATS-46 agree with the papers to 2σ. |
+| `test_gaia4_fits.py` | The fits of Gaia-4 (R11a and R11b) agree with Yahalomi et al. (2026) to 2σ, with the mass of the planet too. |
 | `test_synthetic_truth.py` | The fits of S1 to S6 and A1 contain the values they were made with, to 3σ. |
 | `test_samplers.py` | Every sampler's fit of A1 matches its exact posterior and evidence. The other samplers' fits of R3, R4b, R5 and S2 (MultiNest: R3 and S2; UltraNest fits only A1) are compared with dynesty's, and a difference is a warning with the samplers' versions, not a failure. |
 

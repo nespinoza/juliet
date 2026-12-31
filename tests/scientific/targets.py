@@ -1,9 +1,10 @@
 """
-Literature values the reference fits are compared with (tests/scientific/test_tutorials.py).
+Literature values the reference fits are compared with (tests/scientific/test_tutorials.py and test_gaia4_fits.py).
 
 PAPER: the K2-140 and K2-32 analyses of Espinoza et al. (2019, arXiv:1812.08549), from the paper's PDF: Tables 8 and 10.
 PAPER_PB: their p and b (Tables 8 and 11), which the reference fits are compared with, as they fit p and b.
 TOI_141: Espinoza et al. (2020, arXiv:1903.07694), Table 6. HATS_46: Brahm et al. (2018, arXiv:1707.07093), Table 5.
+GAIA_4: Yahalomi et al. (2026, arXiv:2611.41873). GAIA_4_OTHER_DATA: Kanodia et al. (2026, arXiv:2611.15537).
 
 Each row is parameter: (median, upper error, lower error) in juliet's units, which differ from the tables' in places:
 the RVs of K2-140 are in km/s, and M is relative flux rather than ppm.
@@ -110,3 +111,17 @@ HATS_46 = {
     'aR_p1': (13.55, 0.45, 0.65),
 }
 HATS_46_EPHEMERIS = {'p1': (2457376.68539, 0.00060, 4.7423729, 0.0000049)}
+
+# Yahalomi et al. (2026), Gaia-4b: the astrometry of Gaia DR4 alone (R11a), and with the same RVs (R11b). These are the rows of
+# issue #211, which were chosen before the reference fits. Angles in degrees; omega is the one of the star; the mass, in Jupiter
+# masses, is derived (catalog.gaia_4_derived). With the astrometry alone they give omega modulo 180 degrees, 34.2 +- 9.3: with
+# their node (174.5) it is 214.2, as the RVs show.
+GAIA_4 = {
+    'R11a': {'P_p1': (578.6, 3.7, 3.7), 'ecc_p1': (0.404, 0.078, 0.078), 'inc_p1': (120.6, 2.8, 2.8),
+             'omega_p1': (214.2, 9.3, 9.3), 'Omega_p1': (174.5, 2.7, 2.7), 'mass_p1': (10.93, 0.54, 0.54)},
+    'R11b': {'P_p1': (575.8, 1.2, 1.2), 'ecc_p1': (0.328, 0.022, 0.022), 'inc_p1': (120.2, 2.2, 2.2),
+             'omega_p1': (197.8, 7.3, 5.9), 'Omega_p1': (172.5, 2.4, 2.4), 'mass_p1': (10.85, 0.41, 0.41)},
+}
+# Kanodia et al. (2026) have more RVs (44, with trends) and the single CCDs of Gaia: information, and not a test.
+GAIA_4_OTHER_DATA = {'P_p1': (575.9, 0.9, 0.9), 'ecc_p1': (0.319, 0.012, 0.012), 'inc_p1': (120.5, 1.6, 1.6),
+                     'omega_p1': (202.4, 3.7, 3.7), 'Omega_p1': (172.6, 2.1, 2.1), 'mass_p1': (10.70, 0.32, 0.32)}

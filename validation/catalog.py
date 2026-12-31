@@ -12,7 +12,8 @@ the transit is parametrized by p and b (uniform on [0, 1]) instead of r1 and r2:
 with r1 and r2 (step 0.5b of the plan), and that parametrization is no longer recommended. Synthetic ones
 (S1 to S6) use broad priors around the true values stored in their truth.json. A1 checks the samplers: its posterior
 is known exactly (validation/analytic.py). Nothing here uses the network: the TESS light curves the documentation
-downloads are stored as text by validation/make_tess_data.py.
+downloads are stored as text by validation/make_tess_data.py. R11a and R11b have astrometry, which needs juliet 2.3.0 or
+later.
 """
 import json
 from pathlib import Path
@@ -206,6 +207,58 @@ def r9_ttvs(parametrization='T'):
     return dict(priors=priors_from(params, dists, hyperps), **tess('hats-46/HATS-46_TESS_s02.dat'))
 
 
+# ---------------------------------------------------------------- R11: docs/tutorials/astrometryfits.rst
+# The data are read from the tutorial's folder, and not copied. The astrometry is of Gaia DR4 (Credit: ESA/Gaia/DPAC; license CC
+# BY-NC 3.0 IGO, https://creativecommons.org/licenses/by-nc/3.0/igo/), and the RVs of Stefansson et al. (2025, arXiv:2410.05654).
+TUTORIALS = ROOT / 'docs' / 'tutorials'
+GAIA_4_ASTROMETRY = [('plx', 'uniform', [10., 20.]), ('pmra', 'uniform', [-85., -65.]), ('pmdec', 'uniform', [5., 30.]),
+                     ('dra_Gaia', 'uniform', [-5., 5.]), ('ddec_Gaia', 'uniform', [-5., 5.]),
+                     ('sigma_w_Gaia', 'loguniform', [1e-3, 1.])]
+# The mass of the star, in solar masses, for the mass of the planet (Stefansson et al. 2025):
+GAIA_4_STAR = (0.644, 0.02)
+
+
+def r11(rvs=False):
+    """The fits with one planet of the tutorial, with its priors: the astrometry alone, or with the RVs. Alone, it can't tell an
+    orbit from the one with 180 degrees more in omega and Omega, so Omega has a range of 180 degrees."""
+    import juliet
+    import numpy as np
+    gaia = juliet.astrometry_likelihood(*np.loadtxt(TUTORIALS / 'gaia4_astrometry.dat', unpack=True))
+    rows = GAIA_4_ASTROMETRY + [
+        ('P_p1', 'uniform', [540., 620.] if rvs else [400., 800.]), ('t0_p1', 'uniform', [2458150., 2458730.]),
+        ('secosomega_p1', 'uniform', [-1., 1.]), ('sesinomega_p1', 'uniform', [-1., 1.]), ('cosi_p1', 'uniform', [-1., 1.]),
+        ('Omega_p1', 'uniform', [0., 360.] if rvs else [90., 270.])]
+    if not rvs:
+        rows += [('alphastar_p1', 'loguniform', [0.01, 10.])]
+        return dict(priors=priors_from(*zip(*rows)), extra_loglikelihood=gaia)
+    rows += [('K_p1', 'uniform', [0., 1000.])]
+    for name in ('HPF', 'NEID', 'FIES'):
+        rows += [('mu_' + name, 'uniform', [-1000., 1000.]), ('sigma_w_' + name, 'loguniform', [0.1, 100.])]
+    return dict(priors=priors_from(*zip(*rows)), rvfilename=str(TUTORIALS / 'gaia4_rvs.dat'), extra_loglikelihood=gaia)
+
+
+def gaia_4_derived(samples):
+    """
+    The eccentricity, angles (degrees) and mass (Jupiter masses, 'mass_p1') of Gaia-4b for each posterior sample. As in the
+    tutorial: the size of the star's orbit (au) comes from alphastar and the parallax or, with RVs, from K and the inclination. The
+    planet is assumed to be dark. The error of the star's mass is included, always with the same random numbers.
+    """
+    import numpy as np
+    P, cosi = np.asarray(samples['P_p1']), np.asarray(samples['cosi_p1'])
+    cosine, sine = np.asarray(samples['secosomega_p1']), np.asarray(samples['sesinomega_p1'])
+    ecc = cosine ** 2 + sine ** 2
+    if 'alphastar_p1' in samples:
+        a_star = np.asarray(samples['alphastar_p1']) / np.asarray(samples['plx'])
+    else:
+        meters = np.asarray(samples['K_p1']) * P * 86400. * np.sqrt(1. - ecc ** 2) / (2. * np.pi * np.sqrt(1. - cosi ** 2))
+        a_star = meters / 1.495978707e11
+    star, planet = np.random.default_rng(0).normal(*GAIA_4_STAR, size=len(P)), 0.
+    for _ in range(20):
+        planet = a_star * ((star + planet) / (P / 365.25)) ** (2. / 3.)
+    return {'ecc_p1': ecc, 'omega_p1': np.degrees(np.arctan2(sine, cosine)) % 360., 'inc_p1': np.degrees(np.arccos(cosi)),
+            'mass_p1': planet * 1047.57}
+
+
 # ---------------------------------------------------------------- Synthetic datasets (section 5.2)
 def truth(name):
     return json.loads((SYNTHETIC / name / 'truth.json').read_text())
@@ -321,7 +374,12 @@ DATASETS = {
     'R6d': ('HATS-46: as R6a, with a prior on the stellar density (transitfits.rst)', lambda: r6(density_prior=True)),
     'R6e': ('HATS-46: as R6b, with a prior on the stellar density (transitfits.rst)',
             lambda: r6(ground=True, density_prior=True)),
+    # The tutorial of 2.3.0 (issue #211):
+    'R11a': ('Gaia-4: the astrometry of Gaia DR4 (astrometryfits.rst; needs juliet 2.3.0)', r11),
+    'R11b': ('Gaia-4: the astrometry of Gaia DR4 and RVs (astrometryfits.rst; needs juliet 2.3.0)', lambda: r11(rvs=True)),
 }
+# Functions that calculate other quantities from the posterior samples, for the summary.json of the bundles:
+DERIVED = {'R11a': gaia_4_derived, 'R11b': gaia_4_derived}
 # Datasets whose posterior has two peaks that the samplers weigh differently from one fit to the next: TOI-141 c's
 # period and its alias (4.760 and 4.785 d; Espinoza et al. 2020 find both). Each peak is compared on its own between
 # fits, and how the samples split between them (and anywhere else) is reported, not tested.
