@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`juliet.utils.mag_to_flux`:** fluxes are now `10**(-m / 2.5)` (Pogson's ratio). Before, the code divided by 2.51, so a magnitude of 1 gave a flux 0.37% too high, and a magnitude of 10 one 3.7% too high. **Who is affected:** code that calls `juliet.utils.mag_to_flux` directly, in every earlier version. Fits are not affected: `juliet` doesn't call it (nor uses the `mag_to_flux` argument of `load`).
 - **`juliet.utils.convert_time`:** it now converts to any time scale astropy knows. Before, it converted only to UTC (`'tdb->utc'`), and returned the times unchanged for any other output, without an error: `'utc->tdb'` was 69.18 s off for times after 2017. A time scale that astropy doesn't know (for example `'utc->foo'`) now raises an `AttributeError`; before, the times were returned unchanged. **Who is affected:** code that calls `juliet.utils.convert_time` directly with an output other than `utc`, in every earlier version. Fits are not affected: `juliet` doesn't call it.
 
+### Added
+- **Validation of the astrometry against another code:** for the data of Gaia-4 and 30 orbits, a test compares the models and the log-likelihood of `juliet` with the ones of [`kepmodel`](https://gitlab.unige.ch/delisle/kepmodel) (J.-B. Delisle), without running a sampler. They agree (#211). `juliet` itself doesn't change.
+
 ### Documentation
 - **`Omega_p1` with transits:** transits, just like radial-velocities, tell apart the two orbits that look the same on the sky, so the prior on `Omega_p1` can go from 0 to 360 degrees. The tutorial on astrometry now does so in its fit with transits, and says that its astrometry is simulated with `juliet` itself (#208).
 - **The prior on `t0` without transits:** how wide it should be, and what happens if it isn't (#209). Thanks to @judelahage, who proposed a text for this and for the next one in #214.
